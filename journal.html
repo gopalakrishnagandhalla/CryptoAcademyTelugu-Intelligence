@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trade Journal · Crypto Academy Telugu</title>
+<meta name="description" content="Free crypto trade journal and paper trading: practise the 1:3 setups with virtual money, log real trades and track results in R.">
+<meta name="theme-color" content="#0c1215">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="top" id="top"></header>
+<main>
+<section class="band"><div class="wrap">
+  <h1 data-i18n="journal.h1">Trade journal and paper trading</h1>
+  <p class="lede">Practise with virtual money before risking real money: press "Paper trade" on any setup card and it lands here, sized with your risk settings and followed automatically until stop or target. Everything on this page stays in this browser only.</p>
+  <h2>Paper trading</h2>
+  <div class="stats" id="pstats"></div>
+  <div class="ctrl" style="margin-bottom:12px"><label for="pstart" class="mut" style="font-size:14px">Starting balance (USDT)</label><input id="pstart" type="number" min="100" step="100" style="width:140px"><button type="button" id="preset">Reset paper account</button><span class="mut" id="pstatus" style="font-size:14px"></span></div>
+  <div class="scroll"><table class="stack" id="ptable"><thead><tr><th>Opened</th><th>Coin</th><th>Setup</th><th class="r">Entry</th><th class="r">Stop</th><th class="r">Target</th><th class="r">Size</th><th>Status</th><th class="r">P&amp;L</th><th></th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="band" style="background:var(--panel);border-block:1px solid var(--line)"><div class="wrap">
+  <h2>Real trade journal</h2>
+  <p class="lede">Log every real trade, wins and losses. After 30 trades you will see which setups and timeframes work for you. Results are in R: the profit or loss divided by what you planned to risk.</p>
+  <form class="jform" id="jform" autocomplete="off">
+    <div><label for="jDate">Date</label><input id="jDate" type="datetime-local" required></div>
+    <div><label for="jCoin">Coin</label><input id="jCoin" placeholder="BTC" required></div>
+    <div><label for="jDir">Direction</label><select id="jDir"><option value="1">Long</option><option value="-1">Short</option></select></div>
+    <div><label for="jType">Setup</label><select id="jType"><option>Trend pullback</option><option>Breakout</option><option>Trend rejection</option><option>Breakdown</option><option>Oversold bounce</option><option>Overbought fade</option><option>Other</option></select></div>
+    <div><label for="jTf">Timeframe</label><select id="jTf"><option>15M</option><option>1H</option><option selected>4H</option><option>1D</option><option>1W</option></select></div>
+    <div><label for="jEntry">Entry</label><input id="jEntry" type="number" step="any" required inputmode="decimal"></div>
+    <div><label for="jStop">Stop</label><input id="jStop" type="number" step="any" required inputmode="decimal"></div>
+    <div><label for="jExit">Exit</label><input id="jExit" type="number" step="any" required inputmode="decimal"></div>
+    <div><label for="jRisk">Risk ($)</label><input id="jRisk" type="number" step="any" inputmode="decimal" placeholder="10"></div>
+    <div style="grid-column:1/-1"><label for="jNote">Notes: why you entered, how you felt</label><input id="jNote"></div>
+    <div><button class="btn" type="submit" style="width:100%">Add trade</button></div>
+  </form>
+  <div class="stats" id="jstats" style="margin-top:18px"></div>
+  <div class="scroll"><table class="stack" id="jtable"><thead><tr><th>Date</th><th>Coin</th><th>Setup</th><th class="r">Entry</th><th class="r">Stop</th><th class="r">Exit</th><th class="r">Result</th><th>Notes</th><th></th></tr></thead><tbody></tbody></table></div>
+  <div class="ctrl" style="margin-top:12px"><button type="button" id="jcsv">Download CSV</button><span class="mut" style="font-size:14px">Keep a copy: clearing browser data deletes the journal.</span></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Watchlist</h2>
+  <p class="lede">Star a coin on any setup card to add it here. With alerts on (Setups page), the site notifies you of new setups on these coins while it is open. For alerts with the site closed, join the Telegram channel.</p>
+  <div class="trend" id="wlist"></div>
+</div></section>
+</main>
+<footer id="foot"></footer>
+<script src="assets/engine.js"></script>
+<script src="assets/i18n.js"></script>
+<script src="assets/core.js"></script>
+<script>
+{
+const {E, TF, S, $, $$, esc, fp, fR, cls, money, dmy, store, bget, paperBook, watch, toggleWatch} = CAT;
+CAT.boot('journal');
+
+/* ---------- paper trading ---------- */
+function saveBook(b) { store.set('cat-paper', b); }
+function renderPaper() {
+  const b = paperBook(), closed = b.trades.filter(x => x.status !== 'open'), pnl = closed.reduce((a, x) => a + (x.pnl || 0), 0), wins = closed.filter(x => x.status === 'win').length, decided = closed.filter(x => x.status === 'win' || x.status === 'loss').length;
+  const openPnl = b.trades.filter(x => x.status === 'open').reduce((a, x) => { const p = S.price[x.sym]; return a + (p ? (p - x.entry) * x.dir / x.R * x.risk : 0); }, 0);
+  if (document.activeElement !== $('#pstart')) $('#pstart').value = b.start;
+  $('#pstats').innerHTML = `<div><span>Balance</span><b>${money(b.start + pnl)}</b></div><div><span>Closed P&amp;L</span><b class="${cls(pnl)}">${money(pnl)}</b></div><div><span>Open P&amp;L</span><b class="${cls(openPnl)}">${money(openPnl)}</b></div><div><span>Trades closed</span><b>${closed.length}</b></div><div><span>Hit 3R</span><b>${decided ? Math.round(wins / decided * 100) + '%' : '–'}</b></div>`;
+  $('#ptable tbody').innerHTML = b.trades.map((x, i) => { const p = S.price[x.sym], liveR = p ? (p - x.entry) * x.dir / x.R : null;
+    return `<tr><td class="num">${dmy(x.opened)}</td><td><b>${esc(x.sym.replace(/USDT$/, ''))}</b> <span class="tag ${x.dir > 0 ? 'l' : 's'}">${x.dir > 0 ? 'LONG' : 'SHORT'}</span></td><td>${esc(x.type)} · ${TF[x.tf]?.label || ''}</td><td class="r num">${fp(x.entry)}</td><td class="r num">${fp(x.sl)}</td><td class="r num">${fp(x.tp2)}</td><td class="r num">${money(x.size)}</td>
+    <td><span class="pill ${x.status}">${x.status === 'open' ? 'Open ' + fR(liveR) : x.status === 'win' ? 'Hit 3R' : x.status === 'loss' ? 'Stopped' : 'Closed'}</span></td><td class="r num ${cls(x.pnl ?? 0)}">${x.status === 'open' ? '' : money(x.pnl)}</td>
+    <td>${x.status === 'open' ? `<button type="button" data-pclose="${i}" style="min-height:34px;font-size:13px">Close now</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="10" class="mut">No paper trades yet. Press "Paper trade" on a setup card.</td></tr>';
+}
+async function resolvePaper() {
+  const b = paperBook(); let changed = false;
+  for (const x of b.trades.filter(x => x.status === 'open')) {
+    try {
+      const raw = await bget(`/api/v3/klines?symbol=${x.sym}&interval=${x.tf}&startTime=${x.t + 1}&limit=1000`);
+      const d = {n: raw.length, t: raw.map(k => +k[0]), ct: raw.map(k => +k[6]), h: raw.map(k => +k[2]), l: raw.map(k => +k[3]), c: raw.map(k => +k[4])};
+      const r = E.resolveRecord(x, d, Date.now());
+      if (r) { x.status = r.status === 'expired' ? 'closed' : r.status; x.closedAt = r.at; x.r = r.r; x.pnl = r.r * x.risk; changed = true; }
+    } catch (e) {}
+  }
+  if (changed) saveBook(b);
+  $('#pstatus').textContent = 'Checked ' + new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+  renderPaper();
+}
+$('#ptable').addEventListener('click', e => {
+  const btn = e.target.closest('[data-pclose]'); if (!btn) return;
+  const b = paperBook(), x = b.trades[+btn.dataset.pclose], p = S.price[x.sym]; if (!p) return;
+  x.r = +((p - x.entry) * x.dir / x.R - E.costR(x.entry, x.R)).toFixed(2); x.pnl = x.r * x.risk; x.status = 'closed'; x.closedAt = Date.now(); saveBook(b); renderPaper();
+});
+$('#pstart').addEventListener('change', e => { const b = paperBook(); const v = +e.target.value; if (v >= 100) { b.start = v; saveBook(b); renderPaper(); } });
+let resetArmed = false;
+$('#preset').onclick = e => { if (!resetArmed) { resetArmed = true; e.target.textContent = 'Press again to delete all paper trades'; setTimeout(() => { resetArmed = false; e.target.textContent = 'Reset paper account'; }, 4000); return; } const b = paperBook(); b.trades = []; saveBook(b); resetArmed = false; e.target.textContent = 'Reset paper account'; renderPaper(); };
+
+/* ---------- real journal ---------- */
+const J = () => store.get('cat-journal', []);
+function renderJ() {
+  const js = J(), tot = js.reduce((a, x) => a + x.r, 0), wins = js.filter(x => x.r > 0).length, money$ = js.reduce((a, x) => a + (x.risk ? x.r * x.risk : 0), 0);
+  const byType = {}; for (const x of js) { const b = byType[x.type] || (byType[x.type] = {n: 0, r: 0}); b.n++; b.r += x.r; }
+  const best = Object.entries(byType).filter(([, b]) => b.n >= 3).sort((a, b) => b[1].r / b[1].n - a[1].r / a[1].n)[0];
+  $('#jstats').innerHTML = `<div><span>Trades</span><b>${js.length}</b></div><div><span>Win rate</span><b>${js.length ? Math.round(wins / js.length * 100) + '%' : '–'}</b></div><div><span>Total</span><b class="${cls(tot)}">${fR(tot)}</b></div><div><span>Per trade</span><b class="${cls(tot)}">${js.length ? fR(tot / js.length) : '–'}</b></div><div><span>P&amp;L</span><b class="${cls(money$)}">${money(money$)}</b></div><div><span>Best setup (3+ trades)</span><b style="font-size:16px">${best ? esc(best[0]) + ' ' + fR(best[1].r / best[1].n) : '–'}</b></div>`;
+  $('#jtable tbody').innerHTML = js.map((x, i) => `<tr><td class="num">${dmy(x.date)}</td><td><b>${esc(x.coin)}</b> <span class="tag ${x.dir > 0 ? 'l' : 's'}">${x.dir > 0 ? 'LONG' : 'SHORT'}</span></td><td>${esc(x.type)} · ${esc(x.tf)}</td><td class="r num">${fp(x.entry)}</td><td class="r num">${fp(x.stop)}</td><td class="r num">${fp(x.exit)}</td><td class="r num ${cls(x.r)}">${fR(x.r)}${x.risk ? ' · ' + money(x.r * x.risk) : ''}</td><td>${esc(x.note)}</td><td><button type="button" data-jdel="${i}" style="min-height:34px;font-size:13px" aria-label="Delete">✕</button></td></tr>`).join('') || '<tr><td colspan="9" class="mut">No trades logged yet.</td></tr>';
+}
+const now = new Date(); now.setMinutes(now.getMinutes() - now.getTimezoneOffset()); $('#jDate').value = now.toISOString().slice(0, 16);
+$('#jform').addEventListener('submit', e => {
+  e.preventDefault();
+  const entry = +$('#jEntry').value, stop = +$('#jStop').value, exit = +$('#jExit').value, dir = +$('#jDir').value;
+  if (!(entry > 0 && stop > 0 && exit > 0) || entry === stop) return;
+  const r = +((exit - entry) * dir / Math.abs(entry - stop)).toFixed(2);
+  const js = J(); js.unshift({date: new Date($('#jDate').value).getTime(), coin: $('#jCoin').value.trim().toUpperCase(), dir, type: $('#jType').value, tf: $('#jTf').value, entry, stop, exit, risk: +$('#jRisk').value || 0, r, note: $('#jNote').value.trim()});
+  store.set('cat-journal', js); for (const id of ['jCoin', 'jEntry', 'jStop', 'jExit', 'jNote']) $('#' + id).value = ''; renderJ();
+});
+$('#jtable').addEventListener('click', e => { const b = e.target.closest('[data-jdel]'); if (!b) return; const js = J(); js.splice(+b.dataset.jdel, 1); store.set('cat-journal', js); renderJ(); });
+$('#jcsv').onclick = () => {
+  const rows = [['date', 'coin', 'direction', 'setup', 'timeframe', 'entry', 'stop', 'exit', 'risk_usd', 'result_r', 'notes'], ...J().map(x => [new Date(x.date).toISOString(), x.coin, x.dir > 0 ? 'long' : 'short', x.type, x.tf, x.entry, x.stop, x.exit, x.risk, x.r, x.note])];
+  const csv = rows.map(r => r.map(v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'})); a.download = 'trade-journal.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+
+/* ---------- watchlist ---------- */
+function renderW() { $('#wlist').innerHTML = watch.size ? [...watch].map(s => `<span><b>${esc(s.replace(/USDT$/, ''))}</b> <button type="button" data-wrm="${esc(s)}" style="min-height:28px;padding:0 8px;font-size:13px" aria-label="Remove">✕</button></span>`).join('') : '<span class="mut">No coins yet.</span>'; }
+$('#wlist').addEventListener('click', e => { const b = e.target.closest('[data-wrm]'); if (b) { toggleWatch(b.dataset.wrm); renderW(); } });
+
+renderPaper(); renderJ(); renderW(); resolvePaper();
+setInterval(resolvePaper, 60000); CAT.onTick(() => { if (!document.hidden) renderPaper(); });
+}
+</script>
+</body>
+</html>

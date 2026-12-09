@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gem Finder · Crypto Academy Telugu</title>
+<meta name="description" content="Live DEX gem finder: new and trending tokens scored on liquidity, volume, buy pressure and age, with GoPlus contract safety checks for honeypots, taxes, mint and LP lock.">
+<meta property="og:title" content="Gem Finder · Crypto Academy Telugu"><meta name="theme-color" content="#0c1215">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="top" id="top"></header>
+<main><section class="band"><div class="wrap">
+  <h1 data-i18n="gems.h1">Gem finder</h1>
+  <p class="lede">New and trending DEX tokens from DexScreener, filtered for real liquidity and activity, then scored on volume, buy pressure, momentum, age and valuation. The Safety column reads the token's contract through GoPlus: honeypot, buy and sell tax, mint and freeze rights, hidden owner, top holders and locked liquidity.</p>
+  <div class="warnbox"><b>High risk.</b> Most new tokens go to zero. A good score means activity, and a clean safety check means no known trap in the contract: neither means the token is safe. Put in at most 0.5–1% of your capital per gem, and only money you can lose.</div>
+  <p class="mut" style="margin:0 0 6px;font-size:14px">Trending on CoinGecko now</p>
+  <div class="trend" id="trending"><span class="mut">Loading…</span></div>
+  <div class="gtools"><label for="chain" class="mut" style="font-size:14px">Chain</label><select id="chain"><option value="">All chains</option></select>
+    <label for="minliq" class="mut" style="font-size:14px">Min liquidity</label><select id="minliq"><option value="30000">$30K</option><option value="100000" selected>$100K</option><option value="500000">$500K</option></select>
+    <label style="display:inline-flex;align-items:center;gap:6px;font-size:14px;cursor:pointer"><input type="checkbox" id="safeOnly" style="width:18px;min-height:18px"> Hide danger</label>
+    <button id="gemRefresh" type="button">Refresh</button><span class="mut" id="gemStatus" style="font-size:14px"></span></div>
+  <div class="scroll"><table id="gemTable" class="stack"><thead><tr><th>Token</th><th class="r">Score</th><th>Safety</th><th class="r">Price</th><th class="r">1h</th><th class="r">24h</th><th class="r">Liquidity</th><th class="r">Vol 24h</th><th class="r">Buys</th><th>Age</th><th>Flags</th></tr></thead><tbody><tr><td colspan="11" class="mut">Loading DEX data…</td></tr></tbody></table></div>
+  <h2 style="margin-top:30px">How the score works</h2>
+  <p class="lede" style="margin:0">Up to 25 points for liquidity, 20 for healthy volume relative to liquidity, 15 for more buyers than sellers, 15 for rising price over 6 and 24 hours, 15 for age, 10 for a valuation not far above liquidity. Tokens up more than 200% in a day lose 20 points. A safety check marked Danger takes 40 points off; Caution takes 10.</p>
+</div></section></main>
+<footer id="foot"></footer>
+<script src="assets/engine.js"></script>
+<script src="assets/i18n.js"></script>
+<script src="assets/core.js"></script>
+<script>
+{
+const {$, esc, fp, fpct, cls, fusd, ago, hhmm, getJSON, store} = CAT;
+const pool = CAT.E.pool;
+CAT.boot('gems');
+const GP = {ethereum: '1', bsc: '56', base: '8453', arbitrum: '42161', polygon: '137', avalanche: '43114', optimism: '10', solana: 'solana'};
+let GEMS = []; const SAFE = Object.assign({}, store.get('cat-safety', {}));
+function scoreGem(p, boosted) {
+  const liq = p.liquidity?.usd || 0, vol = p.volume?.h24 || 0, b = p.txns?.h24?.buys || 0, s = p.txns?.h24?.sells || 0;
+  if (liq < 30000 || vol < 50000) return null;
+  const h1 = p.priceChange?.h1 ?? 0, h6 = p.priceChange?.h6 ?? 0, h24 = p.priceChange?.h24 ?? 0, fdv = p.fdv || p.marketCap || 0;
+  const age = p.pairCreatedAt ? Date.now() - p.pairCreatedAt : null, bp = b + s ? b / (b + s) : 0.5, vl = vol / liq;
+  let sc = 0; const fl = [];
+  sc += Math.min(25, Math.max(0, 25 * Math.log10(liq / 30000) / Math.log10(2e6 / 30000)));
+  sc += vl >= 0.5 && vl <= 8 ? 20 : vl > 8 ? 8 : 10 * vl / 0.5;
+  sc += bp >= 0.55 ? 15 : bp >= 0.5 ? 8 : 0;
+  sc += h6 > 0 && h24 > 0 ? 15 : h24 > 0 ? 7 : 0;
+  sc += age == null ? 5 : age > 7 * 864e5 ? 15 : age > 3 * 864e5 ? 10 : age > 864e5 ? 5 : 0;
+  sc += fdv && fdv / liq < 20 ? 10 : fdv && fdv / liq < 60 ? 5 : 0;
+  if (age != null && age < 864e5) fl.push(['Under 24h old', 1]);
+  if (liq < 100000) fl.push(['Thin liquidity', 0]);
+  if (bp < 0.45) fl.push(['Heavy selling', 1]);
+  if (h24 > 200) { fl.push(['Up ' + Math.round(h24) + '% in 24h', 1]); sc -= 20; }
+  if (h24 < -40) fl.push(['Down ' + Math.round(-h24) + '% in 24h', 1]);
+  if (fdv && fdv / liq > 100) fl.push(['Valuation ≫ liquidity', 0]);
+  if (vl > 15) fl.push(['Volume ≫ liquidity', 0]);
+  if (boosted) fl.push(['Paid boost', 0]);
+  return {p, key: p.chainId + ':' + p.baseToken.address, chain: p.chainId, base: Math.round(Math.max(0, Math.min(100, sc))), liq, vol, bp, h1, h24, age, fl};
+}
+/* GoPlus contract check -> {v: 'ok'|'warn'|'bad', notes:[]} */
+function judge(chain, r) {
+  const bad = [], warn = [], f = x => x === '1' || x === 1 || x === true, pct = x => Math.round(parseFloat(x) * 100);
+  const top = (r.holders || []).slice(0, 10).reduce((a, h) => a + parseFloat(h.percent || 0), 0);
+  if (chain === 'solana') {
+    if (f(r.freezable?.status)) bad.push('Freeze authority on');
+    if (f(r.balance_mutable_authority?.status)) bad.push('Balances can be changed');
+    if (f(r.mintable?.status)) warn.push('Mint authority on');
+    if (f(r.closable?.status)) warn.push('Closable');
+    if (r.transfer_fee && Object.keys(r.transfer_fee).length) warn.push('Transfer fee');
+  } else {
+    if (f(r.is_honeypot)) bad.push('Honeypot: cannot sell');
+    if (f(r.cannot_sell_all)) bad.push('Cannot sell all');
+    if (f(r.hidden_owner)) bad.push('Hidden owner');
+    if (f(r.owner_change_balance)) bad.push('Owner can change balances');
+    const bt = parseFloat(r.buy_tax || 0), st = parseFloat(r.sell_tax || 0);
+    if (bt > 0.1 || st > 0.1) bad.push(`Tax ${pct(bt)}% / ${pct(st)}%`); else if (bt > 0.03 || st > 0.03) warn.push(`Tax ${pct(bt)}% / ${pct(st)}%`);
+    if (f(r.is_mintable)) warn.push('Mintable');
+    if (r.is_open_source === '0') bad.push('Contract not verified');
+    if (f(r.transfer_pausable)) warn.push('Transfers can be paused');
+    if (f(r.is_blacklisted)) warn.push('Has blacklist');
+    const locked = (r.lp_holders || []).filter(h => f(h.is_locked)).reduce((a, h) => a + parseFloat(h.percent || 0), 0);
+    if (r.lp_holders) (locked >= 0.8 ? null : warn.push(`LP locked ${Math.round(locked * 100)}%`));
+  }
+  if (top > 0.5) warn.push(`Top 10 hold ${Math.round(top * 100)}%`);
+  return {v: bad.length ? 'bad' : warn.length > 1 ? 'warn' : 'ok', notes: [...bad, ...warn], t: Date.now()};
+}
+async function check(g) {
+  const id = GP[g.chain]; if (!id) { SAFE[g.key] = {v: 'na', notes: ['Chain not covered'], t: Date.now()}; return; }
+  const addr = g.p.baseToken.address;
+  const url = id === 'solana' ? `https://api.gopluslabs.io/api/v1/solana/token_security?contract_addresses=${encodeURIComponent(addr)}` : `https://api.gopluslabs.io/api/v1/token_security/${id}?contract_addresses=${encodeURIComponent(addr)}`;
+  try { const j = await getJSON(url); const r = j.result && (j.result[addr] || j.result[addr.toLowerCase()] || Object.values(j.result)[0]); SAFE[g.key] = r ? judge(g.chain, r) : {v: 'na', notes: ['No data yet'], t: Date.now()}; }
+  catch (e) { SAFE[g.key] = {v: 'na', notes: ['Check failed'], t: 0}; }
+  const keep = {}; for (const [k, v] of Object.entries(SAFE).slice(-300)) if (v.t) keep[k] = v; store.set('cat-safety', keep);
+}
+const total = g => { const s = SAFE[g.key]; return Math.max(0, g.base - (s?.v === 'bad' ? 40 : s?.v === 'warn' ? 10 : 0)); };
+function safety(g) {
+  const s = SAFE[g.key];
+  if (!s) return `<button type="button" data-chk="${esc(g.key)}" style="min-height:34px;font-size:13px">Check</button>`;
+  const lab = {ok: ['up', 'Looks clean'], warn: ['wn', 'Caution'], bad: ['dn', 'Danger'], na: ['mut', 'Unknown']}[s.v];
+  return `<span class="safe ${lab[0]}" title="${esc(s.notes.join(' · '))}"><b>${lab[1]}</b></span>${s.notes.length ? `<br><small class="mut">${esc(s.notes.slice(0, 3).join(' · '))}</small>` : ''}`;
+}
+function render() {
+  const ch = $('#chain').value, ml = +$('#minliq').value, hide = $('#safeOnly').checked;
+  const rows = GEMS.filter(g => (!ch || g.chain === ch) && g.liq >= ml && !(hide && SAFE[g.key]?.v === 'bad')).sort((a, b) => total(b) - total(a)).slice(0, 40);
+  $('#gemTable tbody').innerHTML = rows.length ? rows.map(g => { const p = g.p, sc = total(g); return `<tr>
+    <td><a href="${esc(p.url)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none"><b>${esc(p.baseToken.symbol)}</b> <small class="mut">${esc(g.chain)} · ${esc(p.dexId)}</small></a></td>
+    <td class="r gs ${sc >= 65 ? 'up' : sc < 40 ? 'dn' : ''}">${sc}</td><td>${safety(g)}</td><td class="r num">$${fp(+p.priceUsd)}</td>
+    <td class="r num ${cls(g.h1)}">${fpct(g.h1, 1)}</td><td class="r num ${cls(g.h24)}">${fpct(g.h24, 1)}</td>
+    <td class="r num">${fusd(g.liq)}</td><td class="r num">${fusd(g.vol)}</td><td class="r num">${Math.round(g.bp * 100)}%</td><td class="num">${g.age == null ? '–' : ago(g.age)}</td>
+    <td><div class="flags">${g.fl.length ? g.fl.map(f => `<span class="flag ${f[1] ? 'bad' : ''}">${esc(f[0])}</span>`).join('') : '<span class="mut" style="font-size:13px">None</span>'}</div></td></tr>`; }).join('') : '<tr><td colspan="11" class="mut">No tokens pass these filters right now.</td></tr>';
+}
+async function autoCheck() {
+  const todo = GEMS.filter(g => !SAFE[g.key] || Date.now() - SAFE[g.key].t > 6 * 36e5).sort((a, b) => b.base - a.base).slice(0, 12);
+  for (const g of todo) { await check(g); render(); await new Promise(r => setTimeout(r, 1500)); }
+}
+async function load() {
+  const stEl = $('#gemStatus'); stEl.textContent = 'Loading…';
+  try {
+    const [prof, boost] = await Promise.all([getJSON('https://api.dexscreener.com/token-profiles/latest/v1').catch(() => []), getJSON('https://api.dexscreener.com/token-boosts/top/v1').catch(() => [])]);
+    if (!prof.length && !boost.length) throw new Error('empty');
+    const boosted = new Set(boost.map(b => b.chainId + ':' + b.tokenAddress)), seen = new Map();
+    for (const x of [...prof, ...boost]) { const k = x.chainId + ':' + x.tokenAddress; if (!seen.has(k)) seen.set(k, x); }
+    const byChain = {}; for (const x of seen.values()) (byChain[x.chainId] = byChain[x.chainId] || []).push(x.tokenAddress);
+    const jobs = []; for (const [ch, a] of Object.entries(byChain)) for (let i = 0; i < a.length; i += 30) jobs.push([ch, a.slice(i, i + 30)]);
+    const res = await pool(jobs, 4, ([ch, a]) => getJSON(`https://api.dexscreener.com/tokens/v1/${encodeURIComponent(ch)}/${a.map(encodeURIComponent).join(',')}`));
+    const best = new Map();
+    for (const arr of res) if (Array.isArray(arr)) for (const p of arr) { if (!p?.baseToken) continue; const k = p.chainId + ':' + p.baseToken.address, cur = best.get(k); if (!cur || (p.liquidity?.usd || 0) > (cur.liquidity?.usd || 0)) best.set(k, p); }
+    GEMS = [...best.values()].map(p => scoreGem(p, boosted.has(p.chainId + ':' + p.baseToken.address))).filter(Boolean);
+    const chains = [...new Set(GEMS.map(g => g.chain))].sort(), sel = $('#chain'), cur = sel.value;
+    sel.innerHTML = '<option value="">All chains</option>' + chains.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(''); sel.value = chains.includes(cur) ? cur : '';
+    render(); stEl.textContent = 'Updated ' + hhmm(Date.now()); autoCheck();
+  } catch (e) { stEl.textContent = 'DexScreener is not reachable right now.'; $('#gemTable tbody').innerHTML = '<tr><td colspan="11" class="mut">No data. Try Refresh in a minute.</td></tr>'; }
+  try {
+    const tr = await getJSON('https://api.coingecko.com/api/v3/search/trending');
+    $('#trending').innerHTML = tr.coins.slice(0, 12).map(c => { const it = c.item, ch = it.data?.price_change_percentage_24h?.usd; return `<span><b>${esc(it.symbol)}</b> <span class="mut">#${esc(it.market_cap_rank ?? '–')}</span> <span class="num ${cls(ch)}">${fpct(ch, 1)}</span></span>`; }).join('');
+  } catch (e) { $('#trending').innerHTML = '<span class="mut">CoinGecko trending unavailable.</span>'; }
+}
+document.addEventListener('click', async e => { const b = e.target.closest('[data-chk]'); if (!b) return; b.disabled = true; b.textContent = '…'; const g = GEMS.find(x => x.key === b.dataset.chk); if (g) { await check(g); render(); } });
+$('#chain').onchange = render; $('#minliq').onchange = render; $('#safeOnly').onchange = render; $('#gemRefresh').onclick = load;
+load(); setInterval(() => { if (!document.hidden) load(); }, 5 * 60000);
+}
+</script>
+</body>
+</html>

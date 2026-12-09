@@ -1,0 +1,257 @@
+/* Crypto Academy Telugu · Market Intelligence · shared site code (needs engine.js and i18n.js first) */
+(() => {
+'use strict';
+/* ================= SITE SETTINGS ================= */
+const CFG = {
+  brand: 'Crypto Academy Telugu',
+  // After the GitHub setup, paste your data link here, e.g. 'https://raw.githubusercontent.com/YOUR-NAME/YOUR-REPO/data/'
+  dataUrl: '',
+  telegramUrl: '',     // your Telegram channel link, e.g. 'https://t.me/yourchannel'
+  youtubeUrl: '',      // your YouTube channel link
+  gaId: '',            // Google Analytics ID, e.g. 'G-XXXXXXX' (leave empty for none)
+  showMax: 24,         // max setup cards shown
+  rescanMin: 5,        // refresh interval (minutes)
+  feePct: 0.15         // fee + slippage per side in %, used in the risk maths
+};
+/* ================================================= */
+const E = window.CATEngine, TF = E.TF, TFS = E.TFS, BASE = E.BASE;
+const BIN = ['https://data-api.binance.vision', 'https://api.binance.com', 'https://api1.binance.com'];
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+function fp(x) {
+  if (x == null || !isFinite(x)) return '–';
+  const a = Math.abs(x);
+  if (a >= 10000) return x.toLocaleString('en-US', {maximumFractionDigits: 0});
+  if (a >= 1000) return x.toLocaleString('en-US', {maximumFractionDigits: 2});
+  if (a >= 100) return x.toFixed(2);
+  if (a >= 1) return x.toFixed(4);
+  if (a === 0) return '0';
+  return x.toFixed(Math.min(12, Math.ceil(-Math.log10(a)) + 3));
+}
+const fpct = (x, d = 2) => x == null || !isFinite(x) ? '–' : (x > 0 ? '+' : '') + x.toFixed(d) + '%';
+const fR = x => x == null || !isFinite(x) ? '–' : (x > 0 ? '+' : '') + x.toFixed(2) + 'R';
+const cls = x => x > 0 ? 'up' : x < 0 ? 'dn' : 'mut';
+const fusd = x => x == null || !isFinite(x) ? '–' : '$' + new Intl.NumberFormat('en-US', {notation: 'compact', maximumFractionDigits: 1}).format(x);
+const money = x => x == null || !isFinite(x) ? '–' : (x < 0 ? '-$' : '$') + Math.abs(x).toLocaleString('en-US', {maximumFractionDigits: Math.abs(x) >= 100 ? 0 : 2, minimumFractionDigits: Math.abs(x) >= 100 ? 0 : 2});
+const ago = ms => { const h = ms / 36e5; return h < 1 ? Math.round(h * 60) + 'm' : h < 48 ? Math.round(h) + 'h' : Math.round(h / 24) + 'd'; };
+const hhmm = t => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+const dmy = t => new Date(t).toLocaleDateString([], {day: 'numeric', month: 'short'}) + ' ' + hhmm(t);
+const store = {get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
+
+/* ---------- language ---------- */
+let LANG = store.get('cat-lang', 'en'); if (!window.CAT_TEXT[LANG]) LANG = 'en';
+function t(k, v) { let s = (window.CAT_TEXT[LANG] || {})[k] ?? window.CAT_TEXT.en[k] ?? k; if (v) for (const [a, b] of Object.entries(v)) s = s.split('{' + a + '}').join(b); return s; }
+function applyI18n(root = document) { for (const el of root.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n); document.documentElement.lang = LANG === 'te' ? 'te' : 'en'; }
+
+/* ---------- network ---------- */
+async function getJSON(url, ms = 15000) {
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), ms);
+  try { const r = await fetch(url, {signal: ctl.signal}); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+  finally { clearTimeout(tm); }
+}
+let binHost = 0;
+async function bget(path) {
+  let err;
+  for (let k = 0; k < BIN.length; k++) { const h = (binHost + k) % BIN.length; try { const j = await getJSON(BIN[h] + path); binHost = h; return j; } catch (e) { err = e; } }
+  throw err;
+}
+function cacheGet(k, ttl) { try { const v = JSON.parse(sessionStorage.getItem(k)); if (v && Date.now() - v.t < ttl) return v.d; } catch (e) {} return null; }
+function cacheSet(k, d) { try { sessionStorage.setItem(k, JSON.stringify({t: Date.now(), d})); } catch (e) {} }
+
+/* ---------- scan data: server first, browser scan as fallback ---------- */
+const S = {price: {}, chg: {}, scan: null};
+async function serverLatest() {
+  if (!CFG.dataUrl) return null;
+  try { const j = await getJSON(CFG.dataUrl + 'latest.json?m=' + Math.floor(Date.now() / 60000)); if (j && j.setups && Date.now() - j.t < 25 * 60000) { j.source = 'server'; return j; } } catch (e) {}
+  return null;
+}
+async function getScan(onProg, force) {
+  if (!force) { const c = cacheGet('cat-scan-v3', CFG.rescanMin * 60000 - 20000); if (c) { S.scan = c; return c; } }
+  let sc = await serverLatest();
+  if (!sc) {
+    sc = await E.scanMarket(bget, {onProg});
+    delete sc.data; sc.source = 'local';
+    try { await E.applyDerivs(sc, p => getJSON('https://fapi.binance.com' + p)); } catch (e) { sc.derivs = false; }
+    E.applyNews(sc, [], Date.now());
+  }
+  for (const [k, v] of Object.entries(sc.prices || {})) if (!S.price[k]) S.price[k] = v;
+  for (const [k, v] of Object.entries(sc.chg || {})) if (S.chg[k] == null) S.chg[k] = v;
+  cacheSet('cat-scan-v3', sc); S.scan = sc; return sc;
+}
+async function getHistory() { if (!CFG.dataUrl) return null; try { return await getJSON(CFG.dataUrl + 'history.json?m=' + Math.floor(Date.now() / 60000)); } catch (e) { return null; } }
+const btOf = (stats, tf, type) => { const b = stats[tf + '|' + type]; return b && b.w + b.l ? {wr: b.w / (b.w + b.l), n: b.w + b.l, avg: b.n ? b.net / b.n : 0, b} : null; };
+
+/* ---------- risk ---------- */
+const RISK = Object.assign({acct: 1000, pct: 1, lev: 5}, store.get('cat-risk', {}));
+const saveRisk = () => store.set('cat-risk', RISK);
+function riskCalc(entry, sl, r = RISK, feePct = CFG.feePct) {
+  const want = r.acct * r.pct / 100, stopPct = Math.abs(entry - sl) / entry;
+  let size = want / stopPct; const maxSize = r.acct * r.lev, capped = size > maxSize; if (capped) size = maxSize;
+  const lev = Math.max(1, Math.min(r.lev, Math.ceil(size / r.acct))), risk = size * stopPct, fees = size * feePct / 100 * 2;
+  return {want, risk, size, qty: size / entry, lev, margin: size / lev, stopPct, profit: risk * E.CONF.rr, fees, feeR: risk ? fees / risk : 0, capped, liqWarn: lev > 1 && stopPct > (1 / lev - 0.005) * 0.8};
+}
+
+/* ---------- watchlist + paper trades (this browser only) ---------- */
+const watch = new Set(store.get('cat-watch', []));
+const toggleWatch = sym => { watch.has(sym) ? watch.delete(sym) : watch.add(sym); store.set('cat-watch', [...watch]); return watch.has(sym); };
+function paperBook() { return Object.assign({start: 10000, trades: []}, store.get('cat-paper', {})); }
+function paperOpen(s) {
+  const b = paperBook(); if (b.trades.some(x => x.id === s.id)) return false;
+  const bal = b.start + b.trades.filter(x => x.status !== 'open').reduce((a, x) => a + (x.pnl || 0), 0);
+  const k = riskCalc(s.entry, s.sl, {acct: bal, pct: RISK.pct, lev: RISK.lev});
+  b.trades.unshift({id: s.id, sym: s.sym, tf: s.tf, dir: s.dir, type: s.type, entry: s.entry, sl: s.sl, tp2: s.tp2, R: s.R, opened: Date.now(), t: s.t, size: k.size, risk: k.risk, status: 'open'});
+  store.set('cat-paper', b); return true;
+}
+
+/* ---------- live prices ---------- */
+let ws, wsTries = 0, pollT; const tickFns = [];
+function setLive(on, k) { const d = $('#liveDot'), x = $('#liveTxt'); if (d) d.className = 'live' + (on ? ' on' : ''); if (x) x.textContent = t(k); }
+function startWS() {
+  if (ws && ws.readyState <= 1) return;
+  const hosts = ['wss://data-stream.binance.vision/ws/!miniTicker@arr', 'wss://stream.binance.com:9443/ws/!miniTicker@arr'];
+  try { ws = new WebSocket(hosts[wsTries % 2]); } catch (e) { poll(); return; }
+  ws.onopen = () => { wsTries = 0; clearInterval(pollT); pollT = null; setLive(true, 'strip.live'); };
+  ws.onmessage = ev => { try { for (const x of JSON.parse(ev.data)) { const c = +x.c, o = +x.o; S.price[x.s] = c; if (o) S.chg[x.s] = (c - o) / o * 100; } } catch (e) {} };
+  ws.onclose = () => { setLive(false, 'strip.reconnect'); wsTries++; if (wsTries > 3) poll(); setTimeout(startWS, Math.min(30000, 2000 * wsTries)); };
+}
+function poll() {
+  if (pollT) return; setLive(true, 'strip.polling');
+  const go = async () => { try { const syms = [...new Set(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', ...(S.scan ? S.scan.syms : [])])]; const r = await bget('/api/v3/ticker/price?symbols=' + encodeURIComponent(JSON.stringify(syms))); for (const x of r) S.price[x.symbol] = +x.price; } catch (e) {} };
+  go(); pollT = setInterval(go, 20000);
+}
+function paintStrip() {
+  for (const el of $$('[data-p]')) { const p = S.price[el.dataset.p]; if (p) el.textContent = fp(p); }
+  for (const el of $$('[data-c]')) { const c = S.chg[el.dataset.c]; if (c != null) { el.textContent = fpct(c); el.className = 'num ' + cls(c); } }
+}
+async function seedPrices() { try { const r = await bget('/api/v3/ticker/24hr?symbols=' + encodeURIComponent(JSON.stringify(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT']))); for (const x of r) { S.price[x.symbol] = +x.lastPrice; S.chg[x.symbol] = +x.priceChangePercent; } paintStrip(); } catch (e) {} }
+async function market() {
+  try { const f = await getJSON('https://api.alternative.me/fng/?limit=1'); const v = f.data[0]; const el = $('#fng'); el.textContent = v.value + ' · ' + v.value_classification; el.className = 'num ' + (+v.value >= 55 ? 'up' : +v.value <= 45 ? 'dn' : ''); } catch (e) {}
+  try { const g = (await getJSON('https://api.coingecko.com/api/v3/global')).data; $('#dom').textContent = g.market_cap_percentage.btc.toFixed(1) + '%'; const m = g.market_cap_change_percentage_24h_usd; $('#mcap').textContent = fusd(g.total_market_cap.usd) + ' ' + fpct(m); $('#mcap').className = 'num ' + cls(m); } catch (e) {}
+}
+
+/* ---------- modal ---------- */
+function modal(title, html) {
+  closeModal();
+  const m = document.createElement('div'); m.className = 'modal'; m.id = 'modal';
+  m.innerHTML = `<div class="mbox" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="mhd"><b>${esc(title)}</b><button type="button" class="mx" aria-label="${esc(t('close'))}">✕</button></div><div class="mbody">${html}</div></div>`;
+  m.addEventListener('click', e => { if (e.target === m || e.target.closest('.mx')) closeModal(); });
+  document.body.appendChild(m); document.body.style.overflow = 'hidden'; m.querySelector('.mx').focus();
+  return m.querySelector('.mbody');
+}
+function closeModal() { const m = $('#modal'); if (m) { m.remove(); document.body.style.overflow = ''; } }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+/* ---------- interactive chart (TradingView lightweight-charts, loaded on first use) ---------- */
+let lwcP;
+function loadLWC() { if (window.LightweightCharts) return Promise.resolve(); return lwcP || (lwcP = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); })); }
+async function openChart(s) {
+  const body = modal(`${s.sym.replace(/USDT$/, '')}/USDT · ${TF[s.tf].label} · ${s.type}`, '<div id="lwc" style="height:min(62vh,520px)"></div><p class="mut" style="font-size:14px;margin:10px 0 0">Entry (cyan), stop (red), partial and 3R target (green), swing level (amber).</p>');
+  try {
+    await loadLWC();
+    let raw = null; try { raw = await bget(`/api/v3/klines?symbol=${s.sym}&interval=${s.tf}&limit=300`); } catch (e) {}
+    const data = raw ? raw.map(k => ({time: Math.floor(k[0] / 1000), open: +k[1], high: +k[2], low: +k[3], close: +k[4]})) : s.candles.map(k => ({time: Math.floor(k[0] / 1000), open: k[1], high: k[2], low: k[3], close: k[4]}));
+    const el = body.querySelector('#lwc'), L = window.LightweightCharts;
+    const ch = L.createChart(el, {autoSize: true, layout: {background: {color: '#121b1f'}, textColor: '#8b9ca4'}, grid: {vertLines: {color: '#1b272d'}, horzLines: {color: '#1b272d'}}, timeScale: {timeVisible: true, borderColor: '#223139'}, rightPriceScale: {borderColor: '#223139'}});
+    const se = ch.addCandlestickSeries({upColor: '#22c47e', downColor: '#ff5d61', wickUpColor: '#22c47e', wickDownColor: '#ff5d61', borderVisible: false, priceFormat: {type: 'price', precision: Math.max(2, Math.min(10, -Math.floor(Math.log10(s.entry)) + 4)), minMove: Math.pow(10, -Math.max(2, Math.min(10, -Math.floor(Math.log10(s.entry)) + 4)))}});
+    const lo = Math.min(s.sl, s.tp2), hi = Math.max(s.sl, s.tp2);
+    se.applyOptions({autoscaleInfoProvider: orig => { const r = orig(); if (r && r.priceRange) { r.priceRange.minValue = Math.min(r.priceRange.minValue, lo); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, hi); } return r; }});
+    se.setData(data);
+    const line = (price, color, title, style) => se.createPriceLine({price, color, lineWidth: 2, lineStyle: style || 0, axisLabelVisible: true, title});
+    line(s.entry, '#3fc6ec', 'Entry', 2); line(s.sl, '#ff5d61', 'Stop'); line(s.tp1, '#22c47e', '1.5R', 2); line(s.tp2, '#22c47e', '3R');
+    if (s.wall) line(s.wall, '#f2b84b', 'Level', 1);
+    ch.timeScale().fitContent();
+  } catch (e) { body.querySelector('#lwc').innerHTML = '<p class="mut">The chart library could not load. <a href="https://www.tradingview.com/chart/?symbol=BINANCE:' + esc(s.sym) + '" target="_blank" rel="noopener">Open on TradingView</a></p>'; }
+}
+
+/* ---------- share image for YouTube / Shorts / Telegram ---------- */
+const FMT = {thumb: [1280, 720], post: [1080, 1080], short: [1080, 1920]};
+function drawImage(cv, s, fmt) {
+  const [W, H] = FMT[fmt]; cv.width = W; cv.height = H;
+  const x = cv.getContext('2d'), U = Math.min(W, H) / 100, P = 5 * U, long = s.dir > 0, col = long ? '#22c47e' : '#ff5d61';
+  const sans = '"IBM Plex Sans", system-ui, sans-serif', mono = '"IBM Plex Mono", ui-monospace, monospace';
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0c1215'); g.addColorStop(1, '#101b20'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = col; x.globalAlpha = 0.08; x.beginPath(); x.arc(W * 0.85, H * 0.15, Math.max(W, H) * 0.35, 0, 7); x.fill(); x.globalAlpha = 1;
+  /* brand */
+  const bs = 7 * U; x.fillStyle = '#18242a'; rr(x, P, P, bs, bs, 1.6 * U); x.fill();
+  [[0.19, 0.38, 0.26, '#ff5d61'], [0.43, 0.26, 0.35, '#22c47e'], [0.66, 0.35, 0.24, '#22c47e']].forEach(([cx, cy, ch, c]) => { x.fillStyle = c; rr(x, P + cx * bs, P + cy * bs, 0.15 * bs, ch * bs, 2); x.fill(); });
+  x.fillStyle = '#e7eef1'; x.font = `700 ${3.4 * U}px ${sans}`; x.textBaseline = 'middle'; x.fillText(CFG.brand, P + bs + 2 * U, P + bs * 0.36);
+  x.fillStyle = '#8b9ca4'; x.font = `500 ${2.4 * U}px ${sans}`; x.fillText('Market Intelligence · ' + new Date().toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'}), P + bs + 2 * U, P + bs * 0.78);
+  /* layout */
+  const land = W > H, top = P + bs + 5 * U;
+  const tx = P, tw = land ? W * 0.4 - P : W - 2 * P;
+  const chart = land ? {x: W * 0.43, y: top, w: W * 0.57 - P, h: H - top - P - 6 * U} : {x: P, y: top + 24 * U + (fmt === 'short' ? 6 * U : 0), w: W - 2 * P, h: fmt === 'short' ? H * 0.38 : H * 0.36};
+  /* title */
+  x.textBaseline = 'alphabetic'; x.fillStyle = '#e7eef1'; x.font = `700 ${11 * U}px ${sans}`;
+  const base = s.sym.replace(/USDT$/, ''); x.fillText(base, tx, top + 10 * U);
+  const bw = x.measureText(base).width; x.fillStyle = '#8b9ca4'; x.font = `500 ${4 * U}px ${sans}`; x.fillText('/USDT', tx + bw + U, top + 10 * U);
+  const pill = long ? 'LONG' : 'SHORT'; x.font = `700 ${3.4 * U}px ${sans}`; const pw = x.measureText(pill).width + 4 * U, py = top + 14 * U;
+  x.fillStyle = col; x.globalAlpha = 0.18; rr(x, tx, py, pw, 6 * U, 3 * U); x.fill(); x.globalAlpha = 1; x.fillStyle = col; x.fillText(pill, tx + 2 * U, py + 4.4 * U);
+  x.fillStyle = '#8b9ca4'; x.font = `500 ${3.2 * U}px ${sans}`; x.fillText(`${s.type} · ${TF[s.tf].label}`, tx + pw + 2 * U, py + 4.4 * U);
+  /* levels */
+  const rows = [['Target 3R', s.tp2, '#22c47e'], ['Partial 1.5R', s.tp1, '#22c47e'], ['Entry', s.entry, '#3fc6ec'], ['Stop loss', s.sl, '#ff5d61']];
+  const ly = land ? py + 13 * U : chart.y + chart.h + 6 * U, rh = (land ? 9.5 : 8.5) * U;
+  rows.forEach(([lab, v, c], k) => {
+    const yy = ly + k * rh; x.fillStyle = '#18242a'; rr(x, tx, yy, tw, rh - 1.4 * U, 1.4 * U); x.fill();
+    x.fillStyle = '#8b9ca4'; x.font = `500 ${3 * U}px ${sans}`; x.fillText(lab, tx + 2.4 * U, yy + rh * 0.58);
+    x.fillStyle = c; x.font = `600 ${4.2 * U}px ${mono}`; x.textAlign = 'right'; x.fillText(fp(v), tx + tw - 2.4 * U, yy + rh * 0.6); x.textAlign = 'left';
+  });
+  const ry = ly + 4 * rh + 2 * U;
+  x.fillStyle = '#e7eef1'; x.font = `600 ${3.6 * U}px ${sans}`; x.fillText('Risk : Reward  1 : 3', tx, ry + 3 * U);
+  x.fillStyle = '#8b9ca4'; x.font = `500 ${3 * U}px ${sans}`; x.fillText(`Score ${s.score}/100 · Stop ${(Math.abs(s.entry - s.sl) / s.entry * 100).toFixed(2)}% away`, tx, ry + 8 * U);
+  /* chart */
+  const cs = s.candles.slice(-60), lv = [s.sl, s.tp2]; for (const k of cs) lv.push(k[2], k[3]);
+  const lo = Math.min(...lv), hi = Math.max(...lv), pad = (hi - lo) * 0.05, Y = v => chart.y + chart.h - (v - lo + pad) / (hi - lo + 2 * pad) * chart.h;
+  x.fillStyle = '#121b1f'; rr(x, chart.x, chart.y, chart.w, chart.h, 2 * U); x.fill();
+  const zone = (a, b, c) => { x.fillStyle = c; x.globalAlpha = 0.1; x.fillRect(chart.x, Math.min(Y(a), Y(b)), chart.w, Math.abs(Y(a) - Y(b))); x.globalAlpha = 1; };
+  zone(s.entry, s.tp2, '#22c47e'); zone(s.entry, s.sl, '#ff5d61');
+  const cw = (chart.w - 14 * U) / cs.length;
+  cs.forEach((k, i) => { const up = k[4] >= k[1], cx = chart.x + 1.5 * U + i * cw + cw / 2; x.strokeStyle = x.fillStyle = up ? '#22c47e' : '#ff5d61'; x.lineWidth = Math.max(1, cw * 0.12); x.beginPath(); x.moveTo(cx, Y(k[2])); x.lineTo(cx, Y(k[3])); x.stroke(); const y1 = Y(Math.max(k[1], k[4])), y2 = Y(Math.min(k[1], k[4])); x.fillRect(cx - cw * 0.32, y1, cw * 0.64, Math.max(1, y2 - y1)); });
+  const hline = (v, c, lab, dash) => { const yy = Y(v); x.strokeStyle = c; x.lineWidth = Math.max(2, 0.3 * U); x.setLineDash(dash ? [U, U] : []); x.beginPath(); x.moveTo(chart.x, yy); x.lineTo(chart.x + chart.w - 12 * U, yy); x.stroke(); x.setLineDash([]); x.fillStyle = c; x.font = `600 ${2.4 * U}px ${sans}`; x.fillText(lab, chart.x + chart.w - 11 * U, yy + U); };
+  hline(s.tp2, '#22c47e', '3R'); hline(s.tp1, '#22c47e', '1.5R', 1); hline(s.entry, '#3fc6ec', 'Entry', 1); hline(s.sl, '#ff5d61', 'Stop');
+  /* footer */
+  x.fillStyle = '#8b9ca4'; x.font = `500 ${2.3 * U}px ${sans}`; x.fillText('Educational only. Not financial advice. Risk max 1% per trade.', P, H - P + U);
+  function rr(c, a, b, w, h, r) { c.beginPath(); c.moveTo(a + r, b); c.arcTo(a + w, b, a + w, b + h, r); c.arcTo(a + w, b + h, a, b + h, r); c.arcTo(a, b + h, a, b, r); c.arcTo(a, b, a + w, b, r); c.closePath(); }
+}
+async function openImage(s) {
+  const body = modal(t('img.title'), `<div class="seg" role="group" style="margin-bottom:12px"><button type="button" data-f="thumb" aria-pressed="true">${t('img.thumb')}</button><button type="button" data-f="post" aria-pressed="false">${t('img.post')}</button><button type="button" data-f="short" aria-pressed="false">${t('img.short')}</button></div>
+   <canvas id="shareCv" style="width:100%;max-height:60vh;object-fit:contain;display:block;background:#0c1215;border-radius:10px"></canvas>
+   <div style="display:flex;gap:8px;margin-top:12px"><a class="btn" id="dl" download>${t('img.download')}</a></div>`);
+  try { await document.fonts.ready; } catch (e) {}
+  let f = 'thumb'; const cv = body.querySelector('#shareCv'), dl = body.querySelector('#dl');
+  const draw = () => { drawImage(cv, s, f); dl.href = cv.toDataURL('image/png'); dl.download = `${s.sym}-${s.tf}-${f}.png`; };
+  for (const b of body.querySelectorAll('[data-f]')) b.onclick = () => { f = b.dataset.f; for (const y of body.querySelectorAll('[data-f]')) y.setAttribute('aria-pressed', String(y === b)); draw(); };
+  draw();
+}
+
+/* ---------- page shell ---------- */
+const PAGES = [['index.html', 'nav.setups', 'setups'], ['record.html', 'nav.record', 'record'], ['gems.html', 'nav.gems', 'gems'], ['earn.html', 'nav.earn', 'earn'], ['journal.html', 'nav.journal', 'journal'], ['risk.html', 'nav.risk', 'risk']];
+function shell(active) {
+  const top = $('#top');
+  if (top) top.innerHTML = `<div class="wrap bar">
+  <a class="brand" href="index.html"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="8" fill="#18242a"/><path d="M9 8v18M17 6v22M25 10v14" stroke="#8b9ca4" stroke-width="1.6"/><rect x="6.5" y="13" width="5" height="9" rx="1" fill="#ff5d61"/><rect x="14.5" y="9" width="5" height="12" rx="1" fill="#22c47e"/><rect x="22.5" y="12" width="5" height="8" rx="1" fill="#22c47e"/></svg><span><b>${esc(CFG.brand)}</b><small>${t('brand.sub')}</small></span></a>
+  <nav class="nav">${PAGES.map(p => `<a href="${p[0]}"${p[2] === active ? ' aria-current="page"' : ''}>${t(p[1])}</a>`).join('')}</nav>
+  <button type="button" class="lang" id="langBtn">${t('lang.switch')}</button></div>
+  <div class="strip"><div class="wrap">
+  <div><i class="live" id="liveDot"></i><span id="liveTxt">${t('strip.connecting')}</span></div>
+  ${['BTC', 'ETH', 'SOL', 'BNB'].map(c => `<div><span>${c}</span><b class="num" data-p="${c}USDT">–</b> <span class="num" data-c="${c}USDT"></span></div>`).join('')}
+  <div><span>${t('strip.fng')}</span><b class="num" id="fng">–</b></div><div><span>${t('strip.dom')}</span><b class="num" id="dom">–</b></div><div><span>${t('strip.mcap')}</span><b class="num" id="mcap">–</b></div></div></div>`;
+  $('#langBtn')?.addEventListener('click', () => { store.set('cat-lang', LANG === 'en' ? 'te' : 'en'); location.reload(); });
+  const ft = $('#foot');
+  const links = [CFG.youtubeUrl && `<a href="${esc(CFG.youtubeUrl)}" target="_blank" rel="noopener">YouTube</a>`, CFG.telegramUrl && `<a href="${esc(CFG.telegramUrl)}" target="_blank" rel="noopener">Telegram</a>`].filter(Boolean).join(' · ');
+  if (ft) ft.innerHTML = `<div class="wrap"><p><b style="color:var(--ink)">${t('foot.edu')}</b> ${t('foot.risk')}</p><p>${t('foot.tax')}</p>
+  <p style="margin:0">${t('foot.data')} © ${new Date().getFullYear()} ${esc(CFG.brand)}${links ? ' · ' + links : ''}</p></div>`;
+}
+function boot(active) {
+  shell(active); applyI18n(); seedPrices(); market(); startWS();
+  setInterval(() => { paintStrip(); for (const f of tickFns) try { f(); } catch (e) {} }, 2000);
+  setInterval(() => { if (!document.hidden) market(); }, 5 * 60000);
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (CFG.gaId && location.protocol === 'https:') { const s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(CFG.gaId); document.head.appendChild(s); window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); }; gtag('js', new Date()); gtag('config', CFG.gaId); }
+}
+
+new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document, {childList: true, subtree: true});
+
+window.CAT = {CFG, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, bget, getScan, getHistory, btOf, riskCalc, saveRisk, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
+})();

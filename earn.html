@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Earn · Crypto Academy Telugu</title>
+<meta name="description" content="Crypto earning opportunities from live data: Binance funding rates for delta-neutral trades and the top stablecoin and staking yields in DeFi.">
+<meta name="theme-color" content="#0c1215">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="top" id="top"></header>
+<main><section class="band"><div class="wrap">
+  <h1 data-i18n="earn.h1">Earning opportunities</h1>
+  <p class="lede">Ways to earn beyond directional trading, from live data: futures funding rates for delta-neutral "cash and carry" trades, and the largest stablecoin and staking yields in DeFi.</p>
+  <div class="earn">
+    <div class="panel"><h3>Funding rate radar</h3><p>Positive funding: longs pay shorts. Holding spot and shorting the same amount in perpetual futures collects it with no price exposure. APR assumes the current rate stays; rates change every few hours.</p>
+      <div class="scroll"><table id="fundTable"><thead><tr><th>Perp</th><th class="r">Rate</th><th class="r">Every</th><th class="r">APR</th><th>Side that earns</th></tr></thead><tbody><tr><td colspan="5" class="mut">Loading Binance futures…</td></tr></tbody></table></div></div>
+    <div class="panel"><h3>Top DeFi yields</h3><p>Pools with at least $20M locked, from DefiLlama. Higher APY usually means more risk: check the protocol, audits and whether rewards are paid in a volatile token.</p>
+      <div class="seg" role="group" aria-label="Yield type" style="margin-bottom:10px"><button data-y="stable" aria-pressed="true">Stablecoins</button><button data-y="major" aria-pressed="false">ETH · SOL · BTC</button></div>
+      <div class="scroll"><table id="yieldTable"><thead><tr><th>Pool</th><th>Chain</th><th class="r">APY</th><th class="r">TVL</th></tr></thead><tbody><tr><td colspan="4" class="mut">Loading DefiLlama pools…</td></tr></tbody></table></div></div>
+  </div>
+  <div class="links">
+    <a href="https://www.binance.com/en/launchpool" target="_blank" rel="noopener"><b>Binance Launchpool</b><span>Stake BNB or FDUSD to farm new tokens before listing</span></a>
+    <a href="https://www.bybit.com/en/trade/spot/launchpool" target="_blank" rel="noopener"><b>Bybit Launchpool</b><span>Stake to farm new listings</span></a>
+    <a href="https://defillama.com/airdrops" target="_blank" rel="noopener"><b>Airdrop tracker</b><span>Protocols with no token yet, on DefiLlama</span></a>
+    <a href="https://coinmarketcap.com/airdrop/" target="_blank" rel="noopener"><b>CMC airdrops</b><span>Ongoing and upcoming airdrops</span></a>
+  </div>
+  <p class="mut" style="font-size:14px;margin:14px 0 0">Never share a seed phrase or private key to claim anything. Real airdrops never ask for one.</p>
+</div></section></main>
+<footer id="foot"></footer>
+<script src="assets/engine.js"></script>
+<script src="assets/i18n.js"></script>
+<script src="assets/core.js"></script>
+<script>
+{
+const {$, $$, esc, cls, fusd, getJSON} = CAT;
+CAT.boot('earn');
+async function funding() {
+  try {
+    const F = 'https://fapi.binance.com/fapi/v1/';
+    const [pi, tk, info] = await Promise.all([getJSON(F + 'premiumIndex'), getJSON(F + 'ticker/24hr'), getJSON(F + 'fundingInfo').catch(() => [])]);
+    const vol = Object.fromEntries(tk.map(t => [t.symbol, +t.quoteVolume])), iv = Object.fromEntries(info.map(x => [x.symbol, +x.fundingIntervalHours]));
+    const rows = pi.filter(x => x.symbol.endsWith('USDT') && vol[x.symbol] > 2e7).map(x => { const h = iv[x.symbol] || 8, r = +x.lastFundingRate; return {s: x.symbol, r, h, apr: r * (24 / h) * 365 * 100}; });
+    const pos = rows.filter(r => r.r > 0).sort((a, b) => b.apr - a.apr).slice(0, 8), neg = rows.filter(r => r.r < 0).sort((a, b) => a.apr - b.apr).slice(0, 5);
+    const tr = r => `<tr><td><b>${esc(r.s.replace(/USDT$/, ''))}</b></td><td class="r num ${cls(r.r)}">${(r.r * 100).toFixed(4)}%</td><td class="r num">${r.h}h</td><td class="r num ${cls(r.apr)}">${r.apr.toFixed(1)}%</td><td style="font-size:14px">${r.r > 0 ? 'Short perp + hold spot' : 'Long perp (shorts pay)'}</td></tr>`;
+    $('#fundTable tbody').innerHTML = [...pos, ...neg].map(tr).join('') || '<tr><td colspan="5" class="mut">No data.</td></tr>';
+  } catch (e) { $('#fundTable tbody').innerHTML = '<tr><td colspan="5" class="mut">Binance futures data is not reachable from your network right now.</td></tr>'; }
+}
+let Y = null, yMode = 'stable';
+async function yields() {
+  try { const j = await getJSON('https://yields.llama.fi/pools', 60000); Y = j.data.filter(p => p.tvlUsd >= 2e7 && p.apy > 0 && p.apy < 200 && !p.outlier); render(); }
+  catch (e) { $('#yieldTable tbody').innerHTML = '<tr><td colspan="4" class="mut">DefiLlama is not reachable right now.</td></tr>'; }
+}
+function render() {
+  if (!Y) return;
+  const maj = /^(W?ETH|STETH|WSTETH|RETH|CBETH|WEETH|EZETH|SOL|JITOSOL|MSOL|JUPSOL|BNSOL|WBTC|CBBTC|BTCB|TBTC|SOLVBTC|LBTC)$/i;
+  const rows = Y.filter(p => p.exposure === 'single' && (yMode === 'stable' ? p.stablecoin : maj.test(p.symbol))).sort((a, b) => b.apy - a.apy).slice(0, 12);
+  $('#yieldTable tbody').innerHTML = rows.map(p => `<tr><td><a href="https://defillama.com/yields/pool/${esc(p.pool)}" target="_blank" rel="noopener" style="color:inherit"><b>${esc(p.symbol)}</b></a><br><small class="mut">${esc(p.project)}${p.apyReward ? ' · incl. ' + (+p.apyReward).toFixed(1) + '% rewards' : ''}</small></td><td>${esc(p.chain)}</td><td class="r num up">${(+p.apy).toFixed(2)}%</td><td class="r num">${fusd(p.tvlUsd)}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">No pools match.</td></tr>';
+}
+for (const b of $$('[data-y]')) b.onclick = () => { yMode = b.dataset.y; for (const x of $$('[data-y]')) x.setAttribute('aria-pressed', String(x === b)); render(); };
+funding(); yields();
+setInterval(() => { if (!document.hidden) funding(); }, 5 * 60000);
+}
+</script>
+</body>
+</html>

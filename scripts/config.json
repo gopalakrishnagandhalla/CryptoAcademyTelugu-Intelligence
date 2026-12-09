@@ -1,0 +1,12 @@
+{
+  "siteUrl": "",
+  "brand": "Crypto Academy Telugu",
+  "minScoreToRecord": 60,
+  "historyDays": 180,
+  "telegram": {
+    "minScore": 70,
+    "timeframes": ["1h", "4h", "1d", "1w"],
+    "postResults": true,
+    "maxPostsPerRun": 5
+  }
+}
