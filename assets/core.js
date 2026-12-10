@@ -5,9 +5,9 @@
 const CFG = {
   brand: 'Crypto Academy Telugu',
   // After the GitHub setup, paste your data link here, e.g. 'https://raw.githubusercontent.com/YOUR-NAME/YOUR-REPO/data/'
-  dataUrl: '',
-  telegramUrl: '',     // your Telegram channel link, e.g. 'https://t.me/yourchannel'
-  youtubeUrl: '',      // your YouTube channel link
+  dataUrl: 'https://raw.githubusercontent.com/gopalakrishnagandhalla/CryptoAcademyTelugu-Intelligence/data/',
+  telegramUrl: 'https://t.me/+ebUcQ1CLZ6g1ZWM1',     // your Telegram channel link, e.g. 'https://t.me/yourchannel'
+  youtubeUrl: 'https://www.youtube.com/@CryptoAcademy_Telugu',      // your YouTube channel link
   gaId: '',            // Google Analytics ID, e.g. 'G-XXXXXXX' (leave empty for none)
   showMax: 24,         // max setup cards shown
   rescanMin: 5,        // refresh interval (minutes)
