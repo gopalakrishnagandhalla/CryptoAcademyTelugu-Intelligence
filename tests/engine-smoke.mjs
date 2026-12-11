@@ -71,8 +71,8 @@ const universe = E.universe([
 assert.deepEqual(universe.map(x=>x.symbol),['BTCUSDT']);
 const minute=(time,high,low,close,closeAt)=>[time,100,high,low,close,1,closeAt];
 const rec={sym:'BTCUSDT',tf:'15m',dir:1,entry:100,sl:98,R:2,tp1:103,tp2:106,rec:1000,status:'open'};
-const ambiguous=E.resolveIntrabarRecord(rec,[minute(60000,106,98,103,119999)],120000);
-assert.equal(ambiguous.plan.status,'loss'); assert.equal(ambiguous.full.res,'L');
+const intrabarAmbiguous=E.resolveIntrabarRecord(rec,[minute(60000,106,98,103,119999)],120000);
+assert.equal(intrabarAmbiguous.plan.status,'loss'); assert.equal(intrabarAmbiguous.full.res,'L');
 const tie=E.resolveIntrabarRecord(rec,[minute(60000,103.2,99.9,102,119999)],120000);
 assert.equal(tie.part,false);
 const partial=E.resolveIntrabarRecord(rec,[minute(60000,103.2,100.2,102,119999)],120000);
