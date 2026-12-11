@@ -69,6 +69,18 @@ const marketPath = (kind, market = activeMarket()) => {
   return kind === 'klines' ? p.kl : kind === 'ticker24' ? p.tick : (market === 'futures' ? '/fapi/v1/ticker/price' : '/api/v3/ticker/price');
 };
 let lastServer = null;
+// Some networks block Binance futures (fapi/fstream). Check once and fall back to spot so prices still load.
+let marketProbe = null;
+function probeMarket() {
+  return marketProbe || (marketProbe = (async () => {
+    if ((E.CONF.market || 'futures') !== 'futures') return (reach = E.CONF.market);
+    try { await getJSON('https://fapi.binance.com/fapi/v1/ping', 3000); reach = 'futures'; } catch (e) { reach = 'spot'; }
+    return reach;
+  })());
+}
+let reach = null;
+// Market the live price feed uses: the scan's market, or spot when futures is blocked here.
+const feedMarket = () => activeMarket() === 'futures' && reach === 'spot' ? 'spot' : activeMarket();
 async function serverLatest() {
   if (!CFG.dataUrl) return null;
   try { const j = await getJSON(CFG.dataUrl + 'latest.json?m=' + Math.floor(Date.now() / 60000)); if (j && j.setups) { lastServer = j; if (Date.now() - j.t < 25 * 60000) { j.source = 'server'; S.market = j.market || S.market; return j; } } } catch (e) {}
@@ -100,8 +112,7 @@ async function getScan(onProg, force) {
   let sc = await serverLatest();
   if (!sc) {
     const bt = await getBacktest();
-    let market = E.CONF.market || 'futures';
-    if (market === 'futures') { try { await bget('/fapi/v1/ping'); } catch (e) { market = 'spot'; } }
+    const market = await probeMarket();
     S.market = market;
     sc = await E.scanMarket(bget, {market, onProg, filters: bt?.filters?.enabled, validation: bt});
     delete sc.data; sc.source = 'local';
@@ -159,7 +170,7 @@ function paperOpen(s) {
 let ws, wsTries = 0, pollT, wsMarket = null; const tickFns = [];
 function setLive(on, k) { const d = $('#liveDot'), x = $('#liveTxt'); if (d) d.className = 'live' + (on ? ' on' : ''); if (x) x.textContent = t(k); }
 function startWS() {
-  const market = activeMarket();
+  const market = feedMarket();
   if (ws && ws.readyState <= 1 && wsMarket === market) return;
   if (ws && wsMarket !== market) { const old = ws; ws = null; old.onclose = null; try { old.close(); } catch (e) {} }
   if (wsMarket && wsMarket !== market) { clearInterval(pollT); pollT = null; }
@@ -169,7 +180,7 @@ function startWS() {
     : ['wss://data-stream.binance.vision/ws/!miniTicker@arr', 'wss://stream.binance.com:9443/ws/!miniTicker@arr'];
   try { const sock = new WebSocket(hosts[wsTries % hosts.length]); ws = sock;
     sock.onopen = () => { if (ws !== sock) return; wsTries = 0; clearInterval(pollT); pollT = null; setLive(true, 'strip.live'); };
-    sock.onmessage = ev => { if (ws !== sock) return; try { for (const x of JSON.parse(ev.data)) { const c = +x.c, o = +x.o; if (Number.isFinite(c)) { S.marketPrices[market][x.s] = c; S.priceAt[x.s] = Date.now(); if (activeMarket() === market) S.price[x.s] = c; } if (o && activeMarket() === market) S.chg[x.s] = (c - o) / o * 100; } } catch (e) {} };
+    sock.onmessage = ev => { if (ws !== sock) return; try { for (const x of JSON.parse(ev.data)) { const c = +x.c, o = +x.o; if (Number.isFinite(c)) { S.marketPrices[market][x.s] = c; S.priceAt[x.s] = Date.now(); if (feedMarket() === market) S.price[x.s] = c; } if (o && feedMarket() === market) S.chg[x.s] = (c - o) / o * 100; } } catch (e) {} };
     sock.onerror = () => { try { sock.close(); } catch (e) {} };
     sock.onclose = () => { if (ws !== sock) return; setLive(false, 'strip.reconnect'); wsTries++; if (wsTries >= 2) poll(); setTimeout(() => { if (!document.hidden || !ws || ws.readyState > 1) startWS(); }, Math.min(30000, 2000 * wsTries)); };
   } catch (e) { poll(); }
@@ -178,29 +189,29 @@ function poll() {
   if (pollT) return; setLive(false, 'strip.polling');
   const go = async () => { try {
     const syms = new Set(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', ...((S.scan && S.scan.syms) || [])]);
-    const market = activeMarket(), path = marketPath('tickerPrice', market);
+    const market = feedMarket(), path = marketPath('tickerPrice', market);
     // USD-M ticker-price supports a single symbol or the full array (no symbols= parameter).
     const url = market === 'futures' ? path : path + '?symbols=' + encodeURIComponent(JSON.stringify([...syms]));
     const r = await bget(url);
     const rows = Array.isArray(r) ? r : [r];
-    for (const x of rows) if (syms.has(x.symbol) && Number.isFinite(+x.price)) { S.marketPrices[market][x.symbol] = +x.price; S.priceAt[x.symbol] = Date.now(); if (activeMarket() === market) S.price[x.symbol] = +x.price; }
+    for (const x of rows) if (syms.has(x.symbol) && Number.isFinite(+x.price)) { S.marketPrices[market][x.symbol] = +x.price; S.priceAt[x.symbol] = Date.now(); if (feedMarket() === market) S.price[x.symbol] = +x.price; }
     setLive(true, 'strip.polling');
   } catch (e) { setLive(false, 'strip.reconnect'); } };
   go(); pollT = setInterval(go, 20000);
 }
 function paintStrip() {
-  for (const el of $('[data-p]')) { const p = S.price[el.dataset.p]; if (p) el.textContent = fp(p); }
-  for (const el of $('[data-c]')) { const c = S.chg[el.dataset.c]; if (c != null) { el.textContent = fpct(c); el.className = 'num ' + cls(c); } }
+  for (const el of $$('[data-p]')) { const p = S.price[el.dataset.p]; if (p) el.textContent = fp(p); }
+  for (const el of $$('[data-c]')) { const c = S.chg[el.dataset.c]; if (c != null) { el.textContent = fpct(c); el.className = 'num ' + cls(c); } }
 }
 async function seedPrices() { try {
   const watch = new Set(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT']);
-  const market = activeMarket(), path = marketPath('ticker24', market);
+  const market = feedMarket(), path = marketPath('ticker24', market);
   const url = market === 'futures' ? path : path + '?symbols=' + encodeURIComponent(JSON.stringify([...watch]));
   const r = await bget(url);
   for (const x of (Array.isArray(r) ? r : [r])) if (watch.has(x.symbol)) {
     S.marketPrices[market][x.symbol] = +(x.lastPrice ?? x.price);
     S.priceAt[x.symbol] = Date.now();
-    if (activeMarket() === market) S.price[x.symbol] = S.marketPrices[market][x.symbol];
+    if (feedMarket() === market) S.price[x.symbol] = S.marketPrices[market][x.symbol];
     if (x.priceChangePercent != null) S.chg[x.symbol] = +x.priceChangePercent;
   }
   paintStrip();
@@ -338,7 +349,8 @@ function boot(active) {
   shell(active); applyI18n();
   // Journal and record pages also need the server-selected market, not just the engine default.
   serverLatest().then(sc => { if (sc) { S.market = sc.market || S.market; S.scan = sc; startWS(); seedPrices(); } });
-  seedPrices(); market(); startWS();
+  probeMarket().then(() => { startWS(); seedPrices(); });
+  market();
   setInterval(() => { paintStrip(); for (const f of tickFns) try { f(); } catch (e) {} }, 2000);
   setInterval(() => { if (!document.hidden) market(); }, 5 * 60000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
