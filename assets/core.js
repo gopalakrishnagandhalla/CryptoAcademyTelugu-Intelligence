@@ -176,10 +176,13 @@ function startWS() {
 function poll() {
   if (pollT) return; setLive(false, 'strip.polling');
   const go = async () => { try {
-    const syms = [...new Set(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', ...(S.scan ? S.scan.syms : [])])];
-    const path = marketPath('tickerPrice');
-    const r = await bget(path + '?symbols=' + encodeURIComponent(JSON.stringify(syms)));
-    for (const x of r) if (Number.isFinite(+x.price)) S.price[x.symbol] = +x.price;
+    const syms = new Set(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', ...((S.scan && S.scan.syms) || [])]);
+    const market = activeMarket(), path = marketPath('tickerPrice', market);
+    // USD-M ticker-price supports a single symbol or the full array (no symbols= parameter).
+    const url = market === 'futures' ? path : path + '?symbols=' + encodeURIComponent(JSON.stringify([...syms]));
+    const r = await bget(url);
+    const rows = Array.isArray(r) ? r : [r];
+    for (const x of rows) if (syms.has(x.symbol) && Number.isFinite(+x.price)) S.price[x.symbol] = +x.price;
     setLive(true, 'strip.polling');
   } catch (e) { setLive(false, 'strip.reconnect'); } };
   go(); pollT = setInterval(go, 20000);
@@ -189,8 +192,14 @@ function paintStrip() {
   for (const el of $('[data-c]')) { const c = S.chg[el.dataset.c]; if (c != null) { el.textContent = fpct(c); el.className = 'num ' + cls(c); } }
 }
 async function seedPrices() { try {
-  const r = await bget(marketPath('ticker24') + '?symbols=' + encodeURIComponent(JSON.stringify(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT'])));
-  for (const x of r) { S.price[x.symbol] = +(x.lastPrice ?? x.price); if (x.priceChangePercent != null) S.chg[x.symbol] = +x.priceChangePercent; }
+  const watch = new Set(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT']);
+  const market = activeMarket(), path = marketPath('ticker24', market);
+  const url = market === 'futures' ? path : path + '?symbols=' + encodeURIComponent(JSON.stringify([...watch]));
+  const r = await bget(url);
+  for (const x of (Array.isArray(r) ? r : [r])) if (watch.has(x.symbol)) {
+    S.price[x.symbol] = +(x.lastPrice ?? x.price);
+    if (x.priceChangePercent != null) S.chg[x.symbol] = +x.priceChangePercent;
+  }
   paintStrip();
 } catch (e) {} }
 async function market() {
@@ -323,7 +332,10 @@ function shell(active) {
   <div class="fbot"><span>© ${new Date().getFullYear()} ${esc(CFG.brand)}</span><span>${t('foot.data')}</span></div></div></div>`;
 }
 function boot(active) {
-  shell(active); applyI18n(); seedPrices(); market(); startWS();
+  shell(active); applyI18n();
+  // Journal and record pages also need the server-selected market, not just the engine default.
+  serverLatest().then(sc => { if (sc) { S.market = sc.market || S.market; S.scan = sc; startWS(); seedPrices(); } });
+  seedPrices(); market(); startWS();
   setInterval(() => { paintStrip(); for (const f of tickFns) try { f(); } catch (e) {} }, 2000);
   setInterval(() => { if (!document.hidden) market(); }, 5 * 60000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
