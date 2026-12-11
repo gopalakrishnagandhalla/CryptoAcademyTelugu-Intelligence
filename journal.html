@@ -316,7 +316,7 @@ $('#jcsv').onclick = () => {
   const csv=rows.map(r=>r.map(v=>{
     let s=String(v??'');
     // Defend CSV consumers from formula injection in free-text fields.
-    if(/^[\s]*[=+@-]/.test(s))s="'"+s;
+    if(typeof v==='string'&&/^[\s]*[=+@-]/.test(s))s="'"+s;
     return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
   }).join(',')).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='crypto-academy-trade-journal.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
