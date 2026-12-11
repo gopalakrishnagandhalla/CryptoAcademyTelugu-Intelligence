@@ -62,7 +62,7 @@ function cacheGet(k, ttl) { try { const v = JSON.parse(sessionStorage.getItem(k)
 function cacheSet(k, d) { try { sessionStorage.setItem(k, JSON.stringify({t: Date.now(), d})); } catch (e) {} }
 
 /* ---------- scan data: server first, browser scan as fallback ---------- */
-const S = {price: {}, chg: {}, scan: null, bt: undefined, market: E.CONF.market || 'futures', marketPrices: {spot: {}, futures: {}}};
+const S = {price: {}, chg: {}, priceAt: {}, scan: null, bt: undefined, market: E.CONF.market || 'futures', marketPrices: {spot: {}, futures: {}}};
 const activeMarket = () => (S.scan && S.scan.market) || S.market || E.CONF.market || 'futures';
 const marketPath = (kind, market = activeMarket()) => {
   const p = E.PATHS[market] || E.PATHS.futures;
@@ -135,9 +135,9 @@ function paperBook() { return Object.assign({start: 10000, trades: []}, store.ge
 function paperOpen(s) {
   if (!s || s.status !== 'active' || s.paused || (s.age ?? 99) > 1) return false;
   const b = paperBook(); if (b.trades.some(x => x.id === s.id)) return false;
-  const market = activeMarket(), p = S.price[s.sym];
-  // Never substitute a stale signal close for a missing live executable price.
-  if (!(Number.isFinite(p) && p > 0)) return false;
+  const market = activeMarket(), p = S.price[s.sym], quoteAge = Date.now() - (S.priceAt[s.sym] || 0);
+  // Never substitute the signal close or a stale quote for an executable entry.
+  if (!(Number.isFinite(p) && p > 0 && quoteAge >= 0 && quoteAge <= 60000)) return false;
   const R = (p - s.sl) * s.dir;
   if (!(R > 0) || !(s.R > 0) || (p - s.entry) * s.dir > E.CONF.entryTolR * s.R) return false;
   const bal = b.start + b.trades.filter(x => x.status !== 'open').reduce((a, x) => a + (x.pnl || 0), 0);
@@ -162,13 +162,14 @@ function startWS() {
   const market = activeMarket();
   if (ws && ws.readyState <= 1 && wsMarket === market) return;
   if (ws && wsMarket !== market) { const old = ws; ws = null; old.onclose = null; try { old.close(); } catch (e) {} }
+  if (wsMarket && wsMarket !== market) { clearInterval(pollT); pollT = null; }
   wsMarket = market;
   const hosts = market === 'futures'
     ? ['wss://fstream.binance.com/ws/!miniTicker@arr']
     : ['wss://data-stream.binance.vision/ws/!miniTicker@arr', 'wss://stream.binance.com:9443/ws/!miniTicker@arr'];
   try { const sock = new WebSocket(hosts[wsTries % hosts.length]); ws = sock;
     sock.onopen = () => { if (ws !== sock) return; wsTries = 0; clearInterval(pollT); pollT = null; setLive(true, 'strip.live'); };
-    sock.onmessage = ev => { if (ws !== sock) return; try { for (const x of JSON.parse(ev.data)) { const c = +x.c, o = +x.o; if (Number.isFinite(c)) { S.marketPrices[market][x.s] = c; if (activeMarket() === market) S.price[x.s] = c; } if (o && activeMarket() === market) S.chg[x.s] = (c - o) / o * 100; } } catch (e) {} };
+    sock.onmessage = ev => { if (ws !== sock) return; try { for (const x of JSON.parse(ev.data)) { const c = +x.c, o = +x.o; if (Number.isFinite(c)) { S.marketPrices[market][x.s] = c; S.priceAt[x.s] = Date.now(); if (activeMarket() === market) S.price[x.s] = c; } if (o && activeMarket() === market) S.chg[x.s] = (c - o) / o * 100; } } catch (e) {} };
     sock.onerror = () => { try { sock.close(); } catch (e) {} };
     sock.onclose = () => { if (ws !== sock) return; setLive(false, 'strip.reconnect'); wsTries++; if (wsTries >= 2) poll(); setTimeout(() => { if (!document.hidden || !ws || ws.readyState > 1) startWS(); }, Math.min(30000, 2000 * wsTries)); };
   } catch (e) { poll(); }
@@ -182,7 +183,7 @@ function poll() {
     const url = market === 'futures' ? path : path + '?symbols=' + encodeURIComponent(JSON.stringify([...syms]));
     const r = await bget(url);
     const rows = Array.isArray(r) ? r : [r];
-    for (const x of rows) if (syms.has(x.symbol) && Number.isFinite(+x.price)) { S.marketPrices[market][x.symbol] = +x.price; if (activeMarket() === market) S.price[x.symbol] = +x.price; }
+    for (const x of rows) if (syms.has(x.symbol) && Number.isFinite(+x.price)) { S.marketPrices[market][x.symbol] = +x.price; S.priceAt[x.symbol] = Date.now(); if (activeMarket() === market) S.price[x.symbol] = +x.price; }
     setLive(true, 'strip.polling');
   } catch (e) { setLive(false, 'strip.reconnect'); } };
   go(); pollT = setInterval(go, 20000);
@@ -198,6 +199,7 @@ async function seedPrices() { try {
   const r = await bget(url);
   for (const x of (Array.isArray(r) ? r : [r])) if (watch.has(x.symbol)) {
     S.marketPrices[market][x.symbol] = +(x.lastPrice ?? x.price);
+    S.priceAt[x.symbol] = Date.now();
     if (activeMarket() === market) S.price[x.symbol] = S.marketPrices[market][x.symbol];
     if (x.priceChangePercent != null) S.chg[x.symbol] = +x.priceChangePercent;
   }
