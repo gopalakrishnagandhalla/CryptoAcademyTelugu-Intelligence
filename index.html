@@ -34,7 +34,9 @@
   <div id="newsbar"></div>
   <div class="prog"><i id="progBar"></i></div>
   <p class="status" id="scanStatus"></p>
+  <p class="mut" style="font-size:13px;margin:-8px 0 14px" data-i18n="c.scoreNote"></p>
   <div class="grid" id="cards"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+  <details class="res" id="blockedBox" hidden><summary id="blockedSum"></summary><div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>Coin</th><th>TF</th><th>Setup</th><th>Why no trade</th></tr></thead><tbody id="blocked"></tbody></table></div></details>
   <details class="res" id="resolvedBox" hidden><summary id="resolvedSum"></summary><div class="grid" id="resolved" style="margin-top:12px"></div></details>
 </div></section></main>
 <footer id="foot"></footer>
@@ -43,9 +45,9 @@
 <script src="assets/core.js"></script>
 <script>
 {
-const {CFG, TF, S, RISK, E, $, $$, esc, fp, fR, cls, money, hhmm, dmy, t, store, getScan, btOf, riskCalc, saveRisk, watch, toggleWatch, paperOpen, openChart, openImage} = CAT;
+const {CFG, TF, S, RISK, E, $, $$, esc, fp, fR, cls, money, ago, hhmm, dmy, t, store, getScan, getBacktest, btOf, riskCalc, saveRisk, watch, toggleWatch, paperOpen, openChart, openImage} = CAT;
 CAT.boot('setups');
-let tfSel = '', dirSel = 0, watchOnly = false, busy = false;
+let tfSel = '', dirSel = 0, watchOnly = false, busy = false, BT = null;
 const seen = new Set(store.get('cat-seen', []));
 let alertsOn = store.get('cat-alerts', false) && 'Notification' in window && Notification.permission === 'granted';
 
@@ -65,12 +67,19 @@ function readRisk() {
 }
 $('#rform').addEventListener('input', e => { if (e.target.id !== 'alerts') readRisk(); }); $('#rform').addEventListener('submit', e => e.preventDefault());
 
+/* status of a setup with the live price: active (entry valid), missed, tp1, tp, be, sl, paused */
 function live(s) {
   const p = S.price[s.sym]; let status = s.paused ? 'paused' : s.status;
-  if (status === 'active' && p) { if (s.dir > 0 ? p <= s.sl : p >= s.sl) status = 'sl'; else if (s.dir > 0 ? p >= s.tp2 : p <= s.tp2) status = 'tp'; }
-  const pr = p ? (p - s.entry) * s.dir / s.R : null, liveRR = p ? (s.tp2 - p) * s.dir / ((p - s.sl) * s.dir) : null;
-  return {p, status, pr, liveRR, late: status === 'active' && liveRR != null && liveRR < 2};
+  const prog = p ? (p - s.entry) * s.dir / s.R : null;
+  if (p && (status === 'active' || status === 'tp1')) {
+    if (status === 'active' && prog <= -1) status = 'sl';
+    else if (prog >= E.CONF.rr) status = 'tp';
+    else if (status === 'tp1' && prog <= 0) status = 'be';
+    else if (status === 'active' && prog > E.CONF.entryTolR) status = 'missed';
+  }
+  return {p, status, pr: prog};
 }
+const isOpen = st => st === 'active';
 function spark(s) {
   const pts = s.candles.slice(-70).map(k => k[4]), lv = [s.sl, s.tp2, ...pts], lo = Math.min(...lv), hi = Math.max(...lv), pad = (hi - lo) * 0.06 || 1;
   const y = v => (100 - (v - lo + pad) / (hi - lo + 2 * pad) * 100).toFixed(2), x = i => (i / (pts.length - 1) * 300).toFixed(1);
@@ -86,40 +95,44 @@ function warnText(w) {
   if (w.k === 'news') return t('w.news', {t: w.v + ' · ' + dmy(w.t)});
   return '';
 }
+const validTo = s => s.entry + s.dir * E.CONF.entryTolR * s.R;
 function riskBlock(s, L) {
   const k = riskCalc(s.entry, s.sl), w = [];
   if (k.capped) w.push(t('w.capped', {a: money(k.risk), b: money(k.want)}));
   if (k.liqWarn) w.push(t('w.liq', {x: k.lev}));
   if (k.feeR > 0.15) w.push(t('w.fees', {p: Math.round(k.feeR * 100) + '%'}));
-  if (L.late) w.push(t('w.late', {x: Math.max(0, L.liveRR).toFixed(1)}));
   for (const x of s.warn || []) w.push(warnText(x));
   if (s.tf === '15m') w.push(t('w.15m'));
   return `<div class="risk">
    <div class="rr"><span>${t('c.rr')} <b class="up">1 : 3</b></span><span class="mut">${esc(t('c.stopaway', {p: (k.stopPct * 100).toFixed(2) + '%'}))}</span></div>
-   <div class="kv"><div><span>${t('c.risk')}</span><b class="num dn">${money(k.risk)}</b></div><div><span>${t('c.reward')}</span><b class="num up">${money(k.profit)}</b></div>
+   <div class="kv"><div><span>${t('c.maxloss')}</span><b class="num dn">${money(k.risk)}</b></div><div><span>${t('c.planprofit')}</span><b class="num up">${money(k.plan)}</b></div>
    <div><span>${t('c.position')}</span><b class="num">${money(k.size)}</b></div><div><span>${t('c.qty')}</span><b class="num">${k.qty >= 10000 ? new Intl.NumberFormat('en-US', {notation: 'compact', maximumFractionDigits: 1}).format(k.qty) : fp(k.qty)}</b></div>
    <div><span>${t('c.lev')}</span><b class="num">${k.lev}x</b></div><div><span>${t('c.margin')}</span><b class="num">${money(k.margin)}</b></div>
-   <div><span>${t('c.fees')}</span><b class="num">${money(k.fees)}</b></div><div><span>${t('c.liverr')}</span><b class="num ${L.late ? 'wn' : ''}">${L.liveRR == null || L.status !== 'active' ? '–' : '1 : ' + Math.max(0, L.liveRR).toFixed(1)}</b></div></div>
+   <div><span>${t('c.fees')}</span><b class="num">${money(k.fees)}</b></div><div><span>${t('c.fullprofit')}</span><b class="num">${money(k.profit)}</b></div></div>
    ${w.length ? `<ul class="warns">${w.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
    <details class="plan"><summary>${t('plan.title')}</summary><ol>
-    <li>${esc(t('plan.1', {e: fp(s.entry), x: fp(s.entry + s.dir * 0.5 * s.R)}))}</li><li>${esc(t('plan.2', {s: fp(s.sl)}))}</li>
+    <li>${esc(t('plan.1', {e: fp(s.entry), x: fp(validTo(s))}))}</li><li>${esc(t('plan.2', {s: fp(s.sl)}))}</li>
     <li>${esc(t('plan.3', {p: fp(s.tp1), e: fp(s.entry)}))}</li><li>${esc(t('plan.4', {t: fp(s.tp2)}))}</li>
     <li>${esc(t('plan.5', {tf: TF[s.tf].label}))}</li><li>${esc(t('plan.6'))}</li></ol></details>
   </div>`;
 }
+const STAT = {active: ['st ok', 'c.valid'], missed: ['st', 'c.missed'], tp1: ['st t1', 'c.tp1'], tp: ['st w', 'c.tp'], be: ['st', 'c.be'], sl: ['st x', 'c.sl'], paused: ['st late', 'c.paused']};
 function card(s, stats) {
-  const L = live(s), bt = btOf(stats, s.tf, s.type), base = s.sym.replace(/USDT$/, ''), starred = watch.has(s.sym);
-  const st = L.status === 'tp' ? `<span class="st w">${t('c.tp')}</span>` : L.status === 'sl' ? `<span class="st x">${t('c.sl')}</span>` : L.status === 'paused' ? `<span class="st late">${t('c.paused')}</span>` : L.late ? `<span class="st late">${t('c.late')}</span>` : `<span class="st">${t('c.active')}</span>`;
+  const L = live(s), bt = btOf(stats, s.tf, s.type), base = s.sym.replace(/USDT$/, ''), starred = watch.has(s.sym), st = STAT[L.status] || STAT.missed;
+  const v = BT && BT.combos ? BT.combos[s.tf + '|' + s.type] : null;
+  const badge = s.valid === true && v ? `<span class="vb ok" title="${esc(t('c.validTip', {n: v.oos.n, r: fR(v.oos.avgR)}))}">✓ ${t('c.validRule')}</span>` : s.valid === false ? `<span class="vb" title="${esc(t('c.notValidTip'))}">${t('c.notValid')}</span>` : '';
   const when = s.age === 0 ? t('c.lastcandle') : s.age === 1 ? t('c.ago1') : t('c.agon', {n: s.age});
+  const mkt = S.scan.market === 'futures' ? t('set.market.futures') : t('set.market.spot');
   return `<article class="card" data-id="${esc(s.id)}">
-  <div class="hd"><button type="button" class="star" data-star="${esc(s.sym)}" aria-pressed="${starred}" title="${esc(t(starred ? 'c.unstar' : 'c.star'))}">★</button><span class="sym">${esc(base)}</span><span class="q">/USDT</span><span class="tag ${s.dir > 0 ? 'l' : 's'}">${t(s.dir > 0 ? 'c.long' : 'c.short')}</span><span class="tf">${TF[s.tf].label}</span>${st}
-   <div class="sc"><b>${s.score}</b><small>${t('c.score')}</small></div></div>
-  <div class="ty">${esc(s.type)} <span>· ${esc(when)}</span></div>
+  <div class="hd"><button type="button" class="star" data-star="${esc(s.sym)}" aria-pressed="${starred}" title="${esc(t(starred ? 'c.unstar' : 'c.star'))}">★</button><span class="sym">${esc(base)}</span><span class="q">/USDT</span><span class="tag ${s.dir > 0 ? 'l' : 's'}">${t(s.dir > 0 ? 'c.long' : 'c.short')}</span><span class="tf">${TF[s.tf].label}</span><span class="${st[0]}">${t(st[1])}</span>
+   <div class="sc" title="${esc(t('c.scoreNote'))}"><b>${s.score}</b><small>${t('c.score')}</small></div></div>
+  <div class="ty">${esc(s.type)} <span>· ${esc(when)}</span> ${badge}</div>
+  <div class="meta"><span>${t('c.signal')} <b class="num">${dmy(s.t)}</b> (${ago(Date.now() - s.t)})</span><span>${t('c.source')}: ${esc(mkt)}</span></div>
   <div class="spark">${spark(s)}</div>
   <dl class="lv"><div><dt>${t('c.entry')}</dt><dd class="num">${fp(s.entry)}</dd></div><div><dt>${t('c.stop')}</dt><dd class="num dn">${fp(s.sl)}</dd></div><div><dt>${t('c.live')}</dt><dd class="num">${fp(L.p)}</dd></div>
-  <div><dt>${t('c.partial')}</dt><dd class="num up">${fp(s.tp1)}</dd></div><div><dt>${t('c.target')}</dt><dd class="num up">${fp(s.tp2)}</dd></div><div><dt>${t('c.now')}</dt><dd class="num ${cls(L.pr)}">${fR(L.pr)}</dd></div></dl>
+  <div><dt>${t('c.tp1lbl')}</dt><dd class="num up">${fp(s.tp1)}</dd></div><div><dt>${t('c.tp2lbl')}</dt><dd class="num up">${fp(s.tp2)}</dd></div><div><dt>${t('c.validTo')}</dt><dd class="num">${fp(validTo(s))}</dd></div></dl>
   ${riskBlock(s, L)}
-  <div class="bt">${bt ? esc(t('c.bt', {p: Math.round(bt.wr * 100) + '%', n: bt.n, r: fR(bt.avg)})) : t('c.bt.none')}</div>
+  <div class="bt">${bt ? esc(t('c.bt', {p: Math.round(bt.wr * 100) + '%', n: bt.n, r: fR(bt.b.pnet / bt.b.n)})) : t('c.bt.none')}</div>
   <ul class="rs">${s.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>
   <div class="ft"><button type="button" data-act="chart">${t('c.chart')}</button><button type="button" data-act="image">${t('c.image')}</button><button type="button" data-act="paper">${t('c.paper')}</button><button type="button" class="wide" data-act="copy">${t('c.copy')}</button></div>
  </article>`;
@@ -127,18 +140,21 @@ function card(s, stats) {
 function render() {
   const sc = S.scan; if (!sc) return;
   const all = sc.setups.filter(s => (!tfSel || s.tf === tfSel) && (!dirSel || s.dir === dirSel) && (!watchOnly || watch.has(s.sym))).map(s => ({s, L: live(s)}));
-  const act = all.filter(x => x.L.status === 'active').sort((a, b) => (a.L.late - b.L.late) || b.s.score - a.s.score).slice(0, CFG.showMax);
-  const res = all.filter(x => x.L.status !== 'active');
+  const act = all.filter(x => isOpen(x.L.status)).sort((a, b) => ((b.s.valid === true) - (a.s.valid === true)) || b.s.score - a.s.score).slice(0, CFG.showMax);
+  const res = all.filter(x => !isOpen(x.L.status));
   const open = new Set($$('#cards details.plan[open]').map(d => d.closest('.card').dataset.id));
   $('#cards').innerHTML = act.length ? act.map(x => card(x.s, sc.stats)).join('') : `<div class="empty" style="grid-column:1/-1">${esc(t('set.empty'))}</div>`;
   for (const d of $$('#cards details.plan')) if (open.has(d.closest('.card').dataset.id)) d.open = true;
   $('#resolvedBox').hidden = !res.length; $('#resolvedSum').textContent = t('set.resolved', {n: res.length});
   $('#resolved').innerHTML = res.map(x => card(x.s, sc.stats)).join('');
+  const bl = (sc.blocked || []).filter(b => (!tfSel || b.tf === tfSel) && (!dirSel || b.dir === dirSel));
+  $('#blockedBox').hidden = !bl.length; $('#blockedSum').textContent = t('set.blocked', {n: bl.length});
+  $('#blocked').innerHTML = bl.map(b => `<tr><td><b>${esc(b.sym.replace(/USDT$/, ''))}</b> <span class="tag ${b.dir > 0 ? 'l' : 's'}">${b.dir > 0 ? 'LONG' : 'SHORT'}</span></td><td>${TF[b.tf].label}</td><td>${esc(b.type)}</td><td>${esc(b.blocked)}</td></tr>`).join('');
 }
 function header(sc) {
   const b = sc.btc || {}, word = v => v > 0 ? `<b class="up">${t('set.btc.up')}</b>` : v < 0 ? `<b class="dn">${t('set.btc.down')}</b>` : `<b class="mut">${t('set.btc.flat')}</b>`;
-  const top = sc.setups.filter(s => live(s).status === 'active' && !live(s).late).sort((a, c) => c.score - a.score)[0];
-  $('#info').innerHTML = `<span class="chip">${t('set.btc')}: 1H ${word(b['1h'])} · 4H ${word(b['4h'])} · 1D ${word(b['1d'])}</span>` + (top ? `<button type="button" id="potd">${t('set.potd')}</button>` : '');
+  const top = sc.setups.filter(s => live(s).status === 'active').sort((a, c) => ((c.valid === true) - (a.valid === true)) || c.score - a.score)[0];
+  $('#info').innerHTML = `<span class="chip">${t('set.btc')}: 1H ${word(b['1h'])} · 4H ${word(b['4h'])} · 1D ${word(b['1d'])}</span><span class="chip">${t('c.source')}: ${esc(sc.market === 'futures' ? t('set.market.futures') : t('set.market.spot'))}</span>` + (top ? `<button type="button" id="potd">${t('set.potd')}</button>` : '');
   if (top) $('#potd').onclick = () => openImage(top);
   const ev = (sc.events || []).find(e => e.time > Date.now() - 36e5 && e.time < Date.now() + 864e5);
   $('#newsbar').innerHTML = ev ? `<div class="newsbar">${esc(t('set.news', {title: ev.title, time: dmy(ev.time)}))}</div>` : '';
@@ -153,6 +169,7 @@ async function run(force) {
   const st = $('#scanStatus'), bar = $('#progBar');
   try {
     st.textContent = t('set.finding'); bar.style.width = '3%';
+    BT = await getBacktest();
     const sc = await getScan((d, n) => { bar.style.width = (3 + 97 * d / n) + '%'; st.textContent = t('set.scanning', {d, n}); }, force);
     header(sc); render(); notifyNew(sc);
     st.textContent = t(sc.source === 'server' ? 'set.src.server' : 'set.src.local', {n: sc.coins, time: hhmm(sc.t)});
@@ -176,8 +193,8 @@ document.addEventListener('click', async e => {
   if (act === 'image') return openImage(s);
   if (act === 'paper') { paperOpen(s); b.textContent = t('c.papered'); b.disabled = true; return; }
   if (act === 'copy') {
-    const bt = btOf(S.scan.stats, s.tf, s.type), k = riskCalc(s.entry, s.sl);
-    const txt = `${s.sym.replace(/USDT$/, '')}/USDT ${s.dir > 0 ? 'LONG' : 'SHORT'} · ${s.type} (${TF[s.tf].label})\nEntry: ${fp(s.entry)}\nStop loss: ${fp(s.sl)} (${(k.stopPct * 100).toFixed(2)}%)\nPartial: ${fp(s.tp1)} (1.5R), then stop to entry\nTarget: ${fp(s.tp2)} (3R)\nRisk : Reward 1 : 3 · Score ${s.score}/100\nRisk max 1% of your capital per trade.${bt ? `\nRule backtest: ${Math.round(bt.wr * 100)}% hit 3R, ${fR(bt.avg)} per trade after fees` : ''}\n\nEducational only, not financial advice.\n${CFG.brand}`;
+    const k = riskCalc(s.entry, s.sl), v = BT && BT.combos ? BT.combos[s.tf + '|' + s.type] : null;
+    const txt = `${s.sym.replace(/USDT$/, '')}USDT ${S.scan.market === 'futures' ? 'PERP ' : ''}${s.dir > 0 ? 'LONG' : 'SHORT'} · ${s.type} (${TF[s.tf].label})\nEntry: ${fp(s.entry)} (valid up to ${fp(validTo(s))})\nStop loss: ${fp(s.sl)} (${(k.stopPct * 100).toFixed(2)}%)\nTP1: ${fp(s.tp1)} (1.5R): close half, stop to entry\nTP2: ${fp(s.tp2)} (3R)\nScore ${s.score}/100 (a ranking, not a win probability)${v ? `\nBacktest out-of-sample: ${v.oos.n} trades, ${fR(v.oos.avgR)} per trade after fees` : ''}\nRisk max 1% of your capital per trade.\n\nEducational only, not financial advice.\n${CFG.brand}`;
     try { await navigator.clipboard.writeText(txt); b.textContent = t('c.copied'); } catch (err) { b.textContent = '✕'; }
     setTimeout(() => { b.textContent = t('c.copy'); }, 1800);
   }

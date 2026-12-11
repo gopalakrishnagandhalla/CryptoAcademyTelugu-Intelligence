@@ -1,12 +1,21 @@
 {
-  "siteUrl": "",
+  "siteUrl": "https://gopalakrishnagandhalla.github.io/CryptoAcademyTelugu-Intelligence/",
   "brand": "Crypto Academy Telugu",
+  "market": "futures",
   "minScoreToRecord": 60,
-  "historyDays": 180,
+  "recordUnvalidated": false,
+  "historyDays": 365,
   "telegram": {
     "minScore": 70,
     "timeframes": ["1h", "4h", "1d", "1w"],
     "postResults": true,
     "maxPostsPerRun": 5
+  },
+  "backtest": {
+    "months": 12,
+    "coins": 40,
+    "oosShare": 0.33,
+    "minOosTrades": 15,
+    "minGainR": 0.05
   }
 }

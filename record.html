@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Track Record · Crypto Academy Telugu</title>
-<meta name="description" content="Public, automatic track record of every published crypto setup, plus the backtest of every rule after fees.">
+<meta name="description" content="Public, automatic track record of every published crypto setup with the half-at-1.5R plan, and a 12-month walk-forward backtest of every rule after fees and funding.">
 <meta property="og:title" content="Track Record · Crypto Academy Telugu"><meta name="theme-color" content="#0c1215">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,27 +17,23 @@
 <section class="band"><div class="wrap">
   <h1 data-i18n="rec.h1">Track record</h1>
   <h2 data-i18n="rec.live.h2" style="margin-top:6px">Live record of published setups</h2>
-  <p class="lede">Every setup with a score of 60 or more is saved by the server the moment it appears, with its time, entry, stop and target, and is then followed automatically until it hits the 3R target, the stop, or its time limit. Nothing is edited or removed. Results are after fees and slippage.</p>
+  <p class="lede">Every validated setup with a score of 60 or more is saved by the server the moment it appears, at the price the server saw, and followed automatically with the published plan: half closed at 1.5R with the stop moved to entry, the rest at 3R. Nothing is edited or removed. Results are in R after fees, slippage and funding.</p>
   <div class="seg" role="group" id="period" style="margin-bottom:14px"><button type="button" data-d="7" aria-pressed="false">7 days</button><button type="button" data-d="30" aria-pressed="true">30 days</button><button type="button" data-d="90" aria-pressed="false">90 days</button><button type="button" data-d="0" aria-pressed="false">All</button></div>
   <div id="live"><div class="empty">Loading…</div></div>
 </div></section>
+
 <section class="band" style="background:var(--panel);border-block:1px solid var(--line)"><div class="wrap">
-  <h2 data-i18n="rec.bt.h2">Backtest of every rule (after fees)</h2>
-  <p class="lede">Each rule, with all its filters, is replayed over recent candles of the scanned coins (about 10 days on 15M, 6 weeks on 1H, 3 months on 4H, 1.5 years on 1D, 10 years on 1W). A trade wins only if price reaches 3R before the stop. Fees and slippage of 0.15% per side are taken off every trade.</p>
+  <h2>12-month backtest, walk-forward</h2>
+  <p class="lede" id="btLede">Every rule is replayed over a year of candles (three years on 1D, all history on 1W), entered at the next candle's open, with fees, slippage and funding taken off. The older two-thirds of the data is the in-sample part and the newest third is the out-of-sample part. A rule and timeframe is switched <b class="on">ON</b> only if it made money in both. A filter is switched on only if it improved both.</p>
+  <div id="deep"><div class="empty">Loading…</div></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Quick backtest of the last scan</h2>
+  <p class="lede">The same rules on the candles the scanner loaded just now (about 10 days on 15M, 6 weeks on 1H, 3 months on 4H). Fast but small: use the 12-month table above for decisions.</p>
   <div class="prog"><i id="progBar"></i></div>
   <p class="status" id="scanStatus"></p>
-  <div class="two">
-    <div>
-      <div class="scroll"><table class="mx" id="mx"><thead><tr><th>Setup rule</th><th>15M</th><th>1H</th><th>4H</th><th>1D</th><th>1W</th></tr></thead><tbody><tr><td colspan="6" class="mut">Waiting for the scan…</td></tr></tbody></table></div>
-      <h2 style="margin-top:28px">By timeframe</h2>
-      <div class="scroll"><table id="byTf"><thead><tr><th>Timeframe</th><th class="r">Trades</th><th class="r">Hit 3R</th><th class="r">Win rate</th><th class="r">Avg after fees</th></tr></thead><tbody></tbody></table></div>
-    </div>
-    <div class="panel note" style="background:var(--bg)"><h3>How to read this</h3>
-      <p>Each cell shows the share of trades that reached the 1 : 3 target and, below it, the average result per trade in R after fees. With a 3R target, a rule breaks even near a <b style="color:var(--ink)">25–30% win rate</b> once costs are counted. Green cells made money, red cells lost.</p>
-      <p>Costs hurt short timeframes most: a 15M stop is often under 1%, so 0.3% of fees and slippage is a big part of the risk.</p>
-      <p>When one candle touches both the stop and the target, it counts as a loss. Funding and open-interest filters are not in the backtest, because there is no free history for them.</p>
-      <p style="margin:0">Small samples (under 30 trades) are noisy. Past results never guarantee future results.</p></div>
-  </div>
+  <div class="scroll"><table class="mx" id="mx"><thead><tr><th>Setup rule</th><th>15M</th><th>1H</th><th>4H</th><th>1D</th><th>1W</th></tr></thead><tbody><tr><td colspan="6" class="mut">Waiting for the scan…</td></tr></tbody></table></div>
 </div></section>
 </main>
 <footer id="foot"></footer>
@@ -46,46 +42,77 @@
 <script src="assets/core.js"></script>
 <script>
 {
-const {CFG, TF, TFS, BASE, $, $$, esc, fp, fR, cls, dmy, hhmm, getScan, getHistory, btOf} = CAT;
+const {CFG, TF, TFS, BASE, $, $$, esc, fp, fR, cls, dmy, hhmm, getScan, getHistory, getBacktest, btOf} = CAT;
 CAT.boot('record');
 let H = null, days = 30;
-function cell(b) {
-  if (!b) return '<span class="mut">–</span>';
-  const good = b.avg > 0, a = Math.min(0.35, 0.08 + Math.abs(b.avg) * 0.25), bg = good ? `rgba(34,196,126,${a})` : `rgba(255,93,97,${a})`;
-  return `<span class="cell" style="background:${bg}">${Math.round(b.wr * 100)}%<small>${fR(b.avg)} · ${b.n}</small></span>`;
+const pct = x => x == null ? '–' : Math.round(x * 100) + '%';
+const STATUS = {open: 'Open', tp1: 'TP1 hit, running', win: 'TP2 hit', be: 'TP1, rest at entry', loss: 'Stopped', expired: 'Time limit'};
+
+function curve(pts, label) {
+  if (pts.length < 2) return '';
+  const ys = pts.map(p => p[1]), lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), y = v => (95 - (v - lo) / ((hi - lo) || 1) * 90).toFixed(2), x = i => (i / (pts.length - 1) * 100).toFixed(2), last = ys[ys.length - 1];
+  return `<div class="eq" aria-label="${esc(label)}"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" x2="100" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)" vector-effect="non-scaling-stroke"/><path d="${ys.map((v, i) => (i ? 'L' : 'M') + x(i) + ' ' + y(v)).join('')}" fill="none" stroke="${last >= 0 ? 'var(--long)' : 'var(--short)'}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><span class="${cls(last)}" style="position:absolute;top:10px;left:14px;right:14px;font-weight:600;font-size:14px"><b class="num">${fR(last)}</b> · ${esc(label)}</span></div>`;
 }
-function renderBT(sc) {
-  $('#mx tbody').innerHTML = Object.keys(BASE).map(type => `<tr><td>${esc(type)}</td>${TFS.map(tf => `<td>${cell(btOf(sc.stats, tf, type))}</td>`).join('')}</tr>`).join('');
-  $('#byTf tbody').innerHTML = TFS.map(tf => {
-    let w = 0, l = 0, net = 0, n = 0; for (const type of Object.keys(BASE)) { const b = sc.stats[tf + '|' + type]; if (b) { w += b.w; l += b.l; net += b.net; n += b.n; } }
-    const k = w + l, wr = k ? w / k : 0, avg = n ? net / n : 0;
-    return `<tr><td>${TF[tf].label}</td><td class="r num">${k}</td><td class="r num">${w}</td><td class="r num">${k ? Math.round(wr * 100) + '%' : '–'}</td><td class="r num ${n ? cls(avg) : 'mut'}">${n ? fR(avg) : '–'}</td></tr>`;
-  }).join('');
+function metrics(rs) {   // rs: closed records with r
+  let gp = 0, gl = 0, cum = 0, peak = 0, dd = 0, run = 0, worst = 0;
+  for (const r of rs) { if (r.r > 0) gp += r.r; else gl -= r.r; cum += r.r; peak = Math.max(peak, cum); dd = Math.max(dd, peak - cum); run = r.status === 'loss' ? run + 1 : 0; worst = Math.max(worst, run); }
+  return {pf: gl ? gp / gl : null, dd, worst, tot: cum};
 }
-function equity(closed) {
-  if (closed.length < 2) return '';
-  const pts = []; let c = 0; for (const r of closed) { c += r.r; pts.push(c); }
-  const lo = Math.min(0, ...pts), hi = Math.max(0, ...pts), y = v => (95 - (v - lo) / ((hi - lo) || 1) * 90).toFixed(2), x = i => (i / (pts.length - 1) * 100).toFixed(2);
-  return `<div class="eq" aria-label="Cumulative result in R"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" x2="100" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)" vector-effect="non-scaling-stroke"/><path d="${pts.map((v, i) => (i ? 'L' : 'M') + x(i) + ' ' + y(v)).join('')}" fill="none" stroke="${c >= 0 ? 'var(--long)' : 'var(--short)'}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><span class="num ${cls(c)}" style="position:absolute;top:10px;left:14px;font-weight:600">${fR(c)} total</span></div>`;
+function groupTable(title, rs, key, label) {
+  const g = {}; for (const r of rs) (g[key(r)] = g[key(r)] || []).push(r);
+  const rows = Object.entries(g).map(([k, v]) => ({k, n: v.length, w: v.filter(r => r.status === 'win').length, s: v.reduce((a, r) => a + r.r, 0)})).sort((a, b) => b.s - a.s);
+  if (!rows.length) return '';
+  return `<div><h3 style="font-size:16px;margin:0 0 6px">${esc(title)}</h3><div class="scroll"><table><thead><tr><th>${esc(label)}</th><th class="r">Closed</th><th class="r">TP2</th><th class="r">Total</th><th class="r">Per trade</th></tr></thead><tbody>${rows.map(x => `<tr><td>${esc(x.k)}</td><td class="r num">${x.n}</td><td class="r num">${pct(x.w / x.n)}</td><td class="r num ${cls(x.s)}">${fR(x.s)}</td><td class="r num ${cls(x.s)}">${fR(x.s / x.n)}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 function renderLive() {
   const el = $('#live');
-  if (!CFG.dataUrl) { el.innerHTML = '<div class="empty">The live record starts once the server is set up (see SETUP-GUIDE). Until then, the backtest below is the only record.</div>'; return; }
+  if (!CFG.dataUrl) { el.innerHTML = '<div class="empty">The live record starts once the server is set up (see SETUP-GUIDE).</div>'; return; }
   if (!H) { el.innerHTML = '<div class="empty">Could not load the live record right now.</div>'; return; }
   const from = days ? Date.now() - days * 864e5 : 0, recs = H.records.filter(r => r.rec >= from).sort((a, b) => a.rec - b.rec);
-  const closed = recs.filter(r => r.status !== 'open'), wins = closed.filter(r => r.status === 'win'), decided = closed.filter(r => r.status !== 'expired');
-  const tot = closed.reduce((a, r) => a + r.r, 0), open = recs.filter(r => r.status === 'open');
-  const byTf = TFS.map(tf => { const c = closed.filter(r => r.tf === tf), w = c.filter(r => r.status === 'win').length, d = c.filter(r => r.status !== 'expired').length, s = c.reduce((a, r) => a + r.r, 0); return {tf, n: c.length, w, d, s}; }).filter(x => x.n);
-  el.innerHTML = `<div class="stats"><div><span>Setups published</span><b>${recs.length}</b></div><div><span>Closed</span><b>${closed.length}</b></div><div><span>Hit 3R</span><b class="up">${decided.length ? Math.round(wins.length / decided.length * 100) + '%' : '–'}</b></div><div><span>Total result</span><b class="${cls(tot)}">${fR(tot)}</b></div><div><span>Per trade</span><b class="${cls(tot)}">${closed.length ? fR(tot / closed.length) : '–'}</b></div><div><span>Still open</span><b>${open.length}</b></div></div>
-  ${equity(closed)}
-  ${byTf.length ? `<div class="scroll" style="margin-bottom:18px"><table><thead><tr><th>Timeframe</th><th class="r">Closed</th><th class="r">Hit 3R</th><th class="r">Total</th></tr></thead><tbody>${byTf.map(x => `<tr><td>${TF[x.tf].label}</td><td class="r num">${x.n}</td><td class="r num">${x.d ? Math.round(x.w / x.d * 100) + '%' : '–'}</td><td class="r num ${cls(x.s)}">${fR(x.s)}</td></tr>`).join('')}</tbody></table></div>` : ''}
-  <div class="scroll"><table class="stack"><thead><tr><th>Published</th><th>Coin</th><th>Setup</th><th class="r">Entry</th><th class="r">Stop</th><th class="r">Target</th><th class="r">Score</th><th>Result</th></tr></thead><tbody>
-  ${recs.slice().reverse().slice(0, 100).map(r => `<tr><td class="num">${dmy(r.rec)}</td><td><b>${esc(r.sym.replace(/USDT$/, ''))}</b> <span class="tag ${r.dir > 0 ? 'l' : 's'}">${r.dir > 0 ? 'LONG' : 'SHORT'}</span></td><td>${esc(r.type)} · ${TF[r.tf].label}</td><td class="r num">${fp(r.entry)}</td><td class="r num">${fp(r.sl)}</td><td class="r num">${fp(r.tp2)}</td><td class="r num">${r.score}</td><td><span class="pill ${r.status}">${r.status === 'open' ? 'Open' : r.status === 'win' ? 'Hit 3R' : r.status === 'loss' ? 'Stopped' : 'Expired'}</span> ${r.status !== 'open' ? `<span class="num ${cls(r.r)}">${fR(r.r)}</span>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="mut">No setups in this period yet.</td></tr>'}
+  const closed = recs.filter(r => r.r != null && !['open', 'tp1'].includes(r.status)).sort((a, b) => (a.closedAt || a.rec) - (b.closedAt || b.rec));
+  const open = recs.filter(r => r.status === 'open' || r.status === 'tp1'), m = metrics(closed);
+  const full = closed.filter(r => r.rFull != null), fullTot = full.reduce((a, r) => a + r.rFull, 0);
+  const pts = []; let c = 0; for (const r of closed) { c += r.r; pts.push([r.closedAt, c]); }
+  el.innerHTML = `<div class="stats">
+   <div><span>Published</span><b>${recs.length}</b></div><div><span>Closed</span><b>${closed.length}</b></div>
+   <div><span>Win (TP2) · BE · loss</span><b style="font-size:18px">${closed.length ? `${pct(closed.filter(r => r.status === 'win').length / closed.length)} · ${pct(closed.filter(r => r.status === 'be').length / closed.length)} · ${pct(closed.filter(r => r.status === 'loss').length / closed.length)}` : '–'}</b></div>
+   <div><span>Total (plan)</span><b class="${cls(m.tot)}">${fR(m.tot)}</b></div><div><span>Per trade</span><b class="${cls(m.tot)}">${closed.length ? fR(m.tot / closed.length) : '–'}</b></div>
+   <div><span>Profit factor</span><b>${m.pf == null ? '–' : m.pf.toFixed(2)}</b></div><div><span>Max drawdown</span><b class="dn">${closed.length ? '-' + m.dd.toFixed(2) + 'R' : '–'}</b></div>
+   <div><span>Longest losing run</span><b>${m.worst}</b></div><div><span>Same trades, all at 3R</span><b class="${cls(fullTot)}">${full.length ? fR(fullTot) : '–'}</b></div><div><span>Still open</span><b>${open.length}</b></div></div>
+  ${curve(pts, 'cumulative result, plan')}
+  <div class="earn" style="margin-bottom:18px">${groupTable('By strategy', closed, r => r.type, 'Strategy')}${groupTable('By timeframe', closed, r => TF[r.tf].label, 'Timeframe')}${groupTable('By coin', closed, r => r.sym.replace(/USDT$/, ''), 'Coin')}</div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Published</th><th>Coin</th><th>Setup</th><th class="r">Entry</th><th class="r">Stop</th><th class="r">TP1</th><th class="r">TP2</th><th>Status</th><th class="r">Plan</th><th class="r">All at 3R</th></tr></thead><tbody>
+  ${recs.slice().reverse().slice(0, 150).map(r => `<tr><td class="num">${dmy(r.rec)}</td><td><b>${esc(r.sym.replace(/USDT$/, ''))}</b> <span class="tag ${r.dir > 0 ? 'l' : 's'}">${r.dir > 0 ? 'LONG' : 'SHORT'}</span></td><td>${esc(r.type)} · ${TF[r.tf].label}</td><td class="r num">${fp(r.entry)}</td><td class="r num">${fp(r.sl)}</td><td class="r num">${fp(r.tp1 ?? r.entry + r.dir * 1.5 * r.R)}</td><td class="r num">${fp(r.tp2)}</td><td><span class="pill ${r.status}">${STATUS[r.status] || esc(r.status)}</span></td><td class="r num ${cls(r.r)}">${r.r != null ? fR(r.r) : ''}</td><td class="r num ${cls(r.rFull)}">${r.rFull != null ? fR(r.rFull) : ''}</td></tr>`).join('') || '<tr><td colspan="10" class="mut">No setups in this period yet.</td></tr>'}
   </tbody></table></div>`;
+}
+function sRow(label, s) { return s && s.n ? `<tr><td>${esc(label)}</td><td class="r num">${s.n}</td><td class="r num">${pct(s.hit3R)} <small class="mut">(${pct(s.hit3Rci[0])}–${pct(s.hit3Rci[1])})</small></td><td class="r num ${cls(s.avgR)}">${fR(s.avgR)} <small class="mut">(${fR(s.avgRci[0])} to ${fR(s.avgRci[1])})</small></td><td class="r num">${s.pf ?? '–'}</td><td class="r num dn">-${s.maxDD}R</td><td class="r num">${s.maxLossRun}</td></tr>` : ''; }
+const HEAD = '<thead><tr><th></th><th class="r">Trades</th><th class="r">Hit 3R (95% range)</th><th class="r">Plan R per trade (95% range)</th><th class="r">Profit factor</th><th class="r">Max DD</th><th class="r">Losing run</th></tr></thead>';
+function renderDeep(bt) {
+  const el = $('#deep');
+  if (!bt) { el.innerHTML = '<div class="empty">The 12-month backtest runs once a day on the server. It appears here after its first run (Actions → Deep backtest → Run workflow).</div>'; return; }
+  const cell = c => { if (!c) return '<span class="mut">–</span>'; const o = c.oos, i = c.is; const bg = c.on ? 'rgba(34,196,126,.22)' : (o.avgR || 0) < 0 ? 'rgba(255,93,97,.14)' : 'var(--panel2)'; return `<span class="cell" style="background:${bg};min-width:118px" title="In-sample ${i.n || 0} trades ${fR(i.avgR)}; out-of-sample ${o.n || 0} trades ${fR(o.avgR)}">${c.on ? 'ON' : 'off'}<small style="white-space:nowrap">IS ${fR(i.avgR)} (${i.n || 0})</small><small style="white-space:nowrap">OOS ${fR(o.avgR)} (${o.n || 0})</small></span>`; };
+  const ft = bt.filters.tests.map(x => `<tr><td>${esc({structure: 'Market structure must agree', sweep: 'Liquidity sweep required', mtf: 'Two higher timeframes must agree'}[x.filter] || x.filter)}</td><td class="r num ${cls(x.gainIS)}">${fR(x.gainIS)}</td><td class="r num ${cls(x.gainOOS)}">${fR(x.gainOOS)}</td><td class="r num">${x.with.oos.n || 0} / ${x.base.oos.n || 0}</td><td><b class="${x.on ? 'on' : 'off'}">${x.on ? 'ON' : 'off'}</b></td></tr>`).join('');
+  const reg = Object.entries(bt.byRegime).map(([k, s]) => sRow('BTC ' + k, s)).join('');
+  const coins = (list) => list.map(c => `<tr><td>${esc(c.sym.replace(/USDT$/, ''))}</td><td class="r num">${c.n}</td><td class="r num ${cls(c.avgR)}">${fR(c.avgR)}</td></tr>`).join('');
+  el.innerHTML = `<p class="mut" style="font-size:14px;margin:0 0 14px">Run ${dmy(bt.t)} · ${bt.coins} coins · Binance ${bt.market === 'futures' ? 'USD-M futures' : 'spot'} · fees + slippage ${bt.costs.costPct}% per side${bt.costs.funding ? ' · funding included' : ''}${bt.note ? ' · ' + esc(bt.note) : ''}</p>
+  <div class="scroll" style="margin-bottom:18px"><table>${HEAD}<tbody>${sRow('All rules', bt.all)}${sRow('Only rules switched ON', bt.validOnly)}${reg}</tbody></table></div>
+  ${curve(bt.equity, 'cumulative result of the ON rules, plan')}
+  <h3 style="font-size:18px;margin:18px 0 4px">Rules by timeframe</h3><p class="mut" style="font-size:14px;margin:0 0 8px">Plan R per trade after costs, and the number of trades, in the in-sample (IS) and out-of-sample (OOS) parts.</p>
+  <div class="scroll"><table class="mx"><thead><tr><th>Setup rule</th>${TFS.map(tf => `<th>${TF[tf].label}</th>`).join('')}</tr></thead><tbody>${Object.keys(BASE).map(type => `<tr><td>${esc(type)}</td>${TFS.map(tf => `<td>${cell(bt.combos[tf + '|' + type])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <div class="earn" style="margin-top:22px">
+   <div><h3 style="font-size:18px;margin:0 0 8px">Filter tests</h3><p class="mut" style="font-size:14px;margin:0 0 8px">Change in plan R per trade when the filter is added, in each half.</p><div class="scroll"><table><thead><tr><th>Filter</th><th class="r">In-sample</th><th class="r">Out-of-sample</th><th class="r">OOS trades kept</th><th>Result</th></tr></thead><tbody>${ft}</tbody></table></div></div>
+   <div><h3 style="font-size:18px;margin:0 0 8px">Best and worst coins</h3><div class="two" style="gap:12px"><div class="scroll"><table><thead><tr><th>Best</th><th class="r">Trades</th><th class="r">R</th></tr></thead><tbody>${coins(bt.bestCoins)}</tbody></table></div><div class="scroll"><table><thead><tr><th>Worst</th><th class="r">Trades</th><th class="r">R</th></tr></thead><tbody>${coins(bt.worstCoins)}</tbody></table></div></div></div>
+  </div>
+  <div class="panel note" style="margin-top:22px;background:var(--bg)"><h3>Reading the numbers honestly</h3>
+   <p>The ranges in brackets are 95% confidence ranges: with few trades they are wide, and a range that crosses zero means the result could be luck. "ON" needs a positive result in both halves and at least ${15} out-of-sample trades: a low bar that removes the clearly bad rules, not a guarantee.</p>
+   <p style="margin:0">Same-candle ambiguity counts against the trade, and stops are checked on last-price candles. Past results never guarantee future results.</p></div>`;
+}
+function renderBT(sc) {
+  $('#mx tbody').innerHTML = Object.keys(BASE).map(type => `<tr><td>${esc(type)}</td>${TFS.map(tf => { const b = btOf(sc.stats, tf, type); if (!b) return '<td><span class="mut">–</span></td>'; const avg = b.b.pnet / b.b.n, a = Math.min(0.35, 0.08 + Math.abs(avg) * 0.25); return `<td><span class="cell" style="background:${avg > 0 ? `rgba(34,196,126,${a})` : `rgba(255,93,97,${a})`}">${fR(avg)}<small>${b.b.n} trades</small></span></td>`; }).join('')}</tr>`).join('');
 }
 for (const b of $$('#period button')) b.onclick = () => { days = +b.dataset.d; for (const x of $$('#period button')) x.setAttribute('aria-pressed', String(x === b)); renderLive(); };
 async function run(force) {
-  H = await getHistory(); renderLive();
+  [H] = await Promise.all([getHistory(), getBacktest().then(renderDeep)]); renderLive();
   const st = $('#scanStatus'), bar = $('#progBar');
   try { const sc = await getScan((d, n) => { bar.style.width = (100 * d / n) + '%'; st.textContent = `Replaying ${d} of ${n} coins…`; }, force); renderBT(sc); st.textContent = `Based on ${sc.coins} coins, scanned at ${hhmm(sc.t)}.`; }
   catch (e) { st.textContent = 'Could not reach Binance market data. Check your internet or try a VPN.'; }

@@ -50,13 +50,23 @@ Mottham time: 30–45 minutes. Okkasari setup chesthe chalu.
 3. Mee Telegram **channel** lo bot ni **Admin** ga add cheyandi. "Post messages" permission ivvandi.
 4. Channel public ayithe chat ID = `@mee_channel_username`.
    - Private channel ayithe channel nundi okka message ni @userinfobot ki forward cheyandi. Adi `-100...` laanti ID chupistundi.
-5. GitHub repo lo **Settings → Secrets and variables → Actions → New repository secret** ki vellandi. Ee 2 secrets add cheyandi:
-   - `TELEGRAM_BOT_TOKEN` = BotFather ichina token
-   - `TELEGRAM_CHAT_ID` = `@mee_channel_username` leda `-100...` ID
+5. Ippudu token, chat ID ni GitHub lo secret ga save cheyali:
+   1. Mee repo page open cheyandi (`github.com/MEE-NAME/cat-intelligence`).
+   2. Paina tabs row lo kudi chivara **⚙️ Settings** click cheyandi. Phone/chinna screen lo kanipinchakapothe **⋯** menu lo untundi.
+   3. Left side menu lo **Security** heading kinda **Secrets and variables** click cheyandi. Adi open ayyaka kinda **Actions** click cheyandi.
+   4. Green button **New repository secret** click cheyandi.
+   5. **Name** lo `TELEGRAM_BOT_TOKEN`, **Secret** lo BotFather ichina token paste chesi **Add secret** click cheyandi.
+   6. Malli **New repository secret** click chesi: **Name** lo `TELEGRAM_CHAT_ID`, **Secret** lo `@mee_channel_username` (leda `-100...` ID) pettandi. **Add secret** click cheyandi.
+
+   Shortcut: browser lo direct ga ee link open cheyandi: `https://github.com/MEE-NAME/cat-intelligence/settings/secrets/actions`
+
+   Save chesaka secret value malli kanipinchadu, name matrame kanipistundi. Adi normal. Tappu unte **Update** click chesi kotha value pettochu.
 
 ## Step 5: First scan run cheyadam
 
-1. Repo lo **Actions** tab open cheyandi. Adigithe "I understand my workflows, enable them" click cheyandi.
+1. Mee repo page open cheyandi. Paina tabs row lo (**Code · Issues · Pull requests · Actions · Projects · Security · Insights · Settings**) **▶ Actions** tab click cheyandi.
+   - Konni sarlu "Workflows aren't being run on this repository" ani message, daani kinda green button **I understand my workflows, go ahead and enable them** vastundi. Vaste click cheyandi. Raakapothe ee step skip cheyandi, already enable ayyi undi.
+   - Left side lo **Market scan** kanipinchakapothe, `.github/workflows/scan.yml` file upload avvaledu. Step 2 lo `.github` note chudandi.
 2. Left side lo **Market scan** → **Run workflow** → **Run workflow** click cheyandi.
 3. 1–2 minutes lo green tick ✅ vastundi. Branches lo kotha **`data`** branch kanipistundi.
 4. Ikkadi nundi prathi 5 min ki automatic ga run avtundi.
@@ -127,3 +137,106 @@ US high-impact news (CPI, FOMC, jobs data) ForexFactory calendar nundi automatic
   - Binance futures data GitHub servers nundi block ayithe, server lo ee filter skip avtundi.
   - Viewer browser nundi ee data reach ayithe, browser scan lo apply avtundi.
 - **Journal, paper trades, watchlist, risk settings:** prathi viewer browser lone save avtayi. Server ki vellavu.
+
+---
+
+# Part 2: V2 upgrade (futures data, deep backtest)
+
+## A. Kotha files GitHub ki upload cheyadam
+
+1. Zip ni unzip cheyandi.
+2. Repo lo **Add file → Upload files** click cheyandi.
+3. Folder lopala unnavi anni drag cheyandi: `index.html`, `record.html`, `journal.html`, `risk.html`, `sw.js`, `assets/`, `scripts/`, `data/`. Same name unna files replace avtayi.
+4. **Commit changes** click cheyandi.
+
+**Workflow files (`.github` hidden folder) web lone marchali:**
+
+1. **`.github/workflows/scan.yml`:** repo lo aa file open chesi ✏️ click cheyandi. Content mottham delete chesi, zip lo unna kotha `scan.yml` content paste chesi commit cheyandi.
+2. **Kotha file `.github/workflows/backtest.yml`:**
+   - **Add file → Create new file** click cheyandi.
+   - Name box lo `.github/workflows/backtest.yml` type cheyandi.
+   - Zip lo unna content paste chesi commit cheyandi.
+
+**Telegram chat ID:** mee channel invite link `t.me/+...` ane private link. Private channel ki `@username` pani cheyadu, number ID kavali (`-100` tho start avtundi):
+
+1. Channel lo edaina okka post ni **@userinfobot** (leda @RawDataBot) ki forward cheyandi.
+2. Adi chupinche `-100...` number ni `TELEGRAM_CHAT_ID` secret lo pettandi.
+3. Bot channel lo **Admin** ga undali.
+
+## B. Futures data kosam own free server (Oracle Cloud)
+
+**Enduku:** GitHub servers US lo untayi, India network lo kuda Binance futures API (`fapi.binance.com`) block lo undi. Europe lo oka free server petti, daanni GitHub ki "runner" ga connect chestham. Scan, backtest rendu akkada run avtayi.
+
+### B1. Oracle Cloud account
+
+1. https://www.oracle.com/cloud/free ki velli **Start for free** click cheyandi.
+2. Account create cheyandi.
+   - Card verification adugutundi. Always Free resources ki charge undadu.
+   - **Home Region** lo **Germany Central (Frankfurt)** select cheyandi. US, India select cheyakandi. Ee region tarvata marchalemu.
+
+### B2. Server (VM) create cheyadam
+
+1. Oracle console lo **☰ menu → Compute → Instances → Create instance** ki vellandi.
+2. **Image:** **Change image → Ubuntu** (22.04 leda 24.04) select cheyandi.
+3. **Shape:** **Change shape** click chesi, **"Always Free-eligible"** ani unnadi select cheyandi:
+   - **Ampere VM.Standard.A1.Flex** (1 OCPU, 6 GB) best.
+   - Adi lekapothe **VM.Standard.E2.1.Micro**.
+4. **Add SSH keys** daggara **Save private key** click cheyandi. Aa `.key` file ni safe ga unchandi.
+5. **Create** click cheyandi. 1–2 min lo **Running** ani vastundi. Page lo **Public IP address** note cheyandi.
+
+### B3. Server ki connect avvadam (Windows)
+
+1. Start menu lo **PowerShell** open cheyandi.
+2. Ee command type cheyandi. `C:\Users\MEE-NAME\Downloads\ssh-key.key` ki badulu mee key file path, `IP` ki badulu mee public IP pettandi:
+   ```
+   ssh -i C:\Users\MEE-NAME\Downloads\ssh-key.key ubuntu@IP
+   ```
+3. "Are you sure…?" ani adigithe `yes` type cheyandi.
+4. Futures reach avtundo test cheyandi:
+   ```
+   curl -s https://fapi.binance.com/fapi/v1/ping
+   ```
+   `{}` vaste perfect. Error vaste naku screenshot pampandi.
+
+### B4. GitHub runner install cheyadam
+
+1. GitHub repo lo **Settings → Actions → Runners → New self-hosted runner** ki vellandi.
+2. **Linux** select cheyandi. Architecture:
+   - Ampere server ayithe **ARM64**
+   - Micro server ayithe **x64**
+3. Akkada chupinche **Download** commands, taruvata **Configure** commands ni okkokkati copy chesi PowerShell (ssh) window lo paste chesi Enter kottandi.
+   - Configure lo prathi question ki Enter kottandi (default values chalu).
+4. Runner ni 24/7 run cheyadaniki service ga install cheyandi:
+   ```
+   sudo ./svc.sh install
+   sudo ./svc.sh start
+   ```
+5. GitHub **Settings → Actions → Runners** lo mee runner **Idle** (green) ga kanipistundi.
+
+### B5. Workflows ni mee server ki marchadam
+
+1. **Settings → Secrets and variables → Actions** ki vellandi. **Variables** tab (Secrets pakkana) open cheyandi.
+2. **New repository variable** click chesi: Name `RUNNER`, Value `self-hosted` → **Add variable**.
+3. **Actions → Deep backtest → Run workflow** click cheyandi. 10–20 min padutundi.
+4. Taruvata **Actions → Market scan → Run workflow** click cheyandi.
+5. Scan log lo **`scanning futures…`** ani vaste futures data vastundi ✅. `using spot data` ani vaste futures inka block lo undi, screenshot pampandi.
+
+**Safety (public repo + own server):** Settings → Actions → General → **Fork pull request workflows from outside collaborators** lo **Require approval for all external contributors** select cheyandi. Mee workflows pull requests tho run avvavu, idi extra safety.
+
+**Server lekapothe:** `RUNNER` variable delete cheyandi. Workflows malli GitHub servers meeda spot data tho run avtayi.
+
+## C. V2 lo emi marindi (viewers ki kuda cheppandi)
+
+- **Entry:** signal candle close ayyaka **next candle open** daggara entry. Price 0.3R kanna dooram velthe setup **"Entry passed"** ga maarutundi.
+- **Plan:**
+  - TP1 (1.5R) daggara half close chesi, stop ni entry ki marchali.
+  - TP2 (3R) daggara migatha half close.
+  - Track record, backtest rendu ade plan follow chestayi.
+- **NO TRADE:** target daari lo 2R lopala level unte setup ivvadu. "Filtered out" list lo enduku ivvalledo kanipistundi.
+- **Position size:** fees, slippage kalipi mottham loss = mee risk % undela calculate avtundi.
+- **12-month deep backtest (daily):**
+  - Data ni in-sample, out-of-sample ani rendu bhagalu chestundi.
+  - Rendu bhagallo profit vachina rule/timeframe matrame **Validated** avtundi.
+  - Telegram, live record ki validated setups matrame velthayi.
+- **Structure, liquidity sweep, MTF filters:** backtest lo improve chupiste matrame automatic ga ON avtayi.
+- **Score** ranking matrame, win probability kaadu.

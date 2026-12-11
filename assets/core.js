@@ -11,7 +11,7 @@ const CFG = {
   gaId: '',            // Google Analytics ID, e.g. 'G-XXXXXXX' (leave empty for none)
   showMax: 24,         // max setup cards shown
   rescanMin: 5,        // refresh interval (minutes)
-  feePct: 0.15         // fee + slippage per side in %, used in the risk maths
+  feePct: 0.12         // fee + slippage per side in %, used in the risk maths (same as the engine)
 };
 /* ================================================= */
 const E = window.CATEngine, TF = E.TF, TFS = E.TFS, BASE = E.BASE;
@@ -53,6 +53,7 @@ async function getJSON(url, ms = 15000) {
 }
 let binHost = 0;
 async function bget(path) {
+  if (path.startsWith('/fapi') || path.startsWith('/futures')) return getJSON('https://fapi.binance.com' + path, 8000);
   let err;
   for (let k = 0; k < BIN.length; k++) { const h = (binHost + k) % BIN.length; try { const j = await getJSON(BIN[h] + path); binHost = h; return j; } catch (e) { err = e; } }
   throw err;
@@ -61,24 +62,39 @@ function cacheGet(k, ttl) { try { const v = JSON.parse(sessionStorage.getItem(k)
 function cacheSet(k, d) { try { sessionStorage.setItem(k, JSON.stringify({t: Date.now(), d})); } catch (e) {} }
 
 /* ---------- scan data: server first, browser scan as fallback ---------- */
-const S = {price: {}, chg: {}, scan: null};
+const S = {price: {}, chg: {}, scan: null, bt: undefined};
+let lastServer = null;
 async function serverLatest() {
   if (!CFG.dataUrl) return null;
-  try { const j = await getJSON(CFG.dataUrl + 'latest.json?m=' + Math.floor(Date.now() / 60000)); if (j && j.setups && Date.now() - j.t < 25 * 60000) { j.source = 'server'; return j; } } catch (e) {}
+  try { const j = await getJSON(CFG.dataUrl + 'latest.json?m=' + Math.floor(Date.now() / 60000)); if (j && j.setups) { lastServer = j; if (Date.now() - j.t < 25 * 60000) { j.source = 'server'; return j; } } } catch (e) {}
   return null;
 }
+async function getBacktest() {
+  if (S.bt !== undefined) return S.bt;
+  S.bt = null; if (CFG.dataUrl) { try { S.bt = await getJSON(CFG.dataUrl + 'backtest.json?h=' + Math.floor(Date.now() / 36e5)); } catch (e) {} }
+  return S.bt;
+}
+/* news for the browser scan: the server's list (even if its scan is old), the site's own events file, then the public calendar */
+async function newsEvents() {
+  const now = Date.now(); let ev = (lastServer && lastServer.events) || [];
+  try { for (const e of await getJSON('data/events.json')) { const t = Date.parse(e.time); if (isFinite(t)) ev.push({title: e.title, time: t}); } } catch (e) {}
+  if (!lastServer) { try { ev = ev.concat(E.parseFF(await getJSON('https://nfs.faireconomy.media/ff_calendar_thisweek.json', 8000))); } catch (e) {} }
+  return ev.filter(e => e.time > now - 864e5 && e.time < now + 7 * 864e5).sort((a, b) => a.time - b.time);
+}
 async function getScan(onProg, force) {
-  if (!force) { const c = cacheGet('cat-scan-v3', CFG.rescanMin * 60000 - 20000); if (c) { S.scan = c; return c; } }
+  if (!force) { const c = cacheGet('cat-scan-v4', CFG.rescanMin * 60000 - 20000); if (c) { S.scan = c; return c; } }
   let sc = await serverLatest();
   if (!sc) {
-    sc = await E.scanMarket(bget, {onProg});
+    const bt = await getBacktest();
+    let market = 'spot'; if (E.CONF.market === 'futures') { try { await bget('/fapi/v1/ping'); market = 'futures'; } catch (e) {} }
+    sc = await E.scanMarket(bget, {market, onProg, filters: bt?.filters?.enabled, validation: bt});
     delete sc.data; sc.source = 'local';
-    try { await E.applyDerivs(sc, p => getJSON('https://fapi.binance.com' + p)); } catch (e) { sc.derivs = false; }
-    E.applyNews(sc, [], Date.now());
+    try { await E.applyDerivs(sc, bget); } catch (e) { sc.derivs = false; }
+    E.applyNews(sc, await newsEvents(), Date.now());
   }
   for (const [k, v] of Object.entries(sc.prices || {})) if (!S.price[k]) S.price[k] = v;
   for (const [k, v] of Object.entries(sc.chg || {})) if (S.chg[k] == null) S.chg[k] = v;
-  cacheSet('cat-scan-v3', sc); S.scan = sc; return sc;
+  cacheSet('cat-scan-v4', sc); S.scan = sc; return sc;
 }
 async function getHistory() { if (!CFG.dataUrl) return null; try { return await getJSON(CFG.dataUrl + 'history.json?m=' + Math.floor(Date.now() / 60000)); } catch (e) { return null; } }
 const btOf = (stats, tf, type) => { const b = stats[tf + '|' + type]; return b && b.w + b.l ? {wr: b.w / (b.w + b.l), n: b.w + b.l, avg: b.n ? b.net / b.n : 0, b} : null; };
@@ -86,11 +102,12 @@ const btOf = (stats, tf, type) => { const b = stats[tf + '|' + type]; return b &
 /* ---------- risk ---------- */
 const RISK = Object.assign({acct: 1000, pct: 1, lev: 5}, store.get('cat-risk', {}));
 const saveRisk = () => store.set('cat-risk', RISK);
+/* size so that the loss at the stop, fees and slippage included, equals the planned risk */
 function riskCalc(entry, sl, r = RISK, feePct = CFG.feePct) {
-  const want = r.acct * r.pct / 100, stopPct = Math.abs(entry - sl) / entry;
-  let size = want / stopPct; const maxSize = r.acct * r.lev, capped = size > maxSize; if (capped) size = maxSize;
-  const lev = Math.max(1, Math.min(r.lev, Math.ceil(size / r.acct))), risk = size * stopPct, fees = size * feePct / 100 * 2;
-  return {want, risk, size, qty: size / entry, lev, margin: size / lev, stopPct, profit: risk * E.CONF.rr, fees, feeR: risk ? fees / risk : 0, capped, liqWarn: lev > 1 && stopPct > (1 / lev - 0.005) * 0.8};
+  const want = r.acct * r.pct / 100, stopPct = Math.abs(entry - sl) / entry, costPct = 2 * feePct / 100;
+  let size = want / (stopPct + costPct); const maxSize = r.acct * r.lev, capped = size > maxSize; if (capped) size = maxSize;
+  const lev = Math.max(1, Math.min(r.lev, Math.ceil(size / r.acct))), fees = size * costPct, risk = size * stopPct + fees;
+  return {want, risk, size, qty: size / entry, lev, margin: size / lev, stopPct, profit: size * stopPct * E.CONF.rr - fees, plan: size * stopPct * (E.CONF.partialPct * E.CONF.partial + (1 - E.CONF.partialPct) * E.CONF.rr) - fees, fees, feeR: fees / (size * stopPct), capped, liqWarn: lev > 1 && stopPct > (1 / lev - 0.005) * 0.8};
 }
 
 /* ---------- watchlist + paper trades (this browser only) ---------- */
@@ -101,7 +118,8 @@ function paperOpen(s) {
   const b = paperBook(); if (b.trades.some(x => x.id === s.id)) return false;
   const bal = b.start + b.trades.filter(x => x.status !== 'open').reduce((a, x) => a + (x.pnl || 0), 0);
   const k = riskCalc(s.entry, s.sl, {acct: bal, pct: RISK.pct, lev: RISK.lev});
-  b.trades.unshift({id: s.id, sym: s.sym, tf: s.tf, dir: s.dir, type: s.type, entry: s.entry, sl: s.sl, tp2: s.tp2, R: s.R, opened: Date.now(), t: s.t, size: k.size, risk: k.risk, status: 'open'});
+  const p = S.price[s.sym] || s.entry, R = (p - s.sl) * s.dir; if (!(R > 0)) return false;
+  b.trades.unshift({id: s.id, sym: s.sym, tf: s.tf, dir: s.dir, type: s.type, entry: p, sl: s.sl, R, tp1: p + s.dir * E.CONF.partial * R, tp2: p + s.dir * E.CONF.rr * R, opened: Date.now(), rec: Date.now(), t: s.t, size: k.size, risk: k.risk, status: 'open'});
   store.set('cat-paper', b); return true;
 }
 
@@ -190,7 +208,7 @@ function drawImage(cv, s, fmt) {
   x.fillStyle = col; x.globalAlpha = 0.18; rr(x, tx, py, pw, 6 * U, 3 * U); x.fill(); x.globalAlpha = 1; x.fillStyle = col; x.fillText(pill, tx + 2 * U, py + 4.4 * U);
   x.fillStyle = '#8b9ca4'; x.font = `500 ${3.2 * U}px ${sans}`; x.fillText(`${s.type} · ${TF[s.tf].label}`, tx + pw + 2 * U, py + 4.4 * U);
   /* levels */
-  const rows = [['Target 3R', s.tp2, '#22c47e'], ['Partial 1.5R', s.tp1, '#22c47e'], ['Entry', s.entry, '#3fc6ec'], ['Stop loss', s.sl, '#ff5d61']];
+  const rows = [['TP2 3R', s.tp2, '#22c47e'], ['TP1 1.5R (half)', s.tp1, '#22c47e'], ['Entry', s.entry, '#3fc6ec'], ['Stop loss', s.sl, '#ff5d61']];
   const ly = land ? py + 13 * U : chart.y + chart.h + 6 * U, rh = (land ? 9.5 : 8.5) * U;
   rows.forEach(([lab, v, c], k) => {
     const yy = ly + k * rh; x.fillStyle = '#18242a'; rr(x, tx, yy, tw, rh - 1.4 * U, 1.4 * U); x.fill();
@@ -253,5 +271,5 @@ function boot(active) {
 
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document, {childList: true, subtree: true});
 
-window.CAT = {CFG, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, bget, getScan, getHistory, btOf, riskCalc, saveRisk, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
+window.CAT = {CFG, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
 })();

@@ -16,7 +16,7 @@
 <main>
 <section class="band"><div class="wrap">
   <h1 data-i18n="risk.h1">Position size calculator</h1>
-  <p class="lede">Decide how much you can lose first, then let the stop distance decide the size. Enter any trade below; the target is set at 1 : 3.</p>
+  <p class="lede">Decide how much you can lose first, then let the stop distance decide the size. Fees and slippage are counted inside your risk. Enter any trade below; the target is set at 1 : 3.</p>
   <div class="calc">
     <form id="cf" autocomplete="off">
       <div><label for="cAcct">Account size (USDT)</label><input id="cAcct" type="number" min="10" step="10" inputmode="decimal"></div>
@@ -24,7 +24,7 @@
       <div><label for="cEntry">Entry price</label><input id="cEntry" type="number" step="any" inputmode="decimal" value="100"></div>
       <div><label for="cSl">Stop loss price</label><input id="cSl" type="number" step="any" inputmode="decimal" value="97"></div>
       <div><label for="cLev">Max leverage</label><input id="cLev" type="number" min="1" max="125" step="1" inputmode="numeric"></div>
-      <div><label for="cFee">Fee + slippage per side (%)</label><input id="cFee" type="number" min="0" max="1" step="0.01" inputmode="decimal" value="0.15"></div>
+      <div><label for="cFee">Fee + slippage per side (%)</label><input id="cFee" type="number" min="0" max="1" step="0.01" inputmode="decimal" value="0.12"></div>
     </form>
     <div class="out" id="cOut" aria-live="polite"></div>
   </div>
@@ -61,20 +61,19 @@
 
 <section class="band"><div class="wrap">
   <h1>How the scanner decides</h1>
-  <p class="lede">Every setup comes from a fixed rule, so you can check it on the chart yourself. Trend uses the 20, 50 and 200 EMAs (10, 20 and 50 on weekly). The stop sits beyond the recent swing and at least 1 ATR away. The partial is at 1.5R and the final target at 3R.</p>
+  <p class="lede">Every setup comes from a fixed rule, so you can check it on the chart yourself. Data is Binance USD-M futures (last-price candles) when the server can reach it, otherwise spot; each card says which. Trend uses the 20, 50 and 200 EMAs (10, 20 and 50 on weekly).</p>
   <div class="rules">
-    <div><h3>Trend pullback (long)</h3><p>50 EMA above 200 EMA and price above the 200. Price dipped to the 20 EMA in the last 3 candles and closed back above it with a green candle, RSI 40–62.</p></div>
-    <div><h3>Breakout (long)</h3><p>Close above the highest high of the previous 20 candles on volume at least 1.5× the 20-candle average, RSI under 75, price above the 200 EMA.</p></div>
-    <div><h3>Trend rejection (short)</h3><p>Mirror of the pullback: downtrend, price rallied into the 20 EMA and closed back below it with a red candle, RSI 38–60.</p></div>
-    <div><h3>Breakdown (short)</h3><p>Close below the lowest low of the previous 20 candles on 1.5× volume, RSI above 25, price below the 200 EMA.</p></div>
-    <div><h3>Oversold bounce / overbought fade</h3><p>Counter-trend: RSI was beyond 30 / 70 and is turning back with a candle in the new direction. Lower base score because these fight the trend.</p></div>
-    <div><h3>Higher timeframe filter</h3><p>15M setups are checked against the 1H trend, 1H against 4H, 4H against daily and daily against weekly. Agreement adds 15 points, disagreement removes 10.</p></div>
-    <div><h3>BTC filter</h3><p>Altcoin setups that go against BTC's trend on the same timeframe (BTC price, 50 EMA and 200 EMA all lined up the other way) are blocked. Setups with BTC on their side get 5 points.</p></div>
-    <div><h3>Choppy market filter</h3><p>Trend pullbacks and rejections need ADX of at least 20, so the trend is real. ADX above 25 adds 5 points.</p></div>
-    <div><h3>Levels in the way</h3><p>A swing high (for longs) or swing low (for shorts) from the last 150 candles that sits between entry and target is shown on the chart and costs 10 points, or 15 if it is before 1.5R.</p></div>
-    <div><h3>Funding and open interest</h3><p>If funding shows that the setup's side is crowded (above 0.05% per 8 hours), it loses 10 points, and 5 more if open interest jumped over 15% in a day. The opposite crowd adds 5.</p></div>
-    <div><h3>News pause</h3><p>15M and 1H setups are paused from 2 hours before to 1 hour after high-impact US news such as CPI or an FOMC decision. 4H setups get a warning.</p></div>
-    <div><h3>Score (0–100)</h3><p>Base score of the rule, plus points for higher timeframe agreement, MACD momentum and above-average volume, plus or minus 10 for how often the rule hit 3R on that same coin.</p></div>
+    <div><h3>Entry and exit plan</h3><p>The setup is decided on a closed candle and entered at the next candle's open. The entry is valid only until price runs 0.3R past it. Half is closed at TP1 (1.5R) and the stop moves to entry; the rest closes at TP2 (3R). The backtest and the live record follow exactly this plan.</p></div>
+    <div><h3>Stop and size</h3><p>The stop sits beyond the recent swing, at least 1 ATR away and at most 3.5 ATR. The position is sized so that the loss at the stop, fees and slippage included, equals your planned risk.</p></div>
+    <div><h3>NO TRADE: no room</h3><p>If a swing high (for longs) or swing low (for shorts) from the last 150 candles sits closer than 2R, the setup is dropped: the 3R target would have to break it. A level between 2R and 3R shows as a warning.</p></div>
+    <div><h3>Trend pullback / rejection</h3><p>50 EMA above (below) the 200 EMA and price on the right side of it. Price touched the 20 EMA in the last 3 candles and closed back with a candle in the trend direction, RSI 40–62 (38–60), ADX at least 20.</p></div>
+    <div><h3>Breakout / breakdown retest</h3><p>A close beyond the 20-candle high (low) on 1.5× volume 2–10 candles ago, which held, and now a candle that tests the broken level and closes back beyond it.</p></div>
+    <div><h3>Breakout / breakdown</h3><p>Close beyond the 20-candle high (low) on 1.5× volume, on the right side of the 200 EMA. Lower base score than the retest version.</p></div>
+    <div><h3>Oversold bounce / overbought fade</h3><p>Counter-trend: RSI was below 30 (above 70) and has now closed back above 30 (below 70) with a candle in the new direction.</p></div>
+    <div><h3>Always-on filters</h3><p>BTC: altcoin setups against BTC's trend on the same timeframe are dropped. ADX: trend setups need ADX 20+. News: 15M and 1H setups pause from 2 hours before to 1 hour after high-impact US news.</p></div>
+    <div><h3>Tested filters</h3><p>Market structure (higher highs and lows, BOS, CHoCH), liquidity sweep and two-timeframe alignment. Each one is switched on only if the 12-month backtest shows it improved results in both halves. The Track record page shows the test.</p></div>
+    <div><h3>Validated rules</h3><p>A rule on a timeframe is marked "Validated" only if it made money after costs in both the older and the newest part of the 12-month backtest. Only validated setups go to Telegram and the live record.</p></div>
+    <div><h3>Score (0–100)</h3><p>A ranking of how many things line up: higher timeframes, BTC, structure, sweep, momentum, volume, room to the target, funding. It is not a win probability.</p></div>
   </div>
 </div></section>
 </main>
@@ -101,10 +100,10 @@ function calc() {
   if (pct > 2) w.push('Risking more than 2% per trade is how most accounts blow up.');
   out.innerHTML = `<div class="mut">${dir > 0 ? 'Long' : 'Short'} position size</div><div class="big">${money(k.size)}</div>
    <div class="kv" style="gap:6px 18px"><div><span>Quantity</span><b class="num">${fp(k.qty)}</b></div><div><span>Stop distance</span><b class="num">${(k.stopPct * 100).toFixed(2)}%</b></div>
-   <div><span>Max loss</span><b class="num dn">${money(k.risk)}</b></div><div><span>Profit at 3R</span><b class="num up">${money(k.profit)}</b></div>
+   <div><span>Max loss incl. fees</span><b class="num dn">${money(k.risk)}</b></div><div><span>Plan profit (half 1.5R, half 3R)</span><b class="num up">${money(k.plan)}</b></div>
    <div><span>Leverage</span><b class="num">${k.lev}x</b></div><div><span>Margin</span><b class="num">${money(k.margin)}</b></div>
    <div><span>Partial (1.5R)</span><b class="num">${fp(part)}</b></div><div><span>Target (3R)</span><b class="num up">${fp(tp)}</b></div>
-   <div><span>Fees (est.)</span><b class="num">${money(k.fees)}</b></div><div><span>Break-even win rate</span><b class="num">25%</b></div></div>
+   <div><span>Fees (est.)</span><b class="num">${money(k.fees)}</b></div><div><span>All at 3R</span><b class="num">${money(k.profit)}</b></div></div>
    ${w.length ? `<ul class="warns" style="margin-top:12px">${w.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`;
 }
 $('#cf').addEventListener('input', calc); $('#cf').addEventListener('submit', e => e.preventDefault()); calc();

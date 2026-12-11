@@ -16,7 +16,8 @@
 <main>
 <section class="band"><div class="wrap">
   <h1 data-i18n="journal.h1">Trade journal and paper trading</h1>
-  <p class="lede">Practise with virtual money before risking real money: press "Paper trade" on any setup card and it lands here, sized with your risk settings and followed automatically until stop or target. Everything on this page stays in this browser only.</p>
+  <p class="lede">Practise with virtual money before risking real money: press "Paper trade" on any setup card and it lands here at the live price, sized with your risk settings and followed automatically with the plan (half at 1.5R, stop to entry, rest at 3R). Everything on this page stays in this browser only: download a backup now and then.</p>
+  <div class="ctrl" style="margin-bottom:16px"><button type="button" id="bkDown">Download backup</button><label class="btn" style="background:var(--panel2);color:var(--ink);border:1px solid var(--line);cursor:pointer">Restore backup<input type="file" id="bkUp" accept=".json,application/json" hidden></label><span class="mut" id="bkMsg" style="font-size:14px"></span></div>
   <h2>Paper trading</h2>
   <div class="stats" id="pstats"></div>
   <div class="ctrl" style="margin-bottom:12px"><label for="pstart" class="mut" style="font-size:14px">Starting balance (USDT)</label><input id="pstart" type="number" min="100" step="100" style="width:140px"><button type="button" id="preset">Reset paper account</button><span class="mut" id="pstatus" style="font-size:14px"></span></div>
@@ -62,13 +63,13 @@ CAT.boot('journal');
 /* ---------- paper trading ---------- */
 function saveBook(b) { store.set('cat-paper', b); }
 function renderPaper() {
-  const b = paperBook(), closed = b.trades.filter(x => x.status !== 'open'), pnl = closed.reduce((a, x) => a + (x.pnl || 0), 0), wins = closed.filter(x => x.status === 'win').length, decided = closed.filter(x => x.status === 'win' || x.status === 'loss').length;
+  const b = paperBook(), closed = b.trades.filter(x => x.status !== 'open'), pnl = closed.reduce((a, x) => a + (x.pnl || 0), 0), wins = closed.filter(x => x.status === 'win').length, decided = closed.filter(x => x.status === 'win' || x.status === 'loss' || x.status === 'be').length;
   const openPnl = b.trades.filter(x => x.status === 'open').reduce((a, x) => { const p = S.price[x.sym]; return a + (p ? (p - x.entry) * x.dir / x.R * x.risk : 0); }, 0);
   if (document.activeElement !== $('#pstart')) $('#pstart').value = b.start;
-  $('#pstats').innerHTML = `<div><span>Balance</span><b>${money(b.start + pnl)}</b></div><div><span>Closed P&amp;L</span><b class="${cls(pnl)}">${money(pnl)}</b></div><div><span>Open P&amp;L</span><b class="${cls(openPnl)}">${money(openPnl)}</b></div><div><span>Trades closed</span><b>${closed.length}</b></div><div><span>Hit 3R</span><b>${decided ? Math.round(wins / decided * 100) + '%' : '–'}</b></div>`;
+  $('#pstats').innerHTML = `<div><span>Balance</span><b>${money(b.start + pnl)}</b></div><div><span>Closed P&amp;L</span><b class="${cls(pnl)}">${money(pnl)}</b></div><div><span>Open P&amp;L</span><b class="${cls(openPnl)}">${money(openPnl)}</b></div><div><span>Trades closed</span><b>${closed.length}</b></div><div><span>Reached TP2</span><b>${decided ? Math.round(wins / decided * 100) + '%' : '–'}</b></div>`;
   $('#ptable tbody').innerHTML = b.trades.map((x, i) => { const p = S.price[x.sym], liveR = p ? (p - x.entry) * x.dir / x.R : null;
     return `<tr><td class="num">${dmy(x.opened)}</td><td><b>${esc(x.sym.replace(/USDT$/, ''))}</b> <span class="tag ${x.dir > 0 ? 'l' : 's'}">${x.dir > 0 ? 'LONG' : 'SHORT'}</span></td><td>${esc(x.type)} · ${TF[x.tf]?.label || ''}</td><td class="r num">${fp(x.entry)}</td><td class="r num">${fp(x.sl)}</td><td class="r num">${fp(x.tp2)}</td><td class="r num">${money(x.size)}</td>
-    <td><span class="pill ${x.status}">${x.status === 'open' ? 'Open ' + fR(liveR) : x.status === 'win' ? 'Hit 3R' : x.status === 'loss' ? 'Stopped' : 'Closed'}</span></td><td class="r num ${cls(x.pnl ?? 0)}">${x.status === 'open' ? '' : money(x.pnl)}</td>
+    <td><span class="pill ${x.status}">${x.status === 'open' ? (x.tp1Hit ? 'TP1 hit, running ' : 'Open ') + fR(liveR) : x.status === 'win' ? 'TP2 hit' : x.status === 'be' ? 'TP1, rest at entry' : x.status === 'loss' ? 'Stopped' : 'Closed'}</span></td><td class="r num ${cls(x.pnl ?? 0)}">${x.status === 'open' ? '' : money(x.pnl)}</td>
     <td>${x.status === 'open' ? `<button type="button" data-pclose="${i}" style="min-height:34px;font-size:13px">Close now</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="10" class="mut">No paper trades yet. Press "Paper trade" on a setup card.</td></tr>';
 }
 async function resolvePaper() {
@@ -77,8 +78,9 @@ async function resolvePaper() {
     try {
       const raw = await bget(`/api/v3/klines?symbol=${x.sym}&interval=${x.tf}&startTime=${x.t + 1}&limit=1000`);
       const d = {n: raw.length, t: raw.map(k => +k[0]), ct: raw.map(k => +k[6]), h: raw.map(k => +k[2]), l: raw.map(k => +k[3]), c: raw.map(k => +k[4])};
-      const r = E.resolveRecord(x, d, Date.now());
-      if (r) { x.status = r.status === 'expired' ? 'closed' : r.status; x.closedAt = r.at; x.r = r.r; x.pnl = r.r * x.risk; changed = true; }
+      const r = E.resolveRecord({...x, rec: x.rec ?? x.opened}, d, Date.now());
+      if (r && r.status === 'tp1') { if (!x.tp1Hit) { x.tp1Hit = true; changed = true; } }
+      else if (r && r.status) { x.status = r.status === 'expired' ? 'closed' : r.status; x.closedAt = r.at; x.r = r.r; x.pnl = r.r * x.risk; changed = true; }
     } catch (e) {}
   }
   if (changed) saveBook(b);
@@ -117,6 +119,20 @@ $('#jcsv').onclick = () => {
   const rows = [['date', 'coin', 'direction', 'setup', 'timeframe', 'entry', 'stop', 'exit', 'risk_usd', 'result_r', 'notes'], ...J().map(x => [new Date(x.date).toISOString(), x.coin, x.dir > 0 ? 'long' : 'short', x.type, x.tf, x.entry, x.stop, x.exit, x.risk, x.r, x.note])];
   const csv = rows.map(r => r.map(v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'})); a.download = 'trade-journal.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+
+/* ---------- backup: journal, paper trades, watchlist, risk settings ---------- */
+const KEYS = ['cat-journal', 'cat-paper', 'cat-watch', 'cat-risk', 'cat-lang'];
+$('#bkDown').onclick = () => {
+  const data = {app: 'cat-intelligence', v: 1, t: Date.now(), data: Object.fromEntries(KEYS.map(k => [k, store.get(k, null)]))};
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], {type: 'application/json'})); a.download = 'cat-backup-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+$('#bkUp').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const j = JSON.parse(await f.text()); if (j.app !== 'cat-intelligence' || !j.data) throw new Error('not a backup');
+    for (const k of KEYS) if (j.data[k] != null) store.set(k, j.data[k]);
+    $('#bkMsg').textContent = 'Restored. Reloading…'; setTimeout(() => location.reload(), 800);
+  } catch (err) { $('#bkMsg').textContent = 'That file is not a backup from this site.'; }
 };
 
 /* ---------- watchlist ---------- */
