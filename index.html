@@ -191,7 +191,7 @@ document.addEventListener('click', async e => {
   const act = b.dataset.act;
   if (act === 'chart') return openChart(s);
   if (act === 'image') return openImage(s);
-  if (act === 'paper') { paperOpen(s); b.textContent = t('c.papered'); b.disabled = true; return; }
+  if (act === 'paper') { const ok = paperOpen(s); if (ok) { b.textContent = t('c.papered'); b.disabled = true; } else { b.textContent = 'Entry unavailable'; b.disabled = true; b.title = 'This setup is no longer valid at the current executable price. Wait for a new scan.'; } return; }
   if (act === 'copy') {
     const k = riskCalc(s.entry, s.sl), v = BT && BT.combos ? BT.combos[s.tf + '|' + s.type] : null;
     const txt = `${s.sym.replace(/USDT$/, '')}USDT ${S.scan.market === 'futures' ? 'PERP ' : ''}${s.dir > 0 ? 'LONG' : 'SHORT'} · ${s.type} (${TF[s.tf].label})\nEntry: ${fp(s.entry)} (valid up to ${fp(validTo(s))})\nStop loss: ${fp(s.sl)} (${(k.stopPct * 100).toFixed(2)}%)\nTP1: ${fp(s.tp1)} (1.5R): close half, stop to entry\nTP2: ${fp(s.tp2)} (3R)\nScore ${s.score}/100 (a ranking, not a win probability)${v ? `\nBacktest out-of-sample: ${v.oos.n} trades, ${fR(v.oos.avgR)} per trade after fees` : ''}\nRisk max 1% of your capital per trade.\n\nEducational only, not financial advice.\n${CFG.brand}`;

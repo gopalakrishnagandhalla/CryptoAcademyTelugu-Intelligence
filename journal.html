@@ -16,33 +16,38 @@
 <main>
 <section class="band"><div class="wrap">
   <h1 data-i18n="journal.h1">Trade journal and paper trading</h1>
-  <p class="lede">Practise with virtual money before risking real money: press "Paper trade" on any setup card and it lands here at the live price, sized with your risk settings and followed automatically with the plan (half at 1.5R, stop to entry, rest at 3R). Everything on this page stays in this browser only: download a backup now and then.</p>
+  <p class="lede">Paper trades use the selected market's live contract/spot price and only candles that closed after the paper entry. TP1 closes half at 1.5R; the remaining half follows the breakeven stop to TP2 (3R). Fees and slippage are estimated; funding is not simulated. Journal data is stored in this browser only, so keep regular backups.</p>
   <div class="ctrl" style="margin-bottom:16px"><button type="button" id="bkDown">Download backup</button><label class="btn" style="background:var(--panel2);color:var(--ink);border:1px solid var(--line);cursor:pointer">Restore backup<input type="file" id="bkUp" accept=".json,application/json" hidden></label><span class="mut" id="bkMsg" style="font-size:14px"></span></div>
   <h2>Paper trading</h2>
   <div class="stats" id="pstats"></div>
   <div class="ctrl" style="margin-bottom:12px"><label for="pstart" class="mut" style="font-size:14px">Starting balance (USDT)</label><input id="pstart" type="number" min="100" step="100" style="width:140px"><button type="button" id="preset">Reset paper account</button><span class="mut" id="pstatus" style="font-size:14px"></span></div>
-  <div class="scroll"><table class="stack" id="ptable"><thead><tr><th>Opened</th><th>Coin</th><th>Setup</th><th class="r">Entry</th><th class="r">Stop</th><th class="r">Target</th><th class="r">Size</th><th>Status</th><th class="r">P&amp;L</th><th></th></tr></thead><tbody></tbody></table></div>
+  <div class="scroll"><table class="stack" id="ptable"><thead><tr><th>Opened</th><th>Market</th><th>Coin / side</th><th>Setup</th><th class="r">Entry</th><th class="r">Stop</th><th class="r">TP1</th><th class="r">TP2</th><th class="r">Notional</th><th>Status</th><th class="r">Net P&amp;L</th><th></th></tr></thead><tbody></tbody></table></div>
 </div></section>
 
 <section class="band" style="background:var(--panel);border-block:1px solid var(--line)"><div class="wrap">
   <h2>Real trade journal</h2>
-  <p class="lede">Log every real trade, wins and losses. After 30 trades you will see which setups and timeframes work for you. Results are in R: the profit or loss divided by what you planned to risk.</p>
+  <p class="lede">Record executed trades, including round-trip fees and funding paid (enter funding received as a negative number). Net R and net P&amp;L are calculated after those costs. The stop must be on the loss side of entry.</p>
   <form class="jform" id="jform" autocomplete="off">
     <div><label for="jDate">Date</label><input id="jDate" type="datetime-local" required></div>
-    <div><label for="jCoin">Coin</label><input id="jCoin" placeholder="BTC" required></div>
+    <div><label for="jCoin">Coin</label><input id="jCoin" placeholder="BTC" required maxlength="25"></div>
+    <div><label for="jMarket">Market</label><select id="jMarket"><option value="futures">USD-M Futures</option><option value="spot">Spot</option></select></div>
     <div><label for="jDir">Direction</label><select id="jDir"><option value="1">Long</option><option value="-1">Short</option></select></div>
     <div><label for="jType">Setup</label><select id="jType"><option>Trend pullback</option><option>Breakout</option><option>Trend rejection</option><option>Breakdown</option><option>Oversold bounce</option><option>Overbought fade</option><option>Other</option></select></div>
     <div><label for="jTf">Timeframe</label><select id="jTf"><option>15M</option><option>1H</option><option selected>4H</option><option>1D</option><option>1W</option></select></div>
     <div><label for="jEntry">Entry</label><input id="jEntry" type="number" step="any" required inputmode="decimal"></div>
     <div><label for="jStop">Stop</label><input id="jStop" type="number" step="any" required inputmode="decimal"></div>
     <div><label for="jExit">Exit</label><input id="jExit" type="number" step="any" required inputmode="decimal"></div>
-    <div><label for="jRisk">Risk ($)</label><input id="jRisk" type="number" step="any" inputmode="decimal" placeholder="10"></div>
+    <div><label for="jRisk">Initial risk (USDT)</label><input id="jRisk" type="number" min="0" step="any" inputmode="decimal" placeholder="10"></div>
+    <div><label for="jFees">Total fees (USDT)</label><input id="jFees" type="number" min="0" step="any" inputmode="decimal" value="0"></div>
+    <div><label for="jFunding">Funding paid (USDT)</label><input id="jFunding" type="number" step="any" inputmode="decimal" value="0"></div>
     <div style="grid-column:1/-1"><label for="jNote">Notes: why you entered, how you felt</label><input id="jNote"></div>
     <div><button class="btn" type="submit" style="width:100%">Add trade</button></div>
   </form>
+  <p id="jformMsg" class="mut" role="status" aria-live="polite" style="font-size:13px;min-height:20px"></p>
   <div class="stats" id="jstats" style="margin-top:18px"></div>
-  <div class="scroll"><table class="stack" id="jtable"><thead><tr><th>Date</th><th>Coin</th><th>Setup</th><th class="r">Entry</th><th class="r">Stop</th><th class="r">Exit</th><th class="r">Result</th><th>Notes</th><th></th></tr></thead><tbody></tbody></table></div>
-  <div class="ctrl" style="margin-top:12px"><button type="button" id="jcsv">Download CSV</button><span class="mut" style="font-size:14px">Keep a copy: clearing browser data deletes the journal.</span></div>
+  <div id="janalytics"></div>
+  <div class="scroll"><table class="stack" id="jtable"><thead><tr><th>Date</th><th>Market</th><th>Coin / side</th><th>Setup · TF</th><th class="r">Entry</th><th class="r">Stop</th><th class="r">Exit</th><th class="r">Gross R</th><th class="r">Net R</th><th class="r">Net P&amp;L</th><th class="r">Costs</th><th>Notes</th><th></th></tr></thead><tbody></tbody></table></div>
+  <div class="ctrl" style="margin-top:12px"><button type="button" id="jcsv">Download CSV</button><span class="mut" style="font-size:14px">Net results include the costs you enter. All data remains in this browser; export CSV or JSON backups regularly.</span></div>
 </div></section>
 
 <section class="band"><div class="wrap">
@@ -57,90 +62,299 @@
 <script src="assets/core.js"></script>
 <script>
 {
-const {E, TF, S, $, $$, esc, fp, fR, cls, money, dmy, store, bget, paperBook, watch, toggleWatch} = CAT;
+const {E, TF, S, $, esc, fp, fR, cls, money, dmy, store, bget, paperBook, watch, toggleWatch, activeMarket, marketPath} = CAT;
 CAT.boot('journal');
 
-/* ---------- paper trading ---------- */
+const statusText = x => ({
+  open: x.tp1Hit ? 'TP1 booked · runner open' : 'Open',
+  win: 'TP2 hit',
+  loss: 'Stopped out',
+  be: 'TP1 · remainder at breakeven',
+  expired: 'Time limit · closed',
+  closed: 'Manually closed'
+}[x.status] || 'Closed');
+const tradeMarket = x => x.market || 'spot'; // legacy paper trades used Spot candles before market selection was added
+const priceFor = x => {
+  const m = tradeMarket(x);
+  return (S.marketPrices && S.marketPrices[m] && S.marketPrices[m][x.sym]) ||
+    (m === activeMarket() ? S.price[x.sym] : null) || null;
+};
+const grossRiskUsd = x => x.grossRiskUsd ||
+  ((x.qty || (x.size && x.entry ? x.size / x.entry : 0)) * (x.R || 0)) || x.risk || 0;
+const paperCostR = x => {
+  try { return E.costR(x.entry, x.R); } catch (e) { return 0; }
+};
+const paperNetRAt = (x, p) => {
+  const moveR = (p - x.entry) * x.dir / x.R;
+  const grossR = x.tp1Hit
+    ? E.CONF.partialPct * E.CONF.partial + (1 - E.CONF.partialPct) * moveR
+    : moveR;
+  return grossR - paperCostR(x);
+};
 function saveBook(b) { store.set('cat-paper', b); }
 function renderPaper() {
-  const b = paperBook(), closed = b.trades.filter(x => x.status !== 'open'), pnl = closed.reduce((a, x) => a + (x.pnl || 0), 0), wins = closed.filter(x => x.status === 'win').length, decided = closed.filter(x => x.status === 'win' || x.status === 'loss' || x.status === 'be').length;
-  const openPnl = b.trades.filter(x => x.status === 'open').reduce((a, x) => { const p = S.price[x.sym]; return a + (p ? (p - x.entry) * x.dir / x.R * x.risk : 0); }, 0);
+  const b = paperBook();
+  const closed = b.trades.filter(x => x.status !== 'open');
+  const pnl = closed.reduce((a, x) => a + (Number.isFinite(+x.pnl) ? +x.pnl : 0), 0);
+  const wins = closed.filter(x => (x.netR ?? x.r ?? 0) > 0).length;
+  const openPnl = b.trades.filter(x => x.status === 'open').reduce((a, x) => {
+    const p = priceFor(x);
+    return a + (p && x.R > 0 ? paperNetRAt(x, p) * grossRiskUsd(x) : 0);
+  }, 0);
+  const equity = b.start + pnl + openPnl;
   if (document.activeElement !== $('#pstart')) $('#pstart').value = b.start;
-  $('#pstats').innerHTML = `<div><span>Balance</span><b>${money(b.start + pnl)}</b></div><div><span>Closed P&amp;L</span><b class="${cls(pnl)}">${money(pnl)}</b></div><div><span>Open P&amp;L</span><b class="${cls(openPnl)}">${money(openPnl)}</b></div><div><span>Trades closed</span><b>${closed.length}</b></div><div><span>Reached TP2</span><b>${decided ? Math.round(wins / decided * 100) + '%' : '–'}</b></div>`;
-  $('#ptable tbody').innerHTML = b.trades.map((x, i) => { const p = S.price[x.sym], liveR = p ? (p - x.entry) * x.dir / x.R : null;
-    return `<tr><td class="num">${dmy(x.opened)}</td><td><b>${esc(x.sym.replace(/USDT$/, ''))}</b> <span class="tag ${x.dir > 0 ? 'l' : 's'}">${x.dir > 0 ? 'LONG' : 'SHORT'}</span></td><td>${esc(x.type)} · ${TF[x.tf]?.label || ''}</td><td class="r num">${fp(x.entry)}</td><td class="r num">${fp(x.sl)}</td><td class="r num">${fp(x.tp2)}</td><td class="r num">${money(x.size)}</td>
-    <td><span class="pill ${x.status}">${x.status === 'open' ? (x.tp1Hit ? 'TP1 hit, running ' : 'Open ') + fR(liveR) : x.status === 'win' ? 'TP2 hit' : x.status === 'be' ? 'TP1, rest at entry' : x.status === 'loss' ? 'Stopped' : 'Closed'}</span></td><td class="r num ${cls(x.pnl ?? 0)}">${x.status === 'open' ? '' : money(x.pnl)}</td>
-    <td>${x.status === 'open' ? `<button type="button" data-pclose="${i}" style="min-height:34px;font-size:13px">Close now</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="10" class="mut">No paper trades yet. Press "Paper trade" on a setup card.</td></tr>';
+  $('#pstats').innerHTML =
+    `<div><span>Starting balance</span><b>${money(b.start)}</b></div>
+     <div><span>Closed net P&amp;L</span><b class="${cls(pnl)}">${money(pnl)}</b></div>
+     <div><span>Open net P&amp;L · estimated</span><b class="${cls(openPnl)}">${money(openPnl)}</b></div>
+     <div><span>Equity · estimated</span><b>${money(equity)}</b></div>
+     <div><span>Closed trades</span><b>${closed.length}</b></div>
+     <div><span>Positive net trades</span><b>${closed.length ? Math.round(wins / closed.length * 100) + '%' : '–'}</b></div>`;
+  $('#ptable tbody').innerHTML = b.trades.map((x, i) => {
+    const p = priceFor(x), liveNet = p && x.status === 'open' && x.R > 0 ? paperNetRAt(x, p) * grossRiskUsd(x) : null;
+    const value = x.status === 'open' ? liveNet : (x.pnl ?? null);
+    const side = x.dir > 0 ? 'LONG' : 'SHORT';
+    return `<tr>
+      <td class="num">${dmy(x.opened)}</td>
+      <td>${tradeMarket(x) === 'futures' ? 'USD-M' : 'Spot'}</td>
+      <td><b>${esc(x.sym.replace(/USDT$/, ''))}</b> <span class="tag ${x.dir > 0 ? 'l' : 's'}">${side}</span></td>
+      <td>${esc(x.type)} · ${TF[x.tf]?.label || x.tf}</td>
+      <td class="r num">${fp(x.entry)}</td><td class="r num">${fp(x.sl)}</td>
+      <td class="r num">${fp(x.tp1)}</td><td class="r num">${fp(x.tp2)}</td>
+      <td class="r num">${money(x.size)}</td>
+      <td><span class="pill ${x.status}">${statusText(x)}${x.status === 'open' && p ? ' · ' + fR(paperNetRAt(x, p)) : ''}</span></td>
+      <td class="r num ${cls(value ?? 0)}">${value == null ? '–' : money(value)}</td>
+      <td>${x.status === 'open' ? `<button type="button" data-pclose="${i}" style="min-height:34px;font-size:13px">Close now</button>` : ''}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="12" class="mut">No paper trades yet. Open a currently valid setup.</td></tr>';
 }
+let resolvingPaper = false;
 async function resolvePaper() {
-  const b = paperBook(); let changed = false;
-  for (const x of b.trades.filter(x => x.status === 'open')) {
-    try {
-      const raw = await bget(`/api/v3/klines?symbol=${x.sym}&interval=${x.tf}&startTime=${x.t + 1}&limit=1000`);
-      const d = {n: raw.length, t: raw.map(k => +k[0]), ct: raw.map(k => +k[6]), h: raw.map(k => +k[2]), l: raw.map(k => +k[3]), c: raw.map(k => +k[4])};
-      const r = E.resolveRecord({...x, rec: x.rec ?? x.opened}, d, Date.now());
-      if (r && r.status === 'tp1') { if (!x.tp1Hit) { x.tp1Hit = true; changed = true; } }
-      else if (r && r.status) { x.status = r.status === 'expired' ? 'closed' : r.status; x.closedAt = r.at; x.r = r.r; x.pnl = r.r * x.risk; changed = true; }
-    } catch (e) {}
-  }
-  if (changed) saveBook(b);
-  $('#pstatus').textContent = 'Checked ' + new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
-  renderPaper();
+  if (resolvingPaper) return;
+  resolvingPaper = true;
+  const b = paperBook(), now = Date.now();
+  let changed = false, checked = 0, failures = 0;
+  try {
+    for (const x of b.trades.filter(x => x.status === 'open')) {
+      try {
+        const market = tradeMarket(x);
+        const path = marketPath('klines', market);
+        const raw = await bget(`${path}?symbol=${encodeURIComponent(x.sym)}&interval=${encodeURIComponent(x.tf)}&startTime=${Math.max(0, (x.rec ?? x.opened) - TF[x.tf].ms)}&limit=1000`);
+        if (!Array.isArray(raw)) continue;
+        // Ignore the in-progress candle: it may contain price action before this paper entry.
+        const closed = raw.filter(k => +k[6] <= now);
+        const d = {
+          n: closed.length,
+          t: closed.map(k => +k[0]),
+          ct: closed.map(k => +k[6]),
+          h: closed.map(k => +k[2]),
+          l: closed.map(k => +k[3]),
+          c: closed.map(k => +k[4])
+        };
+        if (!d.n) continue;
+        const r = E.resolveRecord({...x, rec: x.rec ?? x.opened}, d, now);
+        checked++;
+        if (!r) continue;
+        if (r.part && !x.tp1Hit) { x.tp1Hit = true; changed = true; }
+        if (r.status && r.status !== 'tp1') {
+          x.status = r.status;
+          x.closedAt = r.at || now;
+          x.netR = +r.r;
+          x.r = x.netR;
+          x.grossR = +(r.r + paperCostR(x)).toFixed(4);
+          x.pnl = +(x.netR * grossRiskUsd(x)).toFixed(4);
+          x.tp1Hit = Boolean(r.part || x.tp1Hit);
+          changed = true;
+        }
+      } catch (e) { failures++; }
+    }
+    if (changed) saveBook(b);
+    $('#pstatus').textContent = `Checked ${checked} trade(s) · ${failures} data error(s) · ${new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}`;
+    renderPaper();
+  } finally { resolvingPaper = false; }
 }
 $('#ptable').addEventListener('click', e => {
-  const btn = e.target.closest('[data-pclose]'); if (!btn) return;
-  const b = paperBook(), x = b.trades[+btn.dataset.pclose], p = S.price[x.sym]; if (!p) return;
-  x.r = +((p - x.entry) * x.dir / x.R - E.costR(x.entry, x.R)).toFixed(2); x.pnl = x.r * x.risk; x.status = 'closed'; x.closedAt = Date.now(); saveBook(b); renderPaper();
+  const btn = e.target.closest('[data-pclose]');
+  if (!btn) return;
+  const b = paperBook(), x = b.trades[+btn.dataset.pclose], p = priceFor(x);
+  if (!x || !p || !(x.R > 0)) { $('#pstatus').textContent = 'Current market price is unavailable; trade was not closed.'; return; }
+  const netR = paperNetRAt(x, p), riskUnit = grossRiskUsd(x);
+  x.status = 'closed'; x.closedAt = Date.now(); x.netR = +netR.toFixed(4); x.r = x.netR;
+  x.grossR = +(netR + paperCostR(x)).toFixed(4); x.pnl = +(x.netR * riskUnit).toFixed(4);
+  saveBook(b); renderPaper();
 });
-$('#pstart').addEventListener('change', e => { const b = paperBook(); const v = +e.target.value; if (v >= 100) { b.start = v; saveBook(b); renderPaper(); } });
+$('#pstart').addEventListener('change', e => {
+  const b = paperBook(), v = +e.target.value;
+  if (Number.isFinite(v) && v >= 100) { b.start = v; saveBook(b); renderPaper(); }
+  else { e.target.value = b.start; $('#pstatus').textContent = 'Starting balance must be at least 100 USDT.'; }
+});
 let resetArmed = false;
-$('#preset').onclick = e => { if (!resetArmed) { resetArmed = true; e.target.textContent = 'Press again to delete all paper trades'; setTimeout(() => { resetArmed = false; e.target.textContent = 'Reset paper account'; }, 4000); return; } const b = paperBook(); b.trades = []; saveBook(b); resetArmed = false; e.target.textContent = 'Reset paper account'; renderPaper(); };
+$('#preset').onclick = e => {
+  if (!resetArmed) {
+    resetArmed = true; e.target.textContent = 'Press again to delete all paper trades';
+    setTimeout(() => { resetArmed = false; e.target.textContent = 'Reset paper account'; }, 4000);
+    return;
+  }
+  const b = paperBook(); b.trades = []; saveBook(b); resetArmed = false;
+  e.target.textContent = 'Reset paper account'; renderPaper();
+};
 
-/* ---------- real journal ---------- */
-const J = () => store.get('cat-journal', []);
-function renderJ() {
-  const js = J(), tot = js.reduce((a, x) => a + x.r, 0), wins = js.filter(x => x.r > 0).length, money$ = js.reduce((a, x) => a + (x.risk ? x.r * x.risk : 0), 0);
-  const byType = {}; for (const x of js) { const b = byType[x.type] || (byType[x.type] = {n: 0, r: 0}); b.n++; b.r += x.r; }
-  const best = Object.entries(byType).filter(([, b]) => b.n >= 3).sort((a, b) => b[1].r / b[1].n - a[1].r / a[1].n)[0];
-  $('#jstats').innerHTML = `<div><span>Trades</span><b>${js.length}</b></div><div><span>Win rate</span><b>${js.length ? Math.round(wins / js.length * 100) + '%' : '–'}</b></div><div><span>Total</span><b class="${cls(tot)}">${fR(tot)}</b></div><div><span>Per trade</span><b class="${cls(tot)}">${js.length ? fR(tot / js.length) : '–'}</b></div><div><span>P&amp;L</span><b class="${cls(money$)}">${money(money$)}</b></div><div><span>Best setup (3+ trades)</span><b style="font-size:16px">${best ? esc(best[0]) + ' ' + fR(best[1].r / best[1].n) : '–'}</b></div>`;
-  $('#jtable tbody').innerHTML = js.map((x, i) => `<tr><td class="num">${dmy(x.date)}</td><td><b>${esc(x.coin)}</b> <span class="tag ${x.dir > 0 ? 'l' : 's'}">${x.dir > 0 ? 'LONG' : 'SHORT'}</span></td><td>${esc(x.type)} · ${esc(x.tf)}</td><td class="r num">${fp(x.entry)}</td><td class="r num">${fp(x.stop)}</td><td class="r num">${fp(x.exit)}</td><td class="r num ${cls(x.r)}">${fR(x.r)}${x.risk ? ' · ' + money(x.r * x.risk) : ''}</td><td>${esc(x.note)}</td><td><button type="button" data-jdel="${i}" style="min-height:34px;font-size:13px" aria-label="Delete">✕</button></td></tr>`).join('') || '<tr><td colspan="9" class="mut">No trades logged yet.</td></tr>';
+/* ---------- real trade journal ---------- */
+const J = () => {
+  const rows = store.get('cat-journal', []);
+  return Array.isArray(rows) ? rows : [];
+};
+const grossROf = x => Number.isFinite(+x.grossR) ? +x.grossR : +x.r || 0;
+const netROf = x => Number.isFinite(+x.netR) ? +x.netR : +x.r || 0;
+const pnlOf = x => Number.isFinite(+x.netPnlUsd) ? +x.netPnlUsd :
+  (Number.isFinite(+x.risk) && +x.risk > 0 ? netROf(x) * +x.risk : null);
+const costOf = x => (+x.feesUsd || 0) + (+x.fundingUsd || 0);
+const pct = (a, b) => b ? (100 * a / b).toFixed(1) + '%' : '–';
+function groupRows(rows, key) {
+  const groups = {};
+  for (const x of rows) {
+    const k = key(x), g = groups[k] || (groups[k] = {n:0,w:0,sumR:0});
+    const r = netROf(x); g.n++; g.sumR += r; if (r > 0) g.w++;
+  }
+  return Object.entries(groups).map(([name,g]) => ({name,...g,avgR:g.sumR/g.n}))
+    .sort((a,b) => b.avgR-a.avgR);
 }
-const now = new Date(); now.setMinutes(now.getMinutes() - now.getTimezoneOffset()); $('#jDate').value = now.toISOString().slice(0, 16);
+function renderJ() {
+  const js = J(), totalR = js.reduce((a,x) => a + netROf(x), 0);
+  const wins = js.filter(x => netROf(x) > 0).length;
+  const grossWins = js.reduce((a,x) => a + Math.max(0, netROf(x)), 0);
+  const grossLoss = js.reduce((a,x) => a + Math.max(0, -netROf(x)), 0);
+  const pf = grossLoss > 0 ? (grossWins/grossLoss).toFixed(2) : (grossWins > 0 ? '∞' : '–');
+  let curve=0, peak=0, maxDD=0;
+  const ordered=[...js].sort((a,b)=>(+a.date||0)-(+b.date||0));
+  const equity=[];
+  for(const x of ordered){curve+=netROf(x);peak=Math.max(peak,curve);maxDD=Math.max(maxDD,peak-curve);equity.push(curve);}
+  const knownPnl=js.map(pnlOf).filter(x=>x!=null);
+  const netUsd=knownPnl.reduce((a,x)=>a+x,0);
+  const byType=groupRows(js,x=>x.type||'Other'), byTf=groupRows(js,x=>x.tf||'Unknown');
+  const best=byType.find(x=>x.n>=3);
+  $('#jstats').innerHTML =
+    `<div><span>Trades</span><b>${js.length}</b></div>
+     <div><span>Net win rate</span><b>${pct(wins,js.length)}</b></div>
+     <div><span>Net R</span><b class="${cls(totalR)}">${fR(totalR)}</b></div>
+     <div><span>Expectancy / trade</span><b class="${cls(js.length?totalR/js.length:0)}">${js.length?fR(totalR/js.length):'–'}</b></div>
+     <div><span>Profit factor · R</span><b>${pf}</b></div>
+     <div><span>Max drawdown · R</span><b class="dn">${fR(maxDD)}</b></div>
+     <div><span>Recorded net P&amp;L</span><b class="${cls(netUsd)}">${knownPnl.length?money(netUsd):'–'}</b></div>
+     <div><span>Best setup · 3+ trades</span><b style="font-size:15px">${best?esc(best.name)+' '+fR(best.avgR):'–'}</b></div>`;
+
+  const points = equity.length ? equity : [0];
+  const min=Math.min(0,...points), max=Math.max(0,...points), span=max-min||1;
+  const w=640,h=150,pad=12;
+  const coords=points.map((v,i)=>`${pad+(points.length===1?0:i/(points.length-1))*(w-2*pad)},${h-pad-(v-min)/span*(h-2*pad)}`).join(' ');
+  const typeRows=byType.map(g=>`<tr><td>${esc(g.name)}</td><td class="r num">${g.n}</td><td class="r num">${pct(g.w,g.n)}</td><td class="r num ${cls(g.avgR)}">${fR(g.avgR)}</td><td class="r num ${cls(g.sumR)}">${fR(g.sumR)}</td></tr>`).join('');
+  const tfRows=byTf.map(g=>`<tr><td>${esc(g.name)}</td><td class="r num">${g.n}</td><td class="r num">${pct(g.w,g.n)}</td><td class="r num ${cls(g.avgR)}">${fR(g.avgR)}</td><td class="r num ${cls(g.sumR)}">${fR(g.sumR)}</td></tr>`).join('');
+  $('#janalytics').innerHTML =
+    `<div class="panel" style="padding:14px;margin:12px 0 18px">
+       <b>Net R equity curve</b><p class="mut" style="font-size:12px;margin:3px 0 8px">Cumulative trade results ordered by exit date.</p>
+       <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Cumulative net R equity curve" style="width:100%;height:auto;display:block">
+         <line x1="${pad}" y1="${h-pad-(0-min)/span*(h-2*pad)}" x2="${w-pad}" y2="${h-pad-(0-min)/span*(h-2*pad)}" stroke="var(--line)" stroke-dasharray="4 4"/>
+         <polyline points="${coords}" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+       </svg>
+     </div>
+     <div class="scroll" style="margin-bottom:12px"><table><thead><tr><th colspan="5">Strategy performance · net R</th></tr><tr><th>Setup</th><th class="r">Trades</th><th class="r">Win rate</th><th class="r">Avg R</th><th class="r">Total R</th></tr></thead><tbody>${typeRows||'<tr><td colspan="5" class="mut">No strategy data yet.</td></tr>'}</tbody></table></div>
+     <div class="scroll" style="margin-bottom:18px"><table><thead><tr><th colspan="5">Timeframe performance · net R</th></tr><tr><th>Timeframe</th><th class="r">Trades</th><th class="r">Win rate</th><th class="r">Avg R</th><th class="r">Total R</th></tr></thead><tbody>${tfRows||'<tr><td colspan="5" class="mut">No timeframe data yet.</td></tr>'}</tbody></table></div>`;
+
+  $('#jtable tbody').innerHTML = js.map((x,i) => {
+    const pnl=pnlOf(x), costs=costOf(x), market=x.market==='spot'?'Spot':x.market==='futures'?'USD-M':'Not set';
+    return `<tr>
+      <td class="num">${dmy(x.date)}</td><td>${market}</td>
+      <td><b>${esc(x.coin)}</b> <span class="tag ${x.dir>0?'l':'s'}">${x.dir>0?'LONG':'SHORT'}</span></td>
+      <td>${esc(x.type)} · ${esc(x.tf)}</td>
+      <td class="r num">${fp(x.entry)}</td><td class="r num">${fp(x.stop)}</td><td class="r num">${fp(x.exit)}</td>
+      <td class="r num ${cls(grossROf(x))}">${fR(grossROf(x))}</td>
+      <td class="r num ${cls(netROf(x))}">${fR(netROf(x))}</td>
+      <td class="r num ${cls(pnl??0)}">${pnl==null?'–':money(pnl)}</td>
+      <td class="r num">${money(costs)}</td><td>${esc(x.note)}</td>
+      <td><button type="button" data-jdel="${i}" style="min-height:34px;font-size:13px" aria-label="Delete trade">✕</button></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="13" class="mut">No trades logged yet.</td></tr>';
+}
+const now = new Date(); now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+$('#jDate').value = now.toISOString().slice(0,16);
+function setJMsg(s, bad=false) { const el=$('#jformMsg'); el.textContent=s; el.className=bad?'dn':'mut'; }
 $('#jform').addEventListener('submit', e => {
   e.preventDefault();
-  const entry = +$('#jEntry').value, stop = +$('#jStop').value, exit = +$('#jExit').value, dir = +$('#jDir').value;
-  if (!(entry > 0 && stop > 0 && exit > 0) || entry === stop) return;
-  const r = +((exit - entry) * dir / Math.abs(entry - stop)).toFixed(2);
-  const js = J(); js.unshift({date: new Date($('#jDate').value).getTime(), coin: $('#jCoin').value.trim().toUpperCase(), dir, type: $('#jType').value, tf: $('#jTf').value, entry, stop, exit, risk: +$('#jRisk').value || 0, r, note: $('#jNote').value.trim()});
-  store.set('cat-journal', js); for (const id of ['jCoin', 'jEntry', 'jStop', 'jExit', 'jNote']) $('#' + id).value = ''; renderJ();
+  const entry=+$('#jEntry').value, stop=+$('#jStop').value, exit=+$('#jExit').value;
+  const dir=+$('#jDir').value, risk=+$('#jRisk').value||0, fees=+$('#jFees').value||0, funding=+$('#jFunding').value||0;
+  const date=new Date($('#jDate').value).getTime(), coin=$('#jCoin').value.trim().toUpperCase();
+  if(!Number.isFinite(date)||date<=0||date>Date.now()+60000) return setJMsg('Enter a valid trade date/time (not in the future).',true);
+  if(!coin||coin.length>25||!/[A-Z0-9]/.test(coin)) return setJMsg('Enter a valid coin symbol.',true);
+  if(!(entry>0&&stop>0&&exit>0&&Number.isFinite(entry+stop+exit))) return setJMsg('Entry, stop and exit must be positive valid prices.',true);
+  if((dir>0&&stop>=entry)||(dir<0&&stop<=entry)) return setJMsg('Stop must be below entry for LONG and above entry for SHORT.',true);
+  if(risk<0||fees<0||!Number.isFinite(risk+fees+funding)) return setJMsg('Check risk, fee and funding values.',true);
+  if((fees!==0||funding!==0)&&risk<=0) return setJMsg('Enter initial risk in USDT when recording fees or funding.',true);
+  const grossR=(exit-entry)*dir/Math.abs(entry-stop);
+  const grossUsd=risk>0?grossR*risk:null;
+  const netUsd=risk>0?grossUsd-fees-funding:null;
+  const netR=risk>0?netUsd/risk:grossR;
+  const rec={
+    id: (crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2)),
+    date,coin,dir,market:$('#jMarket').value,type:$('#jType').value,tf:$('#jTf').value,
+    entry,stop,exit,risk,feesUsd:fees,fundingUsd:funding,grossR:+grossR.toFixed(4),
+    grossPnlUsd:grossUsd==null?null:+grossUsd.toFixed(4),
+    netPnlUsd:netUsd==null?null:+netUsd.toFixed(4),netR:+netR.toFixed(4),r:+netR.toFixed(4),
+    note:$('#jNote').value.trim()
+  };
+  const js=J();js.unshift(rec);store.set('cat-journal',js);
+  for(const id of ['jCoin','jEntry','jStop','jExit','jNote']) $('#'+id).value='';
+  $('#jFees').value='0';$('#jFunding').value='0';
+  setJMsg('Trade saved. Metrics now use net R after entered fees and funding.');renderJ();
 });
-$('#jtable').addEventListener('click', e => { const b = e.target.closest('[data-jdel]'); if (!b) return; const js = J(); js.splice(+b.dataset.jdel, 1); store.set('cat-journal', js); renderJ(); });
+$('#jtable').addEventListener('click', e => {
+  const b=e.target.closest('[data-jdel]');if(!b)return;
+  const js=J();js.splice(+b.dataset.jdel,1);store.set('cat-journal',js);renderJ();
+});
 $('#jcsv').onclick = () => {
-  const rows = [['date', 'coin', 'direction', 'setup', 'timeframe', 'entry', 'stop', 'exit', 'risk_usd', 'result_r', 'notes'], ...J().map(x => [new Date(x.date).toISOString(), x.coin, x.dir > 0 ? 'long' : 'short', x.type, x.tf, x.entry, x.stop, x.exit, x.risk, x.r, x.note])];
-  const csv = rows.map(r => r.map(v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\n');
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'})); a.download = 'trade-journal.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  const rows=[['date','market','coin','direction','setup','timeframe','entry','stop','exit','risk_usdt','fees_usdt','funding_paid_usdt','gross_r','net_r','gross_pnl_usdt','net_pnl_usdt','notes'],
+    ...J().map(x=>[new Date(x.date).toISOString(),x.market||'not_set',x.coin,x.dir>0?'long':'short',x.type,x.tf,x.entry,x.stop,x.exit,x.risk,x.feesUsd,x.fundingUsd,grossROf(x),netROf(x),x.grossPnlUsd,pnlOf(x),x.note])];
+  const csv=rows.map(r=>r.map(v=>{
+    let s=String(v??'');
+    // Defend CSV consumers from formula injection in free-text fields.
+    if(typeof v==='string'&&/^[\s]*[=+@-]/.test(s))s="'"+s;
+    return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+  }).join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='crypto-academy-trade-journal.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 };
 
-/* ---------- backup: journal, paper trades, watchlist, risk settings ---------- */
-const KEYS = ['cat-journal', 'cat-paper', 'cat-watch', 'cat-risk', 'cat-lang'];
-$('#bkDown').onclick = () => {
-  const data = {app: 'cat-intelligence', v: 1, t: Date.now(), data: Object.fromEntries(KEYS.map(k => [k, store.get(k, null)]))};
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], {type: 'application/json'})); a.download = 'cat-backup-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+/* ---------- backup and restore ---------- */
+const KEYS=['cat-journal','cat-paper','cat-watch','cat-risk','cat-lang','cat-alerts','cat-seen'];
+$('#bkDown').onclick=()=>{
+  const data={app:'cat-intelligence',v:2,t:Date.now(),data:Object.fromEntries(KEYS.map(k=>[k,store.get(k,null)]))};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+  a.download='cat-intelligence-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 };
-$('#bkUp').onchange = async e => {
-  const f = e.target.files[0]; if (!f) return;
-  try { const j = JSON.parse(await f.text()); if (j.app !== 'cat-intelligence' || !j.data) throw new Error('not a backup');
-    for (const k of KEYS) if (j.data[k] != null) store.set(k, j.data[k]);
-    $('#bkMsg').textContent = 'Restored. Reloading…'; setTimeout(() => location.reload(), 800);
-  } catch (err) { $('#bkMsg').textContent = 'That file is not a backup from this site.'; }
+$('#bkUp').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  try{
+    if(file.size>10*1024*1024)throw new Error('Backup is larger than 10 MB.');
+    const data=JSON.parse(await file.text());
+    if(data.app!=='cat-intelligence'||!data.data||typeof data.data!=='object')throw new Error('This is not a Crypto Academy backup.');
+    if(data.data['cat-journal']!=null&&!Array.isArray(data.data['cat-journal']))throw new Error('Journal data is invalid.');
+    if(data.data['cat-paper']!=null&&(!Array.isArray(data.data['cat-paper'].trades)||!Number.isFinite(+data.data['cat-paper'].start)))throw new Error('Paper trading data is invalid.');
+    if(data.data['cat-watch']!=null&&!Array.isArray(data.data['cat-watch']))throw new Error('Watchlist data is invalid.');
+    if(data.data['cat-risk']!=null&&typeof data.data['cat-risk']!=='object')throw new Error('Risk settings are invalid.');
+    if(!confirm('Restore this backup? Existing local journal, paper trades and settings will be replaced.')){e.target.value='';return;}
+    for(const k of KEYS)if(data.data[k]!=null)store.set(k,data.data[k]);
+    $('#bkMsg').textContent='Backup restored. Reloading…';setTimeout(()=>location.reload(),700);
+  }catch(err){$('#bkMsg').textContent=err.message||'Could not restore this backup.';}
+  finally{e.target.value='';}
 };
 
 /* ---------- watchlist ---------- */
-function renderW() { $('#wlist').innerHTML = watch.size ? [...watch].map(s => `<span><b>${esc(s.replace(/USDT$/, ''))}</b> <button type="button" data-wrm="${esc(s)}" style="min-height:28px;padding:0 8px;font-size:13px" aria-label="Remove">✕</button></span>`).join('') : '<span class="mut">No coins yet.</span>'; }
-$('#wlist').addEventListener('click', e => { const b = e.target.closest('[data-wrm]'); if (b) { toggleWatch(b.dataset.wrm); renderW(); } });
-
-renderPaper(); renderJ(); renderW(); resolvePaper();
-setInterval(resolvePaper, 60000); CAT.onTick(() => { if (!document.hidden) renderPaper(); });
+function renderW(){
+  $('#wlist').innerHTML=watch.size?[...watch].map(s=>`<span><b>${esc(s.replace(/USDT$/,''))}</b> <button type="button" data-wrm="${esc(s)}" style="min-height:28px;padding:0 8px;font-size:13px" aria-label="Remove">✕</button></span>`).join(''):'<span class="mut">No coins yet.</span>';
+}
+$('#wlist').addEventListener('click',e=>{const b=e.target.closest('[data-wrm]');if(b){toggleWatch(b.dataset.wrm);renderW();}});
+renderPaper();renderJ();renderW();
+resolvePaper();
+setInterval(resolvePaper,60000);
+CAT.onTick(()=>{if(!document.hidden){renderPaper();}});
 }
 </script>
 </body>
