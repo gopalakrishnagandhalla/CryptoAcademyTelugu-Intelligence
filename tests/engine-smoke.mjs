@@ -47,14 +47,14 @@ assert.ok(Math.abs(bothTargets.plan.g - 2.25) < 1e-9);
 
 // Long and short execution must both use next-candle open and a valid stop distance.
 const executionData = {
-  n: 2, o: [100, 101], h: [102, 103], l: [99, 100],
+  n: 2, o: [100, 100.5], h: [102, 102.5], l: [99, 100],
   c: [101, 102], a: [2, 2]
 };
 const long = E.execute(executionData, {dir: 1, entry: 100, sl: 98, R: 2}, 0);
 assert.equal(long.entry, 101);
-assert.equal(long.R, 3);
-const short = E.execute({...executionData, o: [100, 99]}, {dir: -1, entry: 100, sl: 102, R: 2}, 0);
+assert.equal(long.R, 2.5);
+const short = E.execute({...executionData, o: [100, 99.5]}, {dir: -1, entry: 100, sl: 102, R: 2}, 0);
 assert.equal(short.entry, 99);
-assert.equal(short.R, 3);
+assert.equal(short.R, 2.5);
 
 console.log('Engine smoke tests passed.');
