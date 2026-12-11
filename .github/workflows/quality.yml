@@ -1,0 +1,49 @@
+name: Code quality checks
+
+on:
+  push:
+    branches:
+      - main
+      - "codex/**"
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-and-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check engine and server scripts
+        run: |
+          node --check assets/engine.js
+          node --check assets/core.js
+          node --check scripts/scan.mjs
+          node --check scripts/backtest.mjs
+          node --check scripts/binance.mjs
+      - name: Check every inline JavaScript block in HTML
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re, subprocess, tempfile
+          checked = 0
+          for page in Path(".").glob("*.html"):
+              html = page.read_text(encoding="utf-8")
+              blocks = re.findall(r"<script\\b([^>]*)>(.*?)</script\\s*>", html, flags=re.I | re.S)
+              for index, (attrs, body) in enumerate(blocks):
+                  if re.search(r"\\bsrc\\s*=", attrs, flags=re.I) or not body.strip():
+                      continue
+                  with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as f:
+                      f.write(body)
+                      f.flush()
+                      subprocess.run(["node", "--check", f.name], check=True)
+                  checked += 1
+          print(f"Checked {checked} inline HTML script block(s).")
+          PY
+      - name: Test backtest execution and conservative candle handling
+        run: node tests/engine-smoke.mjs
