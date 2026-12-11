@@ -62,7 +62,7 @@ function cacheGet(k, ttl) { try { const v = JSON.parse(sessionStorage.getItem(k)
 function cacheSet(k, d) { try { sessionStorage.setItem(k, JSON.stringify({t: Date.now(), d})); } catch (e) {} }
 
 /* ---------- scan data: server first, browser scan as fallback ---------- */
-const S = {price: {}, chg: {}, priceAt: {}, scan: null, bt: undefined, market: E.CONF.market || 'futures', marketPrices: {spot: {}, futures: {}}};
+const S = {price: {}, chg: {}, priceAt: {spot: {}, futures: {}}, scan: null, bt: undefined, market: E.CONF.market || 'futures', marketPrices: {spot: {}, futures: {}}};
 const activeMarket = () => (S.scan && S.scan.market) || S.market || E.CONF.market || 'futures';
 const marketPath = (kind, market = activeMarket()) => {
   const p = E.PATHS[market] || E.PATHS.futures;
@@ -129,7 +129,7 @@ async function getHistory() { if (!CFG.dataUrl) return null; try { return await 
 const btOf = (stats, tf, type) => { const b = stats[tf + '|' + type]; return b && b.w + b.l ? {wr: b.w / (b.w + b.l), n: b.w + b.l, avg: b.n ? b.net / b.n : 0, b} : null; };
 
 /* ---------- risk ---------- */
-const RISK = Object.assign({acct: 1000, pct: 1, lev: 5}, store.get('cat-risk', {}));
+const RISK = Object.assign({acct: 1000, pct: 1, lev: 5, maxOpenTrades: 3, maxPortfolioRiskPct: 3, maxDailyLossPct: 3}, store.get('cat-risk', {}));
 const saveRisk = () => store.set('cat-risk', RISK);
 /* size so that the loss at the stop, fees and slippage included, equals the planned risk */
 function riskCalc(entry, sl, r = RISK, feePct = CFG.feePct) {
@@ -144,24 +144,35 @@ const watch = new Set(store.get('cat-watch', []));
 const toggleWatch = sym => { watch.has(sym) ? watch.delete(sym) : watch.add(sym); store.set('cat-watch', [...watch]); return watch.has(sym); };
 function paperBook() { return Object.assign({start: 10000, trades: []}, store.get('cat-paper', {})); }
 function paperOpen(s) {
-  if (!s || s.status !== 'active' || s.paused || (s.age ?? 99) > 1) return false;
-  const b = paperBook(); if (b.trades.some(x => x.id === s.id)) return false;
-  const market = activeMarket(), p = S.price[s.sym], quoteAge = Date.now() - (S.priceAt[s.sym] || 0);
-  // Never substitute the signal close or a stale quote for an executable entry.
+  if (!s || s.status !== 'active' || s.tradeable === false || s.paused || (s.age ?? 99) > 1) return false;
+  const b = paperBook(), market = activeMarket();
+  if (b.trades.some(x => x.id === s.id)) return false;
+  const p = S.marketPrices[market]?.[s.sym];
+  const quoteAge = Date.now() - (S.priceAt[market]?.[s.sym] || 0);
   if (!(Number.isFinite(p) && p > 0 && quoteAge >= 0 && quoteAge <= 60000)) return false;
   const R = (p - s.sl) * s.dir;
   if (!(R > 0) || !(s.R > 0) || (p - s.entry) * s.dir > E.CONF.entryTolR * s.R) return false;
   const bal = b.start + b.trades.filter(x => x.status !== 'open').reduce((a, x) => a + (x.pnl || 0), 0);
+  const open = b.trades.filter(x => x.status === 'open');
+  if (open.length >= RISK.maxOpenTrades) return false;
+  if (open.some(x => x.sym === s.sym && (x.market || 'spot') === market)) return false;
+  const now = Date.now(), dayStart = new Date(now); dayStart.setHours(0, 0, 0, 0);
+  const dailyNet = b.trades.filter(x => x.status !== 'open' && (+x.closedAt || 0) >= dayStart.getTime())
+    .reduce((a, x) => a + (+x.pnl || 0), 0);
+  if (dailyNet <= -(bal * RISK.maxDailyLossPct / 100)) return false;
   const k = riskCalc(p, s.sl, {acct: bal, pct: RISK.pct, lev: RISK.lev});
+  if (dailyNet - k.risk <= -(bal * RISK.maxDailyLossPct / 100)) return false;
+  const openRisk = open.reduce((a, x) => a + (+x.risk || +x.grossRiskUsd || 0), 0);
+  if (openRisk + k.risk > bal * RISK.maxPortfolioRiskPct / 100) return false;
   const qty = k.size / p, grossRiskUsd = qty * R;
   if (!(qty > 0) || !(grossRiskUsd > 0)) return false;
-  const now = Date.now();
   b.trades.unshift({
-    id: s.id, sym: s.sym, tf: s.tf, dir: s.dir, type: s.type, market,
-    signalEntry: s.entry, entry: p, sl: s.sl, R,
-    tp1: p + s.dir * E.CONF.partial * R, tp2: p + s.dir * E.CONF.rr * R,
-    opened: now, rec: now, t: s.t, size: k.size, qty, grossRiskUsd,
-    risk: k.risk, estimatedFees: k.fees, status: 'open', tp1Hit: false
+    id:s.id,sym:s.sym,tf:s.tf,dir:s.dir,type:s.type,market,
+    signalEntry:s.entry,entry:p,sl:s.sl,R,
+    tp1:p+s.dir*E.CONF.partial*R,tp2:p+s.dir*E.CONF.rr*R,
+    opened:now,rec:now,t:s.t,size:k.size,qty,grossRiskUsd,
+    risk:k.risk,estimatedFees:k.fees,status:'open',tp1Hit:false,
+    monitorState:null,lastMonitoredAt:0
   });
   store.set('cat-paper', b); return true;
 }
@@ -180,7 +191,7 @@ function startWS() {
     : ['wss://data-stream.binance.vision/ws/!miniTicker@arr', 'wss://stream.binance.com:9443/ws/!miniTicker@arr'];
   try { const sock = new WebSocket(hosts[wsTries % hosts.length]); ws = sock;
     sock.onopen = () => { if (ws !== sock) return; wsTries = 0; clearInterval(pollT); pollT = null; setLive(true, 'strip.live'); };
-    sock.onmessage = ev => { if (ws !== sock) return; try { for (const x of JSON.parse(ev.data)) { const c = +x.c, o = +x.o; if (Number.isFinite(c)) { S.marketPrices[market][x.s] = c; S.priceAt[x.s] = Date.now(); if (feedMarket() === market) S.price[x.s] = c; } if (o && feedMarket() === market) S.chg[x.s] = (c - o) / o * 100; } } catch (e) {} };
+    sock.onmessage = ev => { if (ws !== sock) return; try { for (const x of JSON.parse(ev.data)) { const c = +x.c, o = +x.o; if (Number.isFinite(c)) { S.marketPrices[market][x.s] = c; S.priceAt[market][x.s] = Date.now(); if (feedMarket() === market) S.price[x.s] = c; } if (o && feedMarket() === market) S.chg[x.s] = (c - o) / o * 100; } } catch (e) {} };
     sock.onerror = () => { try { sock.close(); } catch (e) {} };
     sock.onclose = () => { if (ws !== sock) return; setLive(false, 'strip.reconnect'); wsTries++; if (wsTries >= 2) poll(); setTimeout(() => { if (!document.hidden || !ws || ws.readyState > 1) startWS(); }, Math.min(30000, 2000 * wsTries)); };
   } catch (e) { poll(); }
@@ -194,7 +205,7 @@ function poll() {
     const url = market === 'futures' ? path : path + '?symbols=' + encodeURIComponent(JSON.stringify([...syms]));
     const r = await bget(url);
     const rows = Array.isArray(r) ? r : [r];
-    for (const x of rows) if (syms.has(x.symbol) && Number.isFinite(+x.price)) { S.marketPrices[market][x.symbol] = +x.price; S.priceAt[x.symbol] = Date.now(); if (feedMarket() === market) S.price[x.symbol] = +x.price; }
+    for (const x of rows) if (syms.has(x.symbol) && Number.isFinite(+x.price)) { S.marketPrices[market][x.symbol] = +x.price; S.priceAt[market][x.symbol] = Date.now(); if (feedMarket() === market) S.price[x.symbol] = +x.price; }
     setLive(true, 'strip.polling');
   } catch (e) { setLive(false, 'strip.reconnect'); } };
   go(); pollT = setInterval(go, 20000);
@@ -210,7 +221,7 @@ async function seedPrices() { try {
   const r = await bget(url);
   for (const x of (Array.isArray(r) ? r : [r])) if (watch.has(x.symbol)) {
     S.marketPrices[market][x.symbol] = +(x.lastPrice ?? x.price);
-    S.priceAt[x.symbol] = Date.now();
+    S.priceAt[market][x.symbol] = Date.now();
     if (feedMarket() === market) S.price[x.symbol] = S.marketPrices[market][x.symbol];
     if (x.priceChangePercent != null) S.chg[x.symbol] = +x.priceChangePercent;
   }

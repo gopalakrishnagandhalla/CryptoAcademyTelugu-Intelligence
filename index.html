@@ -28,6 +28,9 @@
     <div><label for="acct" data-i18n="set.acct">Account size (USDT)</label><input id="acct" type="number" min="10" step="10" inputmode="decimal"></div>
     <div><label for="pct" data-i18n="set.pct">Risk per trade (%)</label><input id="pct" type="number" min="0.1" max="5" step="0.1" inputmode="decimal"></div>
     <div><label for="lev" data-i18n="set.lev">Max leverage</label><input id="lev" type="number" min="1" max="20" step="1" inputmode="numeric"></div>
+    <div><label for="maxOpenTrades">Max open paper positions</label><input id="maxOpenTrades" type="number" min="1" max="10" step="1"></div>
+    <div><label for="maxOpenRiskPct">Combined open-risk cap (%)</label><input id="maxOpenRiskPct" type="number" min="0.5" max="10" step="0.5"></div>
+    <div><label for="maxDailyLossPct">Daily realised loss stop (%)</label><input id="maxDailyLossPct" type="number" min="0.5" max="10" step="0.5"></div>
     <p id="rsum"></p>
   </form>
   <div class="info" id="info"></div>
@@ -53,9 +56,14 @@ let alertsOn = store.get('cat-alerts', false) && 'Notification' in window && Not
 
 /* risk settings */
 $('#acct').value = RISK.acct; $('#pct').value = RISK.pct; $('#lev').value = RISK.lev;
+$('#maxOpenTrades').value = RISK.maxOpenTrades; $('#maxOpenRiskPct').value = RISK.maxPortfolioRiskPct; $('#maxDailyLossPct').value = RISK.maxDailyLossPct;
 function readRisk() {
   const a = +$('#acct').value, p = +$('#pct').value, l = +$('#lev').value;
+  const mt = +$('#maxOpenTrades').value, mr = +$('#maxOpenRiskPct').value, md = +$('#maxDailyLossPct').value;
   if (a > 0) RISK.acct = a; if (p > 0) RISK.pct = Math.min(p, 10); if (l >= 1) RISK.lev = Math.min(Math.round(l), 125);
+  if (mt >= 1) RISK.maxOpenTrades = Math.min(10, Math.round(mt));
+  if (mr > 0) RISK.maxPortfolioRiskPct = Math.min(10, mr);
+  if (md > 0) RISK.maxDailyLossPct = Math.min(10, md);
   saveRisk();
   $('#rsum').innerHTML = esc(t('set.riskline', {risk: money(RISK.acct * RISK.pct / 100), reward: money(RISK.acct * RISK.pct / 100 * 3)})) + (RISK.pct > 2 ? ' <span class="wn">' + esc(t('set.riskhigh')) + '</span>' : '') +
     ` <label style="display:inline-flex;align-items:center;gap:6px;margin-left:6px;cursor:pointer"><input type="checkbox" id="alerts" style="width:18px;min-height:18px" ${alertsOn ? 'checked' : ''}> ${esc(t('set.alerts'))}</label>`;
@@ -101,6 +109,11 @@ function riskBlock(s, L) {
   if (k.capped) w.push(t('w.capped', {a: money(k.risk), b: money(k.want)}));
   if (k.liqWarn) w.push(t('w.liq', {x: k.lev}));
   if (k.feeR > 0.15) w.push(t('w.fees', {p: Math.round(k.feeR * 100) + '%'}));
+  if (s.tradeable === false) w.push('No trade: ' + (s.liquidityReason || 'liquidity checks did not pass'));
+  if (s.spreadBps != null) w.push('Live bid/ask spread: ' + s.spreadBps + ' bps');
+  if (s.costR != null) w.push('Estimated round-trip costs: ' + s.costR + 'R');
+  if (s.marketRegime) w.push('BTC daily regime: ' + s.marketRegime);
+  if (s.stopAtrMult != null) w.push('Stop distance: ' + s.stopAtrMult + ' ATR');
   for (const x of s.warn || []) w.push(warnText(x));
   if (s.tf === '15m') w.push(t('w.15m'));
   return `<div class="risk">

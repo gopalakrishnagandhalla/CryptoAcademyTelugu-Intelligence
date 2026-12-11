@@ -34,7 +34,11 @@ function setupText(r, s, v, market) {
   const warn = (s.warn || []).map(w => w.k === 'wall' ? `Swing level at ${fp(w.v)} (${w.r.toFixed(1)}R) before the target` : w.k === 'crowd' ? 'Funding shows a crowded trade' : w.k === 'oi' ? 'Open interest jumped' : w.k === 'news' ? 'High-impact news soon: ' + w.v : '').filter(Boolean);
   return `${r.dir > 0 ? '🟢' : '🔴'} <b>${esc(base)}USDT ${market === 'futures' ? 'PERP ' : ''}${r.dir > 0 ? 'LONG' : 'SHORT'}</b> · ${esc(r.type)} · ${tf}\n\n` +
     `Entry: <code>${fp(r.entry)}</code> (valid up to <code>${fp(r.entry + r.dir * E.CONF.entryTolR * r.R)}</code>)\nStop loss: <code>${fp(r.sl)}</code> (${stopPct}%)\nTP1 (1.5R, close half, stop to entry): <code>${fp(r.tp1)}</code>\nTP2 (3R): <code>${fp(r.tp2)}</code>\n\n` +
-    `Score ${r.score}/100 (a ranking, not a win probability)` + (v ? `\nBacktest, out-of-sample: ${v.oos.n} trades, ${(v.oos.avgR >= 0 ? '+' : '') + v.oos.avgR}R per trade after fees` : '') +
+    `Score ${r.score}/100 (a ranking, not a win probability)` +
+    (r.costR != null ? `\nEstimated round-trip cost: ${r.costR}R` : '') +
+    (r.spreadBps != null ? ` · Live spread: ${r.spreadBps} bps` : '') +
+    (r.marketRegime ? `\nBTC daily regime: ${r.marketRegime}` : '') +
+    (v ? `\nBacktest, out-of-sample: ${v.oos.n} trades, ${(v.oos.avgR >= 0 ? '+' : '') + v.oos.avgR}R per trade after estimated fees/slippage` : '') +
     (warn.length ? '\n⚠️ ' + warn.map(esc).join('\n⚠️ ') : '') +
     `\n\nData: Binance ${market === 'futures' ? 'USD-M futures (last price)' : 'spot'}. Risk max 1% of capital per trade. Educational only, not financial advice.` + (CFG.siteUrl ? `\n<a href="${esc(CFG.siteUrl)}">${esc(CFG.brand)}</a>` : `\n${esc(CFG.brand)}`);
 }
@@ -45,8 +49,27 @@ async function main() {
   const pm = await pickMarket(CFG.market || 'futures'); if (pm.note) log(pm.note);
   const bt = readJSON(join(PREV, 'backtest.json'), null);
   log(`scanning ${pm.market}…`, bt ? `deep backtest from ${new Date(bt.t).toISOString().slice(0, 10)}` : 'no deep backtest yet');
-  const scan = await E.scanMarket(get, {market: pm.market, keepData: true, concurrency: 6, filters: bt?.filters?.enabled, validation: bt, onProg: (d, n) => { if (d % 10 === 0) log(`coins ${d}/${n}`); }});
+  const scan = await E.scanMarket(get, {
+    market: pm.market, keepData: true, concurrency: 6,
+    filters: bt?.filters?.enabled, validation: bt, maxCostR: bt?.maxCostR ?? null,
+    minQuoteVolumeUsd: CFG.universe?.minQuoteVolumeUsd,
+    excludedSymbols: CFG.universe?.excludedSymbols,
+    maxSpreadBps: CFG.liquidity?.maxSpreadBps,
+    requireLiveBook: CFG.liquidity?.requireLiveBook,
+    onProg: (d, n) => { if (d % 10 === 0) log(`coins ${d}/${n}`); }
+  });
   log(`scanned ${scan.coins} coins: ${scan.setups.length} setups, ${scan.blocked.length} blocked by filters`);
+  const livePrices = {};
+  try {
+    const pricePath = pm.market === 'futures'
+      ? '/fapi/v1/ticker/price'
+      : '/api/v3/ticker/price?symbols=' + encodeURIComponent(JSON.stringify(scan.syms));
+    const rows = await get(pricePath);
+    for (const row of (Array.isArray(rows) ? rows : [rows])) {
+      if (row?.symbol && Number.isFinite(+row.price)) livePrices[row.symbol] = +row.price;
+    }
+    for (const sym of scan.syms) if (livePrices[sym] > 0) scan.prices[sym] = livePrices[sym];
+  } catch (e) { log('fresh ticker-price snapshot unavailable; no new records this run:', e.message); }
   try { await E.applyDerivs(scan, get); log('funding / OI applied'); } catch (e) { log('futures funding/OI unavailable:', e.message); scan.derivs = false; }
   let events = [];
   try { events = E.parseFF(await getJSON('https://nfs.faireconomy.media/ff_calendar_thisweek.json')); } catch (e) { log('calendar unavailable:', e.message); }
@@ -58,27 +81,44 @@ async function main() {
   const hist = readJSON(join(PREV, 'history.json'), {records: []});
   const known = new Set(hist.records.map(r => r.id)), fresh = [];
   for (const s of scan.setups) {
-    if (s.status !== 'active' || s.age > 1 || s.paused || s.score < CFG.minScoreToRecord || known.has(s.id)) continue;
+    if (s.status !== 'active' || s.tradeable !== true || s.age > 1 || s.paused || s.score < CFG.minScoreToRecord || known.has(s.id)) continue;
     if (bt && s.valid === false && !CFG.recordUnvalidated) continue;
-    const d = scan.data[s.sym][s.tf], p = d.c[d.n - 1], R = (p - s.sl) * s.dir;   // enter at the price the server sees now
-    if (!(R > 0) || R > 3.5 * s.atr || (p - s.entry) * s.dir > E.CONF.entryTolR * s.R) continue;
-    const r = {id: s.id, sym: s.sym, tf: s.tf, dir: s.dir, type: s.type, market: scan.market, entry: round(p), sl: s.sl, R: round(R), tp1: round(p + s.dir * E.CONF.partial * R), tp2: round(p + s.dir * E.CONF.rr * R), score: s.score, valid: s.valid ?? null, t: s.t, rec: now, status: 'open'};
+    const p = +livePrices[s.sym], R = (p - s.sl) * s.dir;
+    if (!(p > 0 && R > 0) || R > 3.5 * s.atr || (p - s.entry) * s.dir > E.CONF.entryTolR * s.R) continue;
+    const recordCostR = E.costR(p, R);
+    if (bt?.maxCostR != null && recordCostR > bt.maxCostR) continue;
+    const r = {
+      id:s.id,sym:s.sym,tf:s.tf,dir:s.dir,type:s.type,market:scan.market,
+      entry:round(p),sl:s.sl,R:round(R),
+      tp1:round(p+s.dir*E.CONF.partial*R),tp2:round(p+s.dir*E.CONF.rr*R),
+      score:s.score,valid:s.valid??null,t:s.t,rec:now,status:'open',
+      costR:round(recordCostR),spreadBps:s.spreadBps,quoteVolume:s.quoteVolume,
+      marketRegime:s.marketRegime,stopAtrMult:s.stopAtrMult,
+      monitorState:null,lastMonitoredAt:0,fullOpen:true
+    };
     hist.records.push(r); fresh.push({r, s});
   }
-  const extra = {};
   for (const r of hist.records.filter(r => r.status === 'open' || r.status === 'tp1' || r.fullOpen)) {
-    let d = scan.data[r.sym] && scan.data[r.sym][r.tf];
-    if (!d || d.t[0] > r.rec) {
-      const key = r.sym + r.tf, P = E.PATHS[r.market || scan.market];
-      if (!(key in extra)) { try { extra[key] = E.prep(await get(`${P.kl}?symbol=${r.sym}&interval=${r.tf}&limit=${E.TF[r.tf].hold + 10}&startTime=${r.rec - E.TF[r.tf].ms}`), {...E.TF[r.tf], s: 1, m: 1, f: 1}); } catch (e) { extra[key] = null; } }
-      d = extra[key];
-    }
-    if (!d) continue;
-    const res = E.resolveRecord(r, d, now); if (!res) continue;
-    if (res.rFull != null) { r.rFull = res.rFull; r.fullRes = res.fullRes; r.fullOpen = false; } else if (res.status && res.status !== 'tp1') r.fullOpen = true;
+    const P = E.PATHS[r.market || scan.market];
+    let cursor = r.lastMonitoredAt ? r.lastMonitoredAt + 1 : Math.ceil(r.rec / 60000) * 60000;
+    let raw = [];
+    try {
+      for (let page = 0; page < 8; page++) {
+        const batch = await get(`${P.kl}?symbol=${r.sym}&interval=1m&startTime=${cursor}&limit=1000`);
+        if (!Array.isArray(batch) || !batch.length) break;
+        raw.push(...batch);
+        cursor = +batch[batch.length - 1][6] + 1;
+        if (batch.length < 1000) break;
+      }
+    } catch (e) { log('1m monitor unavailable for', r.sym, e.message); continue; }
+    if (!raw.length) continue;
+    const res = E.resolveIntrabarRecord(r, raw, now);
+    r.monitorState = res.state;
+    r.lastMonitoredAt = res.state?.lastCloseAt || r.lastMonitoredAt || 0;
+    if (res.part && r.status === 'open') { r.status = 'tp1'; r.tp1At = r.lastMonitoredAt || now; }
+    if (res.full) { r.rFull = res.full.r; r.fullRes = res.full.res; r.fullOpen = false; }
     if (r.status === 'open' || r.status === 'tp1') {
-      if (res.status === 'tp1') { if (r.status !== 'tp1') { r.status = 'tp1'; r.tp1At = now; } }
-      else if (res.status) { r.status = res.status; r.r = res.r; r.closedAt = res.at; }
+      if (res.plan) { r.status = res.plan.status; r.r = res.plan.r; r.closedAt = res.plan.at || now; }
     }
   }
   const cutoff = now - (CFG.historyDays || 180) * DAYMS;
@@ -88,7 +128,7 @@ async function main() {
   /* ---- Telegram ---- */
   if (TG_TOKEN && TG_CHAT) {
     const t = CFG.telegram; let posted = 0;
-    for (const {r, s} of fresh.filter(x => x.r.score >= t.minScore && t.timeframes.includes(x.r.tf)).sort((a, b) => b.r.score - a.r.score)) {
+    for (const {r, s} of fresh.filter(x => x.s.tradeable === true && x.r.score >= t.minScore && t.timeframes.includes(x.r.tf)).sort((a, b) => b.r.score - a.r.score)) {
       if (posted >= t.maxPostsPerRun) break;
       const m = await tg('sendMessage', {text: setupText(r, s, bt?.combos?.[r.tf + '|' + r.type], scan.market), parse_mode: 'HTML', disable_web_page_preview: true});
       if (m) { r.msg = m.message_id; posted++; }
@@ -104,7 +144,7 @@ async function main() {
   } else log('telegram: no token / chat id set');
 
   /* ---- write ---- */
-  const latest = {t: now, market: scan.market, note: pm.note, coins: scan.coins, syms: scan.syms, setups: scan.setups, blocked: scan.blocked.slice(0, 40), stats: scan.stats, btc: scan.btc, derivs: scan.derivs, filters: scan.filters, validated: bt ? Object.keys(bt.combos).filter(k => bt.combos[k].on) : null, events,
+  const latest = {t: now, market: scan.market, note: pm.note, coins: scan.coins, syms: scan.syms, setups: scan.setups, blocked: scan.blocked.slice(0, 40), stats: scan.stats, btc: scan.btc, marketRegime: scan.marketRegime, liquidity: scan.liquidity, maxCostR: scan.maxCostR, derivs: scan.derivs, filters: scan.filters, validated: bt ? Object.keys(bt.combos).filter(k => bt.combos[k].on) : null, events,
     chg: Object.fromEntries(scan.syms.map(s => [s, scan.chg[s]])), prices: Object.fromEntries(scan.syms.map(s => [s, scan.prices[s]]))};
   writeFileSync(join(OUT, 'latest.json'), JSON.stringify(latest));
   hist.t = now; writeFileSync(join(OUT, 'history.json'), JSON.stringify(hist));

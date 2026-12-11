@@ -5,17 +5,18 @@
   "minScoreToRecord": 60,
   "recordUnvalidated": false,
   "historyDays": 365,
+  "universe": {
+    "minQuoteVolumeUsd": 5000000,
+    "excludedSymbols": ["NVDABUSDT", "SOXLBUSDT", "SOXSBUSDT", "MSTRUSDT", "GOOGLBUSDT", "CRCLBUSDT"]
+  },
+  "liquidity": {"maxSpreadBps": 25, "requireLiveBook": true},
   "telegram": {
-    "minScore": 70,
-    "timeframes": ["1h", "4h", "1d", "1w"],
-    "postResults": true,
-    "maxPostsPerRun": 5
+    "minScore": 70, "timeframes": ["1h", "4h", "1d", "1w"],
+    "postResults": true, "maxPostsPerRun": 5
   },
   "backtest": {
-    "months": 12,
-    "coins": 40,
-    "oosShare": 0.33,
-    "minOosTrades": 15,
-    "minGainR": 0.05
+    "months": 24, "coins": 40, "oosShare": 0.33,
+    "minOosTrades": 15, "minGainR": 0.05,
+    "costRThresholds": [0.15, 0.25, 0.35, 0.5]
   }
 }

@@ -1,8 +1,8 @@
-name: Deep backtest
+name: Daily walk-forward backtest
 
 on:
   schedule:
-    - cron: '20 21 * * *'   # every day at 02:50 IST
+    - cron: '25 2 * * *'
   workflow_dispatch:
 
 permissions:
@@ -15,28 +15,30 @@ concurrency:
 jobs:
   backtest:
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: Get last results (data branch)
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         continue-on-error: true
         with:
           ref: data
-          path: prev
+          path: data-branch
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Backtest 12 months
+      - name: Run 24-month walk-forward validation
         run: node scripts/backtest.mjs --out out
-      - name: Publish to the data branch
+      - name: Publish validation artifact
         run: |
-          cp prev/latest.json prev/history.json out/ 2>/dev/null || true
-          cd out
-          git init -q
-          git checkout -q -b data
-          git config user.name "cat-scanner"
+          if [ ! -d data-branch/.git ]; then
+            echo "The data branch must exist before the first backtest publish." >&2
+            exit 1
+          fi
+          cp out/backtest.json data-branch/backtest.json
+          cd data-branch
+          git config user.name "cat-backtest"
           git config user.email "actions@users.noreply.github.com"
-          git add -A
-          git commit -q -m "backtest $(date -u +%Y-%m-%d)"
-          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data
+          git add backtest.json
+          if git diff --cached --quiet; then echo "Backtest output unchanged."; exit 0; fi
+          git commit -m "walk-forward backtest $(date -u +%Y-%m-%d)"
+          git push "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:data

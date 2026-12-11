@@ -16,7 +16,7 @@
 <main>
 <section class="band"><div class="wrap">
   <h1 data-i18n="journal.h1">Trade journal and paper trading</h1>
-  <p class="lede">Paper trades use the selected market's live contract/spot price and only candles that closed after the paper entry. TP1 closes half at 1.5R; the remaining half follows the breakeven stop to TP2 (3R). Fees and slippage are estimated; funding is not simulated. Journal data is stored in this browser only, so keep regular backups.</p>
+  <p class="lede">Paper trades use the selected market's live quote and closed 1-minute candles after entry. If a 1-minute candle touches both an adverse and favourable level, the adverse event is assumed first; tick-level fill order is unavailable. TP1 closes half at 1.5R and the remaining half follows the breakeven stop to TP2 (3R). Fees/slippage are estimated and funding is not simulated. Portfolio limits apply only to new paper entries. Journal data is stored in this browser only, so keep regular backups.</p>
   <div class="ctrl" style="margin-bottom:16px"><button type="button" id="bkDown">Download backup</button><label class="btn" style="background:var(--panel2);color:var(--ink);border:1px solid var(--line);cursor:pointer">Restore backup<input type="file" id="bkUp" accept=".json,application/json" hidden></label><span class="mut" id="bkMsg" style="font-size:14px"></span></div>
   <h2>Paper trading</h2>
   <div class="stats" id="pstats"></div>
@@ -62,7 +62,7 @@
 <script src="assets/core.js"></script>
 <script>
 {
-const {E, TF, S, $, esc, fp, fR, cls, money, dmy, store, bget, paperBook, watch, toggleWatch, activeMarket, marketPath} = CAT;
+const {E, TF, S, RISK, $, esc, fp, fR, cls, money, dmy, store, bget, paperBook, watch, toggleWatch, activeMarket, marketPath} = CAT;
 CAT.boot('journal');
 
 const statusText = x => ({
@@ -97,7 +97,9 @@ function renderPaper() {
   const closed = b.trades.filter(x => x.status !== 'open');
   const pnl = closed.reduce((a, x) => a + (Number.isFinite(+x.pnl) ? +x.pnl : 0), 0);
   const wins = closed.filter(x => (x.netR ?? x.r ?? 0) > 0).length;
-  const openPnl = b.trades.filter(x => x.status === 'open').reduce((a, x) => {
+  const openTrades = b.trades.filter(x => x.status === 'open');
+  const openRisk = openTrades.reduce((a, x) => a + (+x.risk || +x.grossRiskUsd || 0), 0);
+  const openPnl = openTrades.reduce((a, x) => {
     const p = priceFor(x);
     return a + (p && x.R > 0 ? paperNetRAt(x, p) * grossRiskUsd(x) : 0);
   }, 0);
@@ -107,6 +109,8 @@ function renderPaper() {
     `<div><span>Starting balance</span><b>${money(b.start)}</b></div>
      <div><span>Closed net P&amp;L</span><b class="${cls(pnl)}">${money(pnl)}</b></div>
      <div><span>Open net P&amp;L · estimated</span><b class="${cls(openPnl)}">${money(openPnl)}</b></div>
+     <div><span>Open risk at stops</span><b>${money(openRisk)} / ${money(b.start * RISK.maxPortfolioRiskPct / 100)}</b></div>
+     <div><span>Open positions</span><b>${openTrades.length} / ${RISK.maxOpenTrades}</b></div>
      <div><span>Equity · estimated</span><b>${money(equity)}</b></div>
      <div><span>Closed trades</span><b>${closed.length}</b></div>
      <div><span>Positive net trades</span><b>${closed.length ? Math.round(wins / closed.length * 100) + '%' : '–'}</b></div>`;
@@ -137,31 +141,30 @@ async function resolvePaper() {
   try {
     for (const x of b.trades.filter(x => x.status === 'open')) {
       try {
-        const market = tradeMarket(x);
-        const path = marketPath('klines', market);
-        const raw = await bget(`${path}?symbol=${encodeURIComponent(x.sym)}&interval=${encodeURIComponent(x.tf)}&startTime=${Math.max(0, (x.rec ?? x.opened) - TF[x.tf].ms)}&limit=1000`);
-        if (!Array.isArray(raw)) continue;
-        // Ignore the in-progress candle: it may contain price action before this paper entry.
-        const closed = raw.filter(k => +k[6] <= now);
-        const d = {
-          n: closed.length,
-          t: closed.map(k => +k[0]),
-          ct: closed.map(k => +k[6]),
-          h: closed.map(k => +k[2]),
-          l: closed.map(k => +k[3]),
-          c: closed.map(k => +k[4])
-        };
-        if (!d.n) continue;
-        const r = E.resolveRecord({...x, rec: x.rec ?? x.opened}, d, now);
+        const market = tradeMarket(x), path = marketPath('klines', market);
+        const previousClose = +x.lastMonitoredAt || 0;
+        let cursor = previousClose ? previousClose + 1 : Math.ceil((x.rec ?? x.opened) / 60000) * 60000;
+        let raw = [];
+        for (let page = 0; page < 8; page++) {
+          const batch = await bget(`${path}?symbol=${encodeURIComponent(x.sym)}&interval=1m&startTime=${Math.max(0, cursor)}&limit=1000`);
+          if (!Array.isArray(batch) || !batch.length) break;
+          raw.push(...batch);
+          cursor = +batch[batch.length - 1][6] + 1;
+          if (batch.length < 1000) break;
+        }
+        if (!raw.length) continue;
+        const r = E.resolveIntrabarRecord({...x, rec: x.rec ?? x.opened}, raw, now);
         checked++;
-        if (!r) continue;
+        x.monitorState = r.state;
+        x.lastMonitoredAt = r.state?.lastCloseAt || x.lastMonitoredAt || 0;
         if (r.part && !x.tp1Hit) { x.tp1Hit = true; changed = true; }
-        if (r.status && r.status !== 'tp1') {
-          x.status = r.status;
-          x.closedAt = r.at || now;
-          x.netR = +r.r;
+        if (x.lastMonitoredAt > previousClose) changed = true;
+        if (r.plan) {
+          x.status = r.plan.status;
+          x.closedAt = r.plan.at || now;
+          x.netR = +r.plan.r;
           x.r = x.netR;
-          x.grossR = +(r.r + paperCostR(x)).toFixed(4);
+          x.grossR = +(r.plan.r + paperCostR(x)).toFixed(4);
           x.pnl = +(x.netR * grossRiskUsd(x)).toFixed(4);
           x.tp1Hit = Boolean(r.part || x.tp1Hit);
           changed = true;

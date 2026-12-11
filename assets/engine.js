@@ -16,7 +16,10 @@ const CONF = {
   rr: 3,              // final target in R (risk : reward = 1 : 3)
   partial: 1.5,       // partial profit level in R
   partialPct: 0.5,    // share of the position closed at the partial level
-  costPct: 0.12,      // fee + slippage per side, % of position (futures taker 0.05% + 0.07% slippage/spread)
+  costPct: 0.12,      // assumed fee + slippage per side, % of notional
+  minQuoteVolumeUsd: 5000000,
+  maxSpreadBps: 25,
+  excludedSymbols: ['NVDABUSDT', 'SOXLBUSDT', 'SOXSBUSDT', 'MSTRUSDT', 'GOOGLBUSDT', 'CRCLBUSDT'],
   entryTolR: 0.3,     // a setup is "missed" once price has run this many R past the entry
   wallMinR: 2,        // NO TRADE if a swing level sits closer than this many R before the target
   adxMin: 20,         // trend pullback / rejection need ADX at least this
@@ -40,7 +43,10 @@ const TFS = ['15m', '1h', '4h', '1d', '1w'];
 const BASE = {'Trend pullback': 50, 'Breakout retest': 50, 'Breakout': 40, 'Trend rejection': 50, 'Breakdown retest': 50, 'Breakdown': 40, 'Oversold bounce': 30, 'Overbought fade': 30};
 const TREND = new Set(['Trend pullback', 'Trend rejection', 'Breakout', 'Breakdown', 'Breakout retest', 'Breakdown retest']);
 const SWEEPABLE = new Set(['Trend pullback', 'Trend rejection', 'Oversold bounce', 'Overbought fade']);
-const PATHS = {futures: {tick: '/fapi/v1/ticker/24hr', kl: '/fapi/v1/klines'}, spot: {tick: '/api/v3/ticker/24hr', kl: '/api/v3/klines'}};
+const PATHS = {
+  futures: {tick: '/fapi/v1/ticker/24hr', kl: '/fapi/v1/klines', book: '/fapi/v1/ticker/bookTicker'},
+  spot: {tick: '/api/v3/ticker/24hr', kl: '/api/v3/klines', book: '/api/v3/ticker/bookTicker'}
+};
 
 /* ---------- indicators ---------- */
 function ema(a, p) { const r = new Array(a.length).fill(NaN), k = 2 / (p + 1); let s = 0; for (let i = 0; i < a.length; i++) { if (i < p) { s += a[i]; if (i === p - 1) r[i] = s / p; } else r[i] = a[i] * k + r[i - 1] * (1 - k); } return r; }
@@ -170,7 +176,12 @@ function sig(d, i, ctx) {
   if (s.type.startsWith('Trend') && ax >= 25) { score += 5; why.push('Strong trend: ADX ' + ax.toFixed(0)); }
   why.push('RSI ' + r.toFixed(0));
   if (wall != null) { score -= 5; warn.push({k: 'wall', v: wall, r: wr}); }
-  return {i, dir: s.dir, type: s.type, entry: c, sl: s.sl, R, tp1, tp2, score, why, warn, wall, atr: a, adx: ax, conf: {st: S.st, sweep: sw, hd: ctx.hd, hd2: ctx.hd2}, t: d.ct[i]};
+  return {
+    i, dir: s.dir, type: s.type, entry: c, sl: s.sl, R, tp1, tp2, score, why, warn, wall,
+    atr: a, adx: ax, stopAtrMult: +(R / a).toFixed(3),
+    stopMethod: 'Swing structure with ATR buffer',
+    conf: {st: S.st, sweep: sw, hd: ctx.hd, hd2: ctx.hd2}, t: d.ct[i]
+  };
 }
 
 /* ---------- execution ----------
@@ -219,6 +230,7 @@ function backtest(d, ctxAt, cfg, opt = {}) {
   for (let i = d.start; i < last; i++) {
     if (i <= busy) continue; const s = sig(d, i, ctxAt(i)); if (!s || s.blocked) continue;
     const x = execute(d, s, i); if (!x) continue;
+    if (opt.maxCostR != null && costR(x.entry, x.R) > opt.maxCostR) continue;
     const end = x.k0 + cfg.hold - 1;
     const r = simulate(d, x, x.k0, Math.min(end, last), {expire: end <= last, fund: opt.fund});
     if (!r.full || !r.plan) break;                      // still open at the end of the data
@@ -244,9 +256,19 @@ function makeCtx(D, BTC, tf, isBTC, filters, explain) {
   const hd = mapDir(d, up ? D[up] : null, false), hd2 = up2 ? mapDir(d, D[up2], false) : null, bd = isBTC || !BTC ? null : mapDir(d, BTC[tf], true);
   return i => ({hd: hd[i], hd2: hd2 ? hd2[i] : null, bd: bd ? bd[i] : 0, isBTC, f: filters, explain});
 }
-function universe(tick) {
+function universe(tick, opts = {}) {
   const now = Date.now();
-  return tick.filter(t => /^[A-Z0-9]{2,}USDT$/.test(t.symbol) && !/(UP|DOWN|BULL|BEAR)USDT$/.test(t.symbol) && !STABLE.test(t.symbol.slice(0, -4)) && +t.count > 0 && (!t.closeTime || +t.closeTime > now - 36e5));
+  const minVolume = opts.minQuoteVolumeUsd ?? CONF.minQuoteVolumeUsd;
+  const excluded = new Set((opts.excludedSymbols || CONF.excludedSymbols).map(x => String(x).toUpperCase()));
+  return tick.filter(t =>
+    /^[A-Z0-9]{2,}USDT$/.test(t.symbol) &&
+    !/(UP|DOWN|BULL|BEAR)USDT$/.test(t.symbol) &&
+    !STABLE.test(t.symbol.slice(0, -4)) &&
+    !excluded.has(t.symbol) &&
+    +t.count > 0 &&
+    +t.quoteVolume >= minVolume &&
+    (!t.closeTime || +t.closeTime > now - 36e5)
+  );
 }
 
 /* ---------- full market scan ----------
@@ -255,14 +277,37 @@ function universe(tick) {
 async function scanMarket(get, opts = {}) {
   const market = opts.market || CONF.market, P = PATHS[market], onProg = opts.onProg || (() => {});
   const filters = Object.assign({}, CONF.filters, opts.filters || {});
+  const minQuoteVolumeUsd = opts.minQuoteVolumeUsd ?? CONF.minQuoteVolumeUsd;
+  const excludedSymbols = opts.excludedSymbols || CONF.excludedSymbols;
+  const maxSpreadBps = opts.maxSpreadBps ?? CONF.maxSpreadBps;
+  const requireLiveBook = opts.requireLiveBook ?? true;
+  const capInput = opts.maxCostR != null ? opts.maxCostR : opts.validation?.maxCostR;
+  const maxCostR = capInput != null && Number.isFinite(+capInput) ? +capInput : null;
   const tick = await get(P.tick);
-  const prices = {}, chg = {};
-  for (const t of tick) { prices[t.symbol] = +t.lastPrice; chg[t.symbol] = +t.priceChangePercent; }
-  let syms = universe(tick).sort((a, b) => b.quoteVolume - a.quoteVolume).slice(0, opts.coins || CONF.coins).map(t => t.symbol);
+  const prices = {}, chg = {}, tickBySymbol = new Map();
+  for (const t of tick) {
+    prices[t.symbol] = +t.lastPrice; chg[t.symbol] = +t.priceChangePercent;
+    tickBySymbol.set(t.symbol, t);
+  }
+  let bookRows = [];
+  try { const b = await get(P.book); bookRows = Array.isArray(b) ? b : [b]; } catch (e) {}
+  const bookBySymbol = new Map(bookRows.filter(Boolean).map(x => [x.symbol, x]));
+  const liquidityVerified = bookBySymbol.size > 0;
+  let syms = universe(tick, {minQuoteVolumeUsd, excludedSymbols})
+    .sort((a, b) => +b.quoteVolume - +a.quoteVolume)
+    .slice(0, opts.coins || CONF.coins).map(t => t.symbol);
   syms = ['BTCUSDT', ...syms.filter(s => s !== 'BTCUSDT')];
   const loadCoin = async sym => { const D = {}; for (const tf of ['1w', '1d', '4h', '1h', '15m']) D[tf] = prep(await get(`${P.kl}?symbol=${sym}&interval=${tf}&limit=${TF[tf].limit}`), TF[tf]); return D; };
   const BTC = await loadCoin('BTCUSDT');
-  const btc = {}; for (const tf of TFS) { const d = BTC[tf], k = d.n - 2; btc[tf] = isNaN(d.es[k]) ? 0 : d.c[k] > d.em[k] && d.em[k] > d.es[k] ? 1 : d.c[k] < d.em[k] && d.em[k] < d.es[k] ? -1 : 0; }
+  const btc = {};
+  for (const tf of TFS) { const d = BTC[tf], k = d.n - 2; btc[tf] = isNaN(d.es[k]) ? 0 : d.c[k] > d.em[k] && d.em[k] > d.es[k] ? 1 : d.c[k] < d.em[k] && d.em[k] < d.es[k] ? -1 : 0; }
+  const bd = BTC['1d'], bi = Math.max(0, bd.n - 2);
+  const marketRegime = {
+    name: bd.c[bi] > bd.em[bi] && bd.em[bi] > bd.es[bi] ? 'bull' :
+      bd.c[bi] < bd.em[bi] && bd.em[bi] < bd.es[bi] ? 'bear' : 'sideways',
+    adx: Number.isFinite(bd.adx[bi]) ? +bd.adx[bi].toFixed(1) : null,
+    candleCloseTime: bd.ct[bi]
+  };
   let done = 1, ok = 0; const stats = {}, coinStats = {}, setups = [], blocked = [], data = {};
   onProg(done, syms.length);
   await pool(syms, opts.concurrency || 6, async sym => {
@@ -271,17 +316,39 @@ async function scanMarket(get, opts = {}) {
       if (opts.keepData) data[sym] = D;
       for (const tf of TFS) {
         const d = D[tf], cfg = TF[tf], ctxAt = makeCtx(D, BTC, tf, isBTC, filters, false), ctxX = makeCtx(D, BTC, tf, isBTC, filters, true);
-        for (const tr of backtest(d, ctxAt, cfg)) { addStat(stats, tf + '|' + tr.type, tr); addStat(coinStats, sym + '|' + tf + '|' + tr.type, tr); }
+        for (const tr of backtest(d, ctxAt, cfg, {maxCostR})) { addStat(stats, tf + '|' + tr.type, tr); addStat(coinStats, sym + '|' + tf + '|' + tr.type, tr); }
         for (let i = d.n - 2; i >= Math.max(d.start, d.n - 4); i--) {
           const s = sig(d, i, ctxX(i)); if (!s) continue;
           if (s.blocked) { if (i === d.n - 2) blocked.push({sym, tf, ...s}); continue; }
           const x = execute(d, s, i); if (!x) continue;
+          const estimatedCostR = costR(x.entry, x.R);
+          if (maxCostR != null && estimatedCostR > maxCostR) {
+            if (i === d.n - 2) blocked.push({sym, tf, blocked: 'Estimated trading cost is too high for this stop distance', costR: round(estimatedCostR), maxCostR});
+            continue;
+          }
+          const tickRow = tickBySymbol.get(sym), book = bookBySymbol.get(sym);
+          const quoteVolume = +(tickRow?.quoteVolume || 0);
+          const bid = +(book?.bidPrice || 0), ask = +(book?.askPrice || 0);
+          const spreadBps = bid > 0 && ask >= bid ? ((ask - bid) / ((ask + bid) / 2)) * 10000 : null;
+          let liquidityReason = '';
+          if (quoteVolume < minQuoteVolumeUsd) liquidityReason = '24h quote volume is below the configured minimum';
+          else if (spreadBps == null && requireLiveBook) liquidityReason = 'Live bid/ask spread is unavailable';
+          else if (spreadBps != null && spreadBps > maxSpreadBps) liquidityReason = 'Live bid/ask spread is wider than the configured limit';
+          const tradeable = !liquidityReason;
           const r = simulate(d, x, x.k0, d.n - 1), p = d.c[d.n - 1], prog = (p - x.entry) * x.dir / x.R;
           let status = r.plan ? ({loss: 'sl', win: 'tp', be: 'be'}[r.plan.res]) : r.part ? 'tp1' : 'active';
           if (status === 'active' && prog > CONF.entryTolR) status = 'missed';
           const k0 = Math.max(0, d.n - 80), candles = [];
           for (let k = k0; k < d.n; k++) candles.push([d.t[k], round(d.o[k]), round(d.h[k]), round(d.l[k]), round(d.c[k])]);
-          setups.push({...s, i: undefined, sigClose: round(s.entry), entry: x.entry, R: x.R, tp1: x.tp1, tp2: x.tp2, sym, tf, age: d.n - 2 - i, status, t0: d.t[x.k0], candles});
+          setups.push({
+            ...s, i: undefined, sigClose: round(s.entry), entry: x.entry, R: x.R,
+            tp1: x.tp1, tp2: x.tp2, sym, tf, age: d.n - 2 - i, status,
+            t0: d.t[x.k0], candles, marketRegime: marketRegime.name,
+            costR: round(estimatedCostR), quoteVolume: round(quoteVolume),
+            spreadBps: spreadBps == null ? null : round(spreadBps),
+            tradeable, liquidityReason, stopAtrMult: round(x.R / s.atr), stopMethod: s.stopMethod
+          });
+          if (!tradeable && i === d.n - 2) blocked.push({sym, tf, blocked: liquidityReason, spreadBps: spreadBps == null ? null : round(spreadBps), quoteVolume: round(quoteVolume)});
           break;
         }
       }
@@ -299,7 +366,12 @@ async function scanMarket(get, opts = {}) {
     for (const k of ['entry', 'sl', 'R', 'tp1', 'tp2', 'wall', 'atr']) if (s[k] != null) s[k] = round(s[k]);
     if (s.adx != null) s.adx = Math.round(s.adx);
   }
-  return {t: Date.now(), market, syms, setups, blocked, stats, coins: ok, btc, prices, chg, filters, data: opts.keepData ? data : undefined};
+  return {
+    t: Date.now(), market, syms, setups, blocked, stats, coins: ok, btc, prices, chg, filters,
+    marketRegime, maxCostR,
+    liquidity: {verified: liquidityVerified, requireLiveBook, minQuoteVolumeUsd, maxSpreadBps, excludedSymbols: [...excludedSymbols]},
+    data: opts.keepData ? data : undefined
+  };
 }
 
 /* ---------- funding rate + open interest (Binance USD-M futures) ----------
@@ -355,5 +427,61 @@ function resolveRecord(rec, d, now = Date.now()) {
   return r.part ? Object.assign(out, {status: 'tp1'}) : (r.full ? out : null);
 }
 
-return {CONF, TF, TFS, BASE, TREND, STABLE, PATHS, ema, sma, rsi, atr, macdH, adx, prep, mapDir, structure, sweep, retest, sig, execute, simulate, backtest, addStat, costR, makeCtx, universe, scanMarket, applyDerivs, applyNews, parseFF, resolveRecord, pool};
+/* Incremental 1-minute tracking using fully closed candles. Ambiguous bars resolve adverse-first. */
+function resolveIntrabarRecord(rec, raw, now = Date.now()) {
+  const startAt = +(rec.rec ?? rec.opened ?? 0);
+  if (!(startAt > 0) || !(rec.R > 0) || !Array.isArray(raw)) return {state: rec.monitorState || null, part: false, plan: null, full: null};
+  const state = Object.assign({
+    part: rec.status === 'tp1' || !!rec.tp1Hit,
+    lastCloseAt: +(rec.lastMonitoredAt || 0), lastPrice: null,
+    plan: rec.status && !['open', 'tp1'].includes(rec.status) ? {status: rec.status, r: +(rec.r || 0), at: rec.closedAt || null} : null,
+    full: rec.rFull != null ? {res: rec.fullRes || 'E', r: +rec.rFull, at: rec.closedAt || null} : null
+  }, rec.monitorState || {});
+  const dir = rec.dir > 0 ? 1 : -1, entry = +rec.entry, stop = +rec.sl, risk = +rec.R;
+  if (!(entry > 0 && stop > 0 && risk > 0)) return {state, part: !!state.part, plan: state.plan, full: state.full};
+  const tp1 = +(rec.tp1 ?? entry + dir * CONF.partial * risk);
+  const tp2 = +(rec.tp2 ?? entry + dir * CONF.rr * risk);
+  const expiresAt = startAt + TF[rec.tf].hold * TF[rec.tf].ms;
+  const cost = costR(entry, risk), firstOpen = Math.ceil(startAt / 60000) * 60000;
+  for (const k of raw) {
+    if (!Array.isArray(k)) continue;
+    const openAt = +k[0], high = +k[2], low = +k[3], close = +k[4], closeAt = +k[6];
+    if (openAt < firstOpen || closeAt <= state.lastCloseAt || closeAt > now) continue;
+    if (![openAt, high, low, close, closeAt].every(Number.isFinite)) continue;
+    const stopHit = dir > 0 ? low <= stop : high >= stop;
+    const beHit = dir > 0 ? low <= entry : high >= entry;
+    const tp1Hit = dir > 0 ? high >= tp1 : low <= tp1;
+    const tp2Hit = dir > 0 ? high >= tp2 : low <= tp2;
+    if (!state.full) {
+      if (stopHit) state.full = {res: 'L', r: +(-1 - cost).toFixed(3), at: closeAt};
+      else if (tp2Hit) state.full = {res: 'W', r: +(CONF.rr - cost).toFixed(3), at: closeAt};
+    }
+    if (!state.plan) {
+      if (!state.part) {
+        if (stopHit) state.plan = {status: 'loss', r: +(-1 - cost).toFixed(3), at: closeAt};
+        else if (!(beHit && (tp1Hit || tp2Hit)) && tp1Hit) {
+          state.part = true;
+          if (tp2Hit) state.plan = {status: 'win', r: +(CONF.partialPct * CONF.partial + (1 - CONF.partialPct) * CONF.rr - cost).toFixed(3), at: closeAt};
+        }
+      } else if (beHit) {
+        state.plan = {status: 'be', r: +(CONF.partialPct * CONF.partial - cost).toFixed(3), at: closeAt};
+      } else if (tp2Hit) {
+        state.plan = {status: 'win', r: +(CONF.partialPct * CONF.partial + (1 - CONF.partialPct) * CONF.rr - cost).toFixed(3), at: closeAt};
+      }
+    }
+    state.lastCloseAt = closeAt; state.lastPrice = close;
+    if (closeAt >= expiresAt) {
+      const moveR = (close - entry) * dir / risk;
+      if (!state.full) state.full = {res: 'E', r: +(moveR - cost).toFixed(3), at: closeAt};
+      if (!state.plan) {
+        const gross = state.part ? CONF.partialPct * CONF.partial + (1 - CONF.partialPct) * moveR : moveR;
+        state.plan = {status: 'expired', r: +(gross - cost).toFixed(3), at: closeAt};
+      }
+    }
+    if (state.plan && state.full) break;
+  }
+  return {state, part: !!state.part, plan: state.plan, full: state.full};
+}
+
+return {CONF, TF, TFS, BASE, TREND, STABLE, PATHS, ema, sma, rsi, atr, macdH, adx, prep, mapDir, structure, sweep, retest, sig, execute, simulate, backtest, addStat, costR, makeCtx, universe, scanMarket, applyDerivs, applyNews, parseFF, resolveRecord, resolveIntrabarRecord, pool};
 });

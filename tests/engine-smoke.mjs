@@ -60,4 +60,24 @@ assert.equal(short.R, 2.5);
 // An open that ran further than the entry tolerance (0.3R) is not taken.
 assert.equal(E.execute({...executionData, o: [100, 101]}, {dir: 1, entry: 100, sl: 98, R: 2}, 0), null);
 
+assert.ok(E.costR(100, 0.1) > E.costR(100, 2));
+assert.ok(E.costR(100, 2) > 0);
+const universe = E.universe([
+  {symbol:'BTCUSDT',count:1000,quoteVolume:100000000,closeTime:Date.now()},
+  {symbol:'NVDABUSDT',count:1000,quoteVolume:100000000,closeTime:Date.now()},
+  {symbol:'TINYUSDT',count:10,quoteVolume:1000,closeTime:Date.now()},
+  {symbol:'USDCUSDT',count:1000,quoteVolume:100000000,closeTime:Date.now()}
+]);
+assert.deepEqual(universe.map(x=>x.symbol),['BTCUSDT']);
+const minute=(time,high,low,close,closeAt)=>[time,100,high,low,close,1,closeAt];
+const rec={sym:'BTCUSDT',tf:'15m',dir:1,entry:100,sl:98,R:2,tp1:103,tp2:106,rec:1000,status:'open'};
+const ambiguous=E.resolveIntrabarRecord(rec,[minute(60000,106,98,103,119999)],120000);
+assert.equal(ambiguous.plan.status,'loss'); assert.equal(ambiguous.full.res,'L');
+const tie=E.resolveIntrabarRecord(rec,[minute(60000,103.2,99.9,102,119999)],120000);
+assert.equal(tie.part,false);
+const partial=E.resolveIntrabarRecord(rec,[minute(60000,103.2,100.2,102,119999)],120000);
+assert.equal(partial.part,true);
+const be=E.resolveIntrabarRecord({...rec,monitorState:partial.state,lastMonitoredAt:partial.state.lastCloseAt,status:'tp1',tp1Hit:true},[minute(120000,102,99.9,100.1,179999)],180000);
+assert.equal(be.plan.status,'be');
+assert.ok(Math.abs(be.plan.r-(0.75-E.costR(100,2)))<1e-9);
 console.log('Engine smoke tests passed.');

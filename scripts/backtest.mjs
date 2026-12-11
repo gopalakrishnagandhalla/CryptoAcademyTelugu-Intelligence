@@ -62,7 +62,10 @@ async function main() {
   if (pm.note) log(pm.note);
   pace(process.env.CAT_NOPACE ? 0 : market === 'futures' ? 250 : 120);
   const tick = await get(P.tick);
-  const syms = ['BTCUSDT', ...E.universe(tick).sort((a, b) => b.quoteVolume - a.quoteVolume).map(t => t.symbol).filter(s => s !== 'BTCUSDT')].slice(0, BT.coins);
+  const syms = ['BTCUSDT', ...E.universe(tick, {
+    minQuoteVolumeUsd: CFG.universe?.minQuoteVolumeUsd,
+    excludedSymbols: CFG.universe?.excludedSymbols
+  }).sort((a, b) => b.quoteVolume - a.quoteVolume).map(t => t.symbol).filter(s => s !== 'BTCUSDT')].slice(0, BT.coins);
   log(`market ${market}, ${syms.length} coins, ${BT.months} months`);
 
   /* load everything once */
@@ -88,11 +91,11 @@ async function main() {
   /* window start per timeframe (trades before it are warm-up and ignored) and the walk-forward cut */
   const now = Date.now(), win = {}, cut = {};
   for (const tf of E.TFS) { const d = BTC[tf], first = d.t[Math.min(d.n - 1, d.start)]; win[tf] = SPAN[tf] ? Math.max(first, now - SPAN[tf]) : first; cut[tf] = win[tf] + (now - win[tf]) * (1 - BT.oosShare); }
-  function run(filters) {
+  function run(filters, maxCostR = null) {
     const all = [];
     for (const [sym, D] of Object.entries(DATA)) for (const tf of E.TFS) {
       const c = CTX[sym + tf], ctxAt = i => ({hd: c.hd[i], hd2: c.hd2 ? c.hd2[i] : null, bd: c.bd ? c.bd[i] : 0, isBTC: c.isBTC, f: filters});
-      for (const t of E.backtest(D[tf], ctxAt, E.TF[tf], {fund: FUND[sym]})) if (t.t >= win[tf]) all.push({...t, sym, tf});
+      for (const t of E.backtest(D[tf], ctxAt, E.TF[tf], {fund: FUND[sym], maxCostR})) if (t.t >= win[tf]) all.push({...t, sym, tf});
     }
     return all;
   }
@@ -109,7 +112,21 @@ async function main() {
     const on = gainIS >= BT.minGainR && gainOOS >= BT.minGainR && (j.oos.n || 0) >= Math.max(BT.minOosTrades, 0.25 * (bJ.oos.n || 0));
     enabled[f] = on; tests.push({filter: f, base: bJ, with: j, gainIS: +gainIS.toFixed(3), gainOOS: +gainOOS.toFixed(3), on});
   }
-  const final = Object.values(enabled).some(Boolean) ? (log('running final…'), run(enabled)) : base;
+  const signalFiltered = Object.values(enabled).some(Boolean) ? run(enabled) : base;
+  const signalJudge = judge(signalFiltered);
+  const costCapTests = [];
+  let selectedCostR = null, bestCostOos = -Infinity;
+  for (const cap of (BT.costRThresholds || [0.15, 0.25, 0.35, 0.5])) {
+    log(`testing cost-to-risk cap ${cap}R…`);
+    const candidate = run(enabled, cap), j = judge(candidate);
+    const gainIS = (j.is.avgR || 0) - (signalJudge.is.avgR || 0);
+    const gainOOS = (j.oos.avgR || 0) - (signalJudge.oos.avgR || 0);
+    const enough = (j.oos.n || 0) >= Math.max(BT.minOosTrades, 0.25 * (signalJudge.oos.n || 0));
+    const on = enough && gainIS >= BT.minGainR && gainOOS >= BT.minGainR;
+    costCapTests.push({maxCostR:cap,base:signalJudge,with:j,gainIS:+gainIS.toFixed(3),gainOOS:+gainOOS.toFixed(3),on});
+    if (on && j.oos.avgR > bestCostOos) { bestCostOos = j.oos.avgR; selectedCostR = cap; }
+  }
+  const final = run(enabled, selectedCostR);
 
   /* ---- per rule / timeframe ---- */
   const combos = {};
@@ -128,8 +145,15 @@ async function main() {
   const out = {
     t: now, market, note: pm.note, coins: Object.keys(DATA).length, months: BT.months,
     window: Object.fromEntries(E.TFS.map(tf => [tf, {from: win[tf], cut: cut[tf]}])),
-    costs: {costPct: E.CONF.costPct, funding: market === 'futures'},
+    costs: {assumedPerSidePct: E.CONF.costPct, funding: market === 'futures', historicalSpreadModeled: false},
+    universe: {
+      minQuoteVolumeUsd: CFG.universe?.minQuoteVolumeUsd ?? E.CONF.minQuoteVolumeUsd,
+      excludedSymbols: CFG.universe?.excludedSymbols || E.CONF.excludedSymbols,
+      selectionBasis: 'current 24h quote volume; historical universe survivorship bias remains'
+    },
     filters: {enabled, tests},
+    maxCostR: selectedCostR,
+    costSelection: {maxCostR:selectedCostR,tests:costCapTests},
     combos,
     all: stats(final), validOnly: stats(valid),
     byTf: group(t => t.tf), byType: group(t => t.type), byRegime: group(t => regimeAt(t.t)),
