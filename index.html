@@ -183,7 +183,12 @@ async function run(force) {
   try {
     st.textContent = t('set.finding'); bar.style.width = '3%';
     BT = await getBacktest();
-    const sc = await getScan((d, n) => { bar.style.width = (3 + 97 * d / n) + '%'; st.textContent = t('set.scanning', {d, n}); }, force);
+    let note = '';
+    const sc = await getScan((d, n) => { bar.style.width = (3 + 97 * d / n) + '%'; st.textContent = note + t('set.scanning', {d, n}); }, force, old => {
+      header(old); render();
+      note = t('set.src.stale', {time: hhmm(old.t), age: ago(Date.now() - old.t)}) + ' ';
+      st.textContent = note;
+    });
     header(sc); render(); notifyNew(sc);
     st.textContent = t(sc.source === 'server' ? 'set.src.server' : 'set.src.local', {n: sc.coins, time: hhmm(sc.t)});
   } catch (e) {

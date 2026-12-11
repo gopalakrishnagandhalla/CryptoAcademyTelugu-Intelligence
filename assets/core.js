@@ -104,13 +104,26 @@ async function newsEvents() {
     .filter(e => { const k = `${e.title}|${e.time}`; if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => a.time - b.time);
 }
-async function getScan(onProg, force) {
+const STALE_MAX = 12 * 36e5; // an older server scan is still shown first, for up to 12 hours
+function adoptPrices(sc) {
+  const m = sc.market || S.market;
+  for (const [k, v] of Object.entries(sc.prices || {})) { S.marketPrices[m][k] = v; if (!S.price[k] || activeMarket() === m) S.price[k] = v; }
+  for (const [k, v] of Object.entries(sc.chg || {})) if (S.chg[k] == null) S.chg[k] = v;
+}
+// onStale(sc): called with the last server scan when it is too old to trust, so the page can show it
+// at once (marked as old) while the browser runs a fresh scan.
+async function getScan(onProg, force, onStale) {
   if (!force) {
     const c = cacheGet('cat-scan-v5', CFG.rescanMin * 60000 - 20000);
     if (c) { S.scan = c; S.market = c.market || S.market; startWS(); return c; }
   }
   let sc = await serverLatest();
   if (!sc) {
+    if (onStale && !S.scan && lastServer && Date.now() - lastServer.t < STALE_MAX) {
+      const old = Object.assign({}, lastServer, {source: 'stale'});
+      S.scan = old; adoptPrices(old); startWS();
+      try { onStale(old); } catch (e) {}
+    }
     const bt = await getBacktest();
     const market = await probeMarket();
     S.market = market;
@@ -121,8 +134,7 @@ async function getScan(onProg, force) {
     E.applyNews(sc, await newsEvents(), Date.now());
   }
   S.market = sc.market || S.market;
-  for (const [k, v] of Object.entries(sc.prices || {})) { S.marketPrices[sc.market || S.market][k] = v; if (!S.price[k] || activeMarket() === (sc.market || S.market)) S.price[k] = v; }
-  for (const [k, v] of Object.entries(sc.chg || {})) if (S.chg[k] == null) S.chg[k] = v;
+  adoptPrices(sc);
   cacheSet('cat-scan-v5', sc); S.scan = sc; startWS(); return sc;
 }
 async function getHistory() { if (!CFG.dataUrl) return null; try { return await getJSON(CFG.dataUrl + 'history.json?m=' + Math.floor(Date.now() / 60000)); } catch (e) { return null; } }
