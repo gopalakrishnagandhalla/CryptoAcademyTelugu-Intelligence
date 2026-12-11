@@ -347,5 +347,5 @@ function boot(active) {
 
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document, {childList: true, subtree: true});
 
-window.CAT = {CFG, E, TF, TFS, BASE, S, RISK, $, $, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
+window.CAT = {CFG, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
 })();
