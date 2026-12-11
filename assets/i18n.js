@@ -3,6 +3,7 @@ window.CAT_TEXT = {
 en: {
   'nav.setups': 'Setups', 'nav.record': 'Track record', 'nav.gems': 'Gem finder', 'nav.earn': 'Earn', 'nav.journal': 'Journal', 'nav.risk': 'Risk guide',
   'brand.sub': 'Market Intelligence', 'lang.switch': 'తెలుగు',
+  'nav.join': 'Join Telegram', 'foot.tools': 'Tools', 'foot.learn': 'Learn & earn', 'foot.about': 'Rule-based crypto setups at 1:3 risk-reward, sized to your account, with a public track record. Built for Telugu traders.',
   'strip.connecting': 'Connecting…', 'strip.live': 'Live', 'strip.polling': 'Live (polling)', 'strip.reconnect': 'Reconnecting…', 'strip.fng': 'Fear & Greed', 'strip.dom': 'BTC dominance', 'strip.mcap': 'Total market 24h',
   'foot.edu': 'Educational only. Not financial advice.',
   'foot.risk': 'Crypto products and NFTs are unregulated and can be highly risky. There may be no regulatory recourse for any loss from such transactions. Setups are produced automatically by fixed rules and are not reviewed by a person.',
@@ -56,6 +57,7 @@ en: {
 te: {
   'nav.setups': 'సెటప్స్', 'nav.record': 'ట్రాక్ రికార్డ్', 'nav.gems': 'జెమ్ ఫైండర్', 'nav.earn': 'ఎర్న్', 'nav.journal': 'జర్నల్', 'nav.risk': 'రిస్క్ గైడ్',
   'brand.sub': 'మార్కెట్ ఇంటెలిజెన్స్', 'lang.switch': 'English',
+  'nav.join': 'టెలిగ్రామ్ లో చేరండి', 'foot.tools': 'టూల్స్', 'foot.learn': 'నేర్చుకోండి & సంపాదించండి', 'foot.about': '1:3 రిస్క్-రివార్డ్ తో రూల్స్ ఆధారిత క్రిప్టో సెటప్స్, మీ అకౌంట్ కి తగ్గ సైజ్ తో, పబ్లిక్ ట్రాక్ రికార్డ్ తో. తెలుగు ట్రేడర్స్ కోసం.',
   'strip.connecting': 'కనెక్ట్ అవుతోంది…', 'strip.live': 'లైవ్', 'strip.polling': 'లైవ్ (polling)', 'strip.reconnect': 'మళ్ళీ కనెక్ట్ అవుతోంది…', 'strip.fng': 'Fear & Greed', 'strip.dom': 'BTC డామినెన్స్', 'strip.mcap': 'మొత్తం మార్కెట్ 24h',
   'foot.edu': 'కేవలం విద్య కోసం మాత్రమే. ఇది ఫైనాన్షియల్ సలహా కాదు.',
   'foot.risk': 'క్రిప్టో ప్రొడక్ట్స్ మరియు NFTలు రెగ్యులేట్ చేయబడలేదు, చాలా రిస్క్ ఉంటుంది. నష్టం వస్తే రెగ్యులేటరీ సహాయం ఉండకపోవచ్చు. సెటప్స్ ఫిక్స్‌డ్ రూల్స్ తో ఆటోమేటిక్‌గా వస్తాయి, ఎవరూ చెక్ చేయరు.',

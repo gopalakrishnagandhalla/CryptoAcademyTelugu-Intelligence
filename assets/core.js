@@ -247,19 +247,31 @@ async function openImage(s) {
 const PAGES = [['index.html', 'nav.setups', 'setups'], ['record.html', 'nav.record', 'record'], ['gems.html', 'nav.gems', 'gems'], ['earn.html', 'nav.earn', 'earn'], ['journal.html', 'nav.journal', 'journal'], ['risk.html', 'nav.risk', 'risk']];
 function shell(active) {
   const top = $('#top');
+  const ICO = {
+    tg: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.3 18.7 19.4c-.2 1.1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.4-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.3 13 1.5 11.5c-1-.3-1-1 .2-1.5L20.6 2.8c.9-.3 1.6.2 1.3 1.5z"/></svg>',
+    yt: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12 31 31 0 0 0 1 16.8a3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15.1V8.9l5.8 3.1-5.8 3.1z"/></svg>'
+  };
+  const logo = (n = 36) => `<svg width="${n}" height="${n}" viewBox="0 0 36 36" aria-hidden="true"><defs><linearGradient id="lg${n}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38d0f5"/><stop offset="1" stop-color="#16c784"/></linearGradient></defs><rect width="36" height="36" rx="10" fill="#0e151d"/><rect x=".5" y=".5" width="35" height="35" rx="9.5" fill="none" stroke="url(#lg${n})" stroke-opacity=".55"/><path d="M10 9v18M18 7v22M26 11v14" stroke="#41505f" stroke-width="1.5" stroke-linecap="round"/><rect x="7.5" y="15" width="5" height="9" rx="1.2" fill="#f6465d"/><rect x="15.5" y="10" width="5" height="13" rx="1.2" fill="url(#lg${n})"/><rect x="23.5" y="13" width="5" height="8" rx="1.2" fill="#16c784"/></svg>`;
   if (top) top.innerHTML = `<div class="wrap bar">
-  <a class="brand" href="index.html"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="8" fill="#18242a"/><path d="M9 8v18M17 6v22M25 10v14" stroke="#8b9ca4" stroke-width="1.6"/><rect x="6.5" y="13" width="5" height="9" rx="1" fill="#ff5d61"/><rect x="14.5" y="9" width="5" height="12" rx="1" fill="#22c47e"/><rect x="22.5" y="12" width="5" height="8" rx="1" fill="#22c47e"/></svg><span><b>${esc(CFG.brand)}</b><small>${t('brand.sub')}</small></span></a>
-  <nav class="nav">${PAGES.map(p => `<a href="${p[0]}"${p[2] === active ? ' aria-current="page"' : ''}>${t(p[1])}</a>`).join('')}</nav>
-  <button type="button" class="lang" id="langBtn">${t('lang.switch')}</button></div>
+  <a class="brand" href="index.html">${logo(36)}<span><b>${esc(CFG.brand)}</b><small>${t('brand.sub')}</small></span></a>
+  <nav class="nav" aria-label="Main">${PAGES.map(p => `<a href="${p[0]}"${p[2] === active ? ' aria-current="page"' : ''}>${t(p[1])}</a>`).join('')}</nav>
+  <button type="button" class="lang" id="langBtn">${t('lang.switch')}</button>
+  ${CFG.telegramUrl ? `<a class="cta" href="${esc(CFG.telegramUrl)}" target="_blank" rel="noopener">${ICO.tg}<span>${t('nav.join')}</span></a>` : ''}</div>
   <div class="strip"><div class="wrap">
   <div><i class="live" id="liveDot"></i><span id="liveTxt">${t('strip.connecting')}</span></div>
   ${['BTC', 'ETH', 'SOL', 'BNB'].map(c => `<div><span>${c}</span><b class="num" data-p="${c}USDT">–</b> <span class="num" data-c="${c}USDT"></span></div>`).join('')}
   <div><span>${t('strip.fng')}</span><b class="num" id="fng">–</b></div><div><span>${t('strip.dom')}</span><b class="num" id="dom">–</b></div><div><span>${t('strip.mcap')}</span><b class="num" id="mcap">–</b></div></div></div>`;
   $('#langBtn')?.addEventListener('click', () => { store.set('cat-lang', LANG === 'en' ? 'te' : 'en'); location.reload(); });
   const ft = $('#foot');
-  const links = [CFG.youtubeUrl && `<a href="${esc(CFG.youtubeUrl)}" target="_blank" rel="noopener">YouTube</a>`, CFG.telegramUrl && `<a href="${esc(CFG.telegramUrl)}" target="_blank" rel="noopener">Telegram</a>`].filter(Boolean).join(' · ');
-  if (ft) ft.innerHTML = `<div class="wrap"><p><b style="color:var(--ink)">${t('foot.edu')}</b> ${t('foot.risk')}</p><p>${t('foot.tax')}</p>
-  <p style="margin:0">${t('foot.data')} © ${new Date().getFullYear()} ${esc(CFG.brand)}${links ? ' · ' + links : ''}</p></div>`;
+  const soc = [CFG.youtubeUrl && `<a href="${esc(CFG.youtubeUrl)}" target="_blank" rel="noopener">${ICO.yt}YouTube</a>`, CFG.telegramUrl && `<a href="${esc(CFG.telegramUrl)}" target="_blank" rel="noopener">${ICO.tg}Telegram</a>`].filter(Boolean).join('');
+  if (ft) ft.innerHTML = `<div class="wrap">
+  <div class="fgrid">
+   <div class="fabout"><a class="brand" href="index.html">${logo(32)}<span><b>${esc(CFG.brand)}</b><small>${t('brand.sub')}</small></span></a><p>${t('foot.about')}</p>${soc ? `<div class="fsoc">${soc}</div>` : ''}</div>
+   <div><h4>${t('foot.tools')}</h4><ul>${PAGES.slice(0, 3).map(p => `<li><a href="${p[0]}">${t(p[1])}</a></li>`).join('')}</ul></div>
+   <div><h4>${t('foot.learn')}</h4><ul>${PAGES.slice(3).map(p => `<li><a href="${p[0]}">${t(p[1])}</a></li>`).join('')}</ul></div>
+  </div>
+  <div class="flegal"><p><b>${t('foot.edu')}</b> ${t('foot.risk')}</p><p>${t('foot.tax')}</p>
+  <div class="fbot"><span>© ${new Date().getFullYear()} ${esc(CFG.brand)}</span><span>${t('foot.data')}</span></div></div></div>`;
 }
 function boot(active) {
   shell(active); applyI18n(); seedPrices(); market(); startWS();
