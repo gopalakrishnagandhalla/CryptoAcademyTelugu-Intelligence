@@ -62,11 +62,16 @@ function cacheGet(k, ttl) { try { const v = JSON.parse(sessionStorage.getItem(k)
 function cacheSet(k, d) { try { sessionStorage.setItem(k, JSON.stringify({t: Date.now(), d})); } catch (e) {} }
 
 /* ---------- scan data: server first, browser scan as fallback ---------- */
-const S = {price: {}, chg: {}, scan: null, bt: undefined};
+const S = {price: {}, chg: {}, scan: null, bt: undefined, market: E.CONF.market || 'futures'};
+const activeMarket = () => (S.scan && S.scan.market) || S.market || E.CONF.market || 'futures';
+const marketPath = (kind, market = activeMarket()) => {
+  const p = E.PATHS[market] || E.PATHS.futures;
+  return kind === 'klines' ? p.kl : kind === 'ticker24' ? p.tick : (market === 'futures' ? '/fapi/v1/ticker/price' : '/api/v3/ticker/price');
+};
 let lastServer = null;
 async function serverLatest() {
   if (!CFG.dataUrl) return null;
-  try { const j = await getJSON(CFG.dataUrl + 'latest.json?m=' + Math.floor(Date.now() / 60000)); if (j && j.setups) { lastServer = j; if (Date.now() - j.t < 25 * 60000) { j.source = 'server'; return j; } } } catch (e) {}
+  try { const j = await getJSON(CFG.dataUrl + 'latest.json?m=' + Math.floor(Date.now() / 60000)); if (j && j.setups) { lastServer = j; if (Date.now() - j.t < 25 * 60000) { j.source = 'server'; S.market = j.market || S.market; return j; } } } catch (e) {}
   return null;
 }
 async function getBacktest() {
@@ -76,25 +81,38 @@ async function getBacktest() {
 }
 /* news for the browser scan: the server's list (even if its scan is old), the site's own events file, then the public calendar */
 async function newsEvents() {
-  const now = Date.now(); let ev = (lastServer && lastServer.events) || [];
+  const now = Date.now();
+  const serverFresh = lastServer && now - lastServer.t < 25 * 60000;
+  let ev = serverFresh && Array.isArray(lastServer.events) ? [...lastServer.events] : [];
   try { for (const e of await getJSON('data/events.json')) { const t = Date.parse(e.time); if (isFinite(t)) ev.push({title: e.title, time: t}); } } catch (e) {}
-  if (!lastServer) { try { ev = ev.concat(E.parseFF(await getJSON('https://nfs.faireconomy.media/ff_calendar_thisweek.json', 8000))); } catch (e) {} }
-  return ev.filter(e => e.time > now - 864e5 && e.time < now + 7 * 864e5).sort((a, b) => a.time - b.time);
+  // Do not let an old server snapshot suppress the public calendar fallback.
+  if (!serverFresh || !ev.length) { try { ev = ev.concat(E.parseFF(await getJSON('https://nfs.faireconomy.media/ff_calendar_thisweek.json', 8000))); } catch (e) {} }
+  const seen = new Set();
+  return ev.filter(e => e && isFinite(+e.time) && e.time > now - 864e5 && e.time < now + 7 * 864e5)
+    .filter(e => { const k = `${e.title}|${e.time}`; if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => a.time - b.time);
 }
 async function getScan(onProg, force) {
-  if (!force) { const c = cacheGet('cat-scan-v4', CFG.rescanMin * 60000 - 20000); if (c) { S.scan = c; return c; } }
+  if (!force) {
+    const c = cacheGet('cat-scan-v5', CFG.rescanMin * 60000 - 20000);
+    if (c) { S.scan = c; S.market = c.market || S.market; startWS(); return c; }
+  }
   let sc = await serverLatest();
   if (!sc) {
     const bt = await getBacktest();
-    let market = 'spot'; if (E.CONF.market === 'futures') { try { await bget('/fapi/v1/ping'); market = 'futures'; } catch (e) {} }
+    let market = E.CONF.market || 'futures';
+    if (market === 'futures') { try { await bget('/fapi/v1/ping'); } catch (e) { market = 'spot'; } }
+    S.market = market;
     sc = await E.scanMarket(bget, {market, onProg, filters: bt?.filters?.enabled, validation: bt});
     delete sc.data; sc.source = 'local';
-    try { await E.applyDerivs(sc, bget); } catch (e) { sc.derivs = false; }
+    if (market === 'futures') { try { await E.applyDerivs(sc, bget); } catch (e) { sc.derivs = false; } }
+    else sc.derivs = false;
     E.applyNews(sc, await newsEvents(), Date.now());
   }
+  S.market = sc.market || S.market;
   for (const [k, v] of Object.entries(sc.prices || {})) if (!S.price[k]) S.price[k] = v;
   for (const [k, v] of Object.entries(sc.chg || {})) if (S.chg[k] == null) S.chg[k] = v;
-  cacheSet('cat-scan-v4', sc); S.scan = sc; return sc;
+  cacheSet('cat-scan-v5', sc); S.scan = sc; startWS(); return sc;
 }
 async function getHistory() { if (!CFG.dataUrl) return null; try { return await getJSON(CFG.dataUrl + 'history.json?m=' + Math.floor(Date.now() / 60000)); } catch (e) { return null; } }
 const btOf = (stats, tf, type) => { const b = stats[tf + '|' + type]; return b && b.w + b.l ? {wr: b.w / (b.w + b.l), n: b.w + b.l, avg: b.n ? b.net / b.n : 0, b} : null; };
@@ -115,35 +133,66 @@ const watch = new Set(store.get('cat-watch', []));
 const toggleWatch = sym => { watch.has(sym) ? watch.delete(sym) : watch.add(sym); store.set('cat-watch', [...watch]); return watch.has(sym); };
 function paperBook() { return Object.assign({start: 10000, trades: []}, store.get('cat-paper', {})); }
 function paperOpen(s) {
+  if (!s || s.status !== 'active' || s.paused || (s.age ?? 99) > 1) return false;
   const b = paperBook(); if (b.trades.some(x => x.id === s.id)) return false;
+  const market = activeMarket(), p = S.price[s.sym];
+  // Never substitute a stale signal close for a missing live executable price.
+  if (!(Number.isFinite(p) && p > 0)) return false;
+  const R = (p - s.sl) * s.dir;
+  if (!(R > 0) || !(s.R > 0) || (p - s.entry) * s.dir > E.CONF.entryTolR * s.R) return false;
   const bal = b.start + b.trades.filter(x => x.status !== 'open').reduce((a, x) => a + (x.pnl || 0), 0);
-  const k = riskCalc(s.entry, s.sl, {acct: bal, pct: RISK.pct, lev: RISK.lev});
-  const p = S.price[s.sym] || s.entry, R = (p - s.sl) * s.dir; if (!(R > 0)) return false;
-  b.trades.unshift({id: s.id, sym: s.sym, tf: s.tf, dir: s.dir, type: s.type, entry: p, sl: s.sl, R, tp1: p + s.dir * E.CONF.partial * R, tp2: p + s.dir * E.CONF.rr * R, opened: Date.now(), rec: Date.now(), t: s.t, size: k.size, risk: k.risk, status: 'open'});
+  const k = riskCalc(p, s.sl, {acct: bal, pct: RISK.pct, lev: RISK.lev});
+  const qty = k.size / p, grossRiskUsd = qty * R;
+  if (!(qty > 0) || !(grossRiskUsd > 0)) return false;
+  const now = Date.now();
+  b.trades.unshift({
+    id: s.id, sym: s.sym, tf: s.tf, dir: s.dir, type: s.type, market,
+    signalEntry: s.entry, entry: p, sl: s.sl, R,
+    tp1: p + s.dir * E.CONF.partial * R, tp2: p + s.dir * E.CONF.rr * R,
+    opened: now, rec: now, t: s.t, size: k.size, qty, grossRiskUsd,
+    risk: k.risk, estimatedFees: k.fees, status: 'open', tp1Hit: false
+  });
   store.set('cat-paper', b); return true;
 }
 
 /* ---------- live prices ---------- */
-let ws, wsTries = 0, pollT; const tickFns = [];
+let ws, wsTries = 0, pollT, wsMarket = null; const tickFns = [];
 function setLive(on, k) { const d = $('#liveDot'), x = $('#liveTxt'); if (d) d.className = 'live' + (on ? ' on' : ''); if (x) x.textContent = t(k); }
 function startWS() {
-  if (ws && ws.readyState <= 1) return;
-  const hosts = ['wss://data-stream.binance.vision/ws/!miniTicker@arr', 'wss://stream.binance.com:9443/ws/!miniTicker@arr'];
-  try { ws = new WebSocket(hosts[wsTries % 2]); } catch (e) { poll(); return; }
-  ws.onopen = () => { wsTries = 0; clearInterval(pollT); pollT = null; setLive(true, 'strip.live'); };
-  ws.onmessage = ev => { try { for (const x of JSON.parse(ev.data)) { const c = +x.c, o = +x.o; S.price[x.s] = c; if (o) S.chg[x.s] = (c - o) / o * 100; } } catch (e) {} };
-  ws.onclose = () => { setLive(false, 'strip.reconnect'); wsTries++; if (wsTries > 3) poll(); setTimeout(startWS, Math.min(30000, 2000 * wsTries)); };
+  const market = activeMarket();
+  if (ws && ws.readyState <= 1 && wsMarket === market) return;
+  if (ws && wsMarket !== market) { const old = ws; ws = null; old.onclose = null; try { old.close(); } catch (e) {} }
+  wsMarket = market;
+  const hosts = market === 'futures'
+    ? ['wss://fstream.binance.com/ws/!miniTicker@arr']
+    : ['wss://data-stream.binance.vision/ws/!miniTicker@arr', 'wss://stream.binance.com:9443/ws/!miniTicker@arr'];
+  try { const sock = new WebSocket(hosts[wsTries % hosts.length]); ws = sock;
+    sock.onopen = () => { if (ws !== sock) return; wsTries = 0; clearInterval(pollT); pollT = null; setLive(true, 'strip.live'); };
+    sock.onmessage = ev => { if (ws !== sock) return; try { for (const x of JSON.parse(ev.data)) { const c = +x.c, o = +x.o; if (Number.isFinite(c)) S.price[x.s] = c; if (o) S.chg[x.s] = (c - o) / o * 100; } } catch (e) {} };
+    sock.onerror = () => { try { sock.close(); } catch (e) {} };
+    sock.onclose = () => { if (ws !== sock) return; setLive(false, 'strip.reconnect'); wsTries++; if (wsTries >= 2) poll(); setTimeout(() => { if (!document.hidden || !ws || ws.readyState > 1) startWS(); }, Math.min(30000, 2000 * wsTries)); };
+  } catch (e) { poll(); }
 }
 function poll() {
-  if (pollT) return; setLive(true, 'strip.polling');
-  const go = async () => { try { const syms = [...new Set(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', ...(S.scan ? S.scan.syms : [])])]; const r = await bget('/api/v3/ticker/price?symbols=' + encodeURIComponent(JSON.stringify(syms))); for (const x of r) S.price[x.symbol] = +x.price; } catch (e) {} };
+  if (pollT) return; setLive(false, 'strip.polling');
+  const go = async () => { try {
+    const syms = [...new Set(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', ...(S.scan ? S.scan.syms : [])])];
+    const path = marketPath('tickerPrice');
+    const r = await bget(path + '?symbols=' + encodeURIComponent(JSON.stringify(syms)));
+    for (const x of r) if (Number.isFinite(+x.price)) S.price[x.symbol] = +x.price;
+    setLive(true, 'strip.polling');
+  } catch (e) { setLive(false, 'strip.reconnect'); } };
   go(); pollT = setInterval(go, 20000);
 }
 function paintStrip() {
-  for (const el of $$('[data-p]')) { const p = S.price[el.dataset.p]; if (p) el.textContent = fp(p); }
-  for (const el of $$('[data-c]')) { const c = S.chg[el.dataset.c]; if (c != null) { el.textContent = fpct(c); el.className = 'num ' + cls(c); } }
+  for (const el of $('[data-p]')) { const p = S.price[el.dataset.p]; if (p) el.textContent = fp(p); }
+  for (const el of $('[data-c]')) { const c = S.chg[el.dataset.c]; if (c != null) { el.textContent = fpct(c); el.className = 'num ' + cls(c); } }
 }
-async function seedPrices() { try { const r = await bget('/api/v3/ticker/24hr?symbols=' + encodeURIComponent(JSON.stringify(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT']))); for (const x of r) { S.price[x.symbol] = +x.lastPrice; S.chg[x.symbol] = +x.priceChangePercent; } paintStrip(); } catch (e) {} }
+async function seedPrices() { try {
+  const r = await bget(marketPath('ticker24') + '?symbols=' + encodeURIComponent(JSON.stringify(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT'])));
+  for (const x of r) { S.price[x.symbol] = +(x.lastPrice ?? x.price); if (x.priceChangePercent != null) S.chg[x.symbol] = +x.priceChangePercent; }
+  paintStrip();
+} catch (e) {} }
 async function market() {
   try { const f = await getJSON('https://api.alternative.me/fng/?limit=1'); const v = f.data[0]; const el = $('#fng'); el.textContent = v.value + ' · ' + v.value_classification; el.className = 'num ' + (+v.value >= 55 ? 'up' : +v.value <= 45 ? 'dn' : ''); } catch (e) {}
   try { const g = (await getJSON('https://api.coingecko.com/api/v3/global')).data; $('#dom').textContent = g.market_cap_percentage.btc.toFixed(1) + '%'; const m = g.market_cap_change_percentage_24h_usd; $('#mcap').textContent = fusd(g.total_market_cap.usd) + ' ' + fpct(m); $('#mcap').className = 'num ' + cls(m); } catch (e) {}
@@ -168,7 +217,7 @@ async function openChart(s) {
   const body = modal(`${s.sym.replace(/USDT$/, '')}/USDT · ${TF[s.tf].label} · ${s.type}`, '<div id="lwc" style="height:min(62vh,520px)"></div><p class="mut" style="font-size:14px;margin:10px 0 0">Entry (cyan), stop (red), partial and 3R target (green), swing level (amber).</p>');
   try {
     await loadLWC();
-    let raw = null; try { raw = await bget(`/api/v3/klines?symbol=${s.sym}&interval=${s.tf}&limit=300`); } catch (e) {}
+    let raw = null; try { raw = await bget(`${marketPath('klines', activeMarket())}?symbol=${s.sym}&interval=${s.tf}&limit=300`); } catch (e) {}
     const data = raw ? raw.map(k => ({time: Math.floor(k[0] / 1000), open: +k[1], high: +k[2], low: +k[3], close: +k[4]})) : s.candles.map(k => ({time: Math.floor(k[0] / 1000), open: k[1], high: k[2], low: k[3], close: k[4]}));
     const el = body.querySelector('#lwc'), L = window.LightweightCharts;
     const ch = L.createChart(el, {autoSize: true, layout: {background: {color: '#121b1f'}, textColor: '#8b9ca4'}, grid: {vertLines: {color: '#1b272d'}, horzLines: {color: '#1b272d'}}, timeScale: {timeVisible: true, borderColor: '#223139'}, rightPriceScale: {borderColor: '#223139'}});
@@ -283,5 +332,5 @@ function boot(active) {
 
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document, {childList: true, subtree: true});
 
-window.CAT = {CFG, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
+window.CAT = {CFG, E, TF, TFS, BASE, S, RISK, $, $, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
 })();
