@@ -73,7 +73,7 @@ const statusText = x => ({
   expired: 'Time limit · closed',
   closed: 'Manually closed'
 }[x.status] || 'Closed');
-const tradeMarket = x => x.market || activeMarket();
+const tradeMarket = x => x.market || 'spot'; // legacy paper trades used Spot candles before market selection was added
 const priceFor = x => {
   const m = tradeMarket(x);
   return (S.marketPrices && S.marketPrices[m] && S.marketPrices[m][x.sym]) ||
@@ -261,7 +261,7 @@ function renderJ() {
      <div class="scroll" style="margin-bottom:18px"><table><thead><tr><th colspan="5">Timeframe performance · net R</th></tr><tr><th>Timeframe</th><th class="r">Trades</th><th class="r">Win rate</th><th class="r">Avg R</th><th class="r">Total R</th></tr></thead><tbody>${tfRows||'<tr><td colspan="5" class="mut">No timeframe data yet.</td></tr>'}</tbody></table></div>`;
 
   $('#jtable tbody').innerHTML = js.map((x,i) => {
-    const pnl=pnlOf(x), costs=costOf(x), market=x.market==='spot'?'Spot':'USD-M';
+    const pnl=pnlOf(x), costs=costOf(x), market=x.market==='spot'?'Spot':x.market==='futures'?'USD-M':'Not set';
     return `<tr>
       <td class="num">${dmy(x.date)}</td><td>${market}</td>
       <td><b>${esc(x.coin)}</b> <span class="tag ${x.dir>0?'l':'s'}">${x.dir>0?'LONG':'SHORT'}</span></td>
@@ -312,7 +312,7 @@ $('#jtable').addEventListener('click', e => {
 });
 $('#jcsv').onclick = () => {
   const rows=[['date','market','coin','direction','setup','timeframe','entry','stop','exit','risk_usdt','fees_usdt','funding_paid_usdt','gross_r','net_r','gross_pnl_usdt','net_pnl_usdt','notes'],
-    ...J().map(x=>[new Date(x.date).toISOString(),x.market||'futures',x.coin,x.dir>0?'long':'short',x.type,x.tf,x.entry,x.stop,x.exit,x.risk,x.feesUsd,x.fundingUsd,grossROf(x),netROf(x),x.grossPnlUsd,pnlOf(x),x.note])];
+    ...J().map(x=>[new Date(x.date).toISOString(),x.market||'not_set',x.coin,x.dir>0?'long':'short',x.type,x.tf,x.entry,x.stop,x.exit,x.risk,x.feesUsd,x.fundingUsd,grossROf(x),netROf(x),x.grossPnlUsd,pnlOf(x),x.note])];
   const csv=rows.map(r=>r.map(v=>{
     let s=String(v??'');
     // Defend CSV consumers from formula injection in free-text fields.
