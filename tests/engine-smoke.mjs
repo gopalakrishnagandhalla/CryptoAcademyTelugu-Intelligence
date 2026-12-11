@@ -51,10 +51,13 @@ const executionData = {
   c: [101, 102], a: [2, 2]
 };
 const long = E.execute(executionData, {dir: 1, entry: 100, sl: 98, R: 2}, 0);
-assert.equal(long.entry, 101);
+assert.equal(long.entry, 100.5);
 assert.equal(long.R, 2.5);
 const short = E.execute({...executionData, o: [100, 99.5]}, {dir: -1, entry: 100, sl: 102, R: 2}, 0);
-assert.equal(short.entry, 99);
+assert.equal(short.entry, 99.5);
 assert.equal(short.R, 2.5);
+
+// An open that ran further than the entry tolerance (0.3R) is not taken.
+assert.equal(E.execute({...executionData, o: [100, 101]}, {dir: 1, entry: 100, sl: 98, R: 2}, 0), null);
 
 console.log('Engine smoke tests passed.');
