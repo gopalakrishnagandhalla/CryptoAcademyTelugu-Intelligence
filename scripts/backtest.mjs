@@ -1,13 +1,13 @@
 // Crypto Academy Telugu · deep backtest (runs once a day)
-// 12+ months of candles, next-candle-open entries, the half-at-1.5R plan, fees + slippage + funding.
+// Bitget USDT-M futures candles, next-candle-open entries, the half-at-1R plan, fees + slippage + funding.
 // Walk-forward: the older part of the data (in-sample) and the newest part (out-of-sample) are judged separately.
-// A rule/timeframe is switched ON only if it made money in BOTH parts; a filter is switched on only if it improved both.
+// A rule/timeframe is switched ON only if it made money in BOTH parts; a cost cap only if it improved both.
 // Usage: node scripts/backtest.mjs --out <folder>
 import {createRequire} from 'node:module';
 import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {get, pace, pickMarket} from './binance.mjs';
+import {get, pace, pickMarket} from './exchange.mjs';
 
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -21,8 +21,18 @@ const DAY = 864e5;
 
 /* candles needed per timeframe: the test window plus warm-up for the slow EMA */
 const SPAN = {'15m': BT.months * 30.5 * DAY, '1h': BT.months * 30.5 * DAY, '4h': Math.max(BT.months, 24) * 30.5 * DAY, '1d': 36 * 30.5 * DAY, '1w': 0};
+/* weekly candles (Monday 00:00 UTC) built from daily ones, so 1W covers the whole daily history */
+function weekly(rows) {
+  const out = [];
+  for (const r of rows) {
+    const t = +r[0], wk = t - ((new Date(t).getUTCDay() + 6) % 7) * DAY, L = out[out.length - 1];
+    if (L && L[0] === wk) { L[2] = Math.max(L[2], +r[2]); L[3] = Math.min(L[3], +r[3]); L[4] = +r[4]; L[5] += +r[5]; }
+    else out.push([wk, +r[1], +r[2], +r[3], +r[4], +r[5], wk + 7 * DAY - 1]);
+  }
+  return out;
+}
 async function history(P, market, sym, tf) {
-  const cfg = E.TF[tf], lim = market === 'futures' ? 1500 : 1000;
+  const cfg = E.TF[tf], lim = 1000;
   if (!SPAN[tf]) return get(`${P.kl}?symbol=${sym}&interval=${tf}&limit=${lim}`);
   let start = Date.now() - SPAN[tf] - (cfg.s + 30) * cfg.ms; const out = [];
   for (let n = 0; n < 60; n++) {
@@ -72,7 +82,9 @@ async function main() {
   const DATA = {}, FUND = {};
   for (const [n, sym] of syms.entries()) {
     try {
-      const D = {}; for (const tf of E.TFS) D[tf] = E.prep(await history(P, market, sym, tf), E.TF[tf]);
+      const D = {}, raw1d = await history(P, market, sym, '1d');
+      D['1d'] = E.prep(raw1d, E.TF['1d']); D['1w'] = E.prep(weekly(raw1d), E.TF['1w']);
+      for (const tf of E.TFS) if (!D[tf]) D[tf] = E.prep(await history(P, market, sym, tf), E.TF[tf]);
       DATA[sym] = D;
       if (market === 'futures') { try { FUND[sym] = await fundingHistory(sym); } catch (e) { FUND[sym] = []; } }
     } catch (e) { log('skip', sym, e.message); }
@@ -82,37 +94,24 @@ async function main() {
   /* BTC daily regime at a time t: bull / bear / sideways */
   const bd = BTC['1d'], regimeAt = t => { let lo = 0, hi = bd.n - 1, j = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (bd.ct[m] <= t) { j = m; lo = m + 1; } else hi = m - 1; } if (j < 0 || isNaN(bd.es[j])) return 'sideways'; return bd.c[j] > bd.es[j] && bd.em[j] > bd.es[j] ? 'bull' : bd.c[j] < bd.es[j] && bd.em[j] < bd.es[j] ? 'bear' : 'sideways'; };
 
-  /* direction arrays once per coin/timeframe */
+  /* trend context (next timeframe up, BTC, BTC daily regime) once per coin/timeframe */
   const CTX = {};
-  for (const [sym, D] of Object.entries(DATA)) for (const tf of E.TFS) {
-    const cfg = E.TF[tf], d = D[tf], up = cfg.htf, up2 = up ? E.TF[up].htf : null, isBTC = sym === 'BTCUSDT';
-    CTX[sym + tf] = {hd: E.mapDir(d, up ? D[up] : null, false), hd2: up2 ? E.mapDir(d, D[up2], false) : null, bd: isBTC ? null : E.mapDir(d, BTC[tf], true), isBTC};
-  }
+  for (const [sym, D] of Object.entries(DATA)) for (const tf of E.TFS) CTX[sym + tf] = E.makeCtx(D, BTC, tf, sym === 'BTCUSDT', E.CONF.filters, false);
   /* window start per timeframe (trades before it are warm-up and ignored) and the walk-forward cut */
   const now = Date.now(), win = {}, cut = {};
   for (const tf of E.TFS) { const d = BTC[tf], first = d.t[Math.min(d.n - 1, d.start)]; win[tf] = SPAN[tf] ? Math.max(first, now - SPAN[tf]) : first; cut[tf] = win[tf] + (now - win[tf]) * (1 - BT.oosShare); }
   function run(filters, maxCostR = null) {
     const all = [];
     for (const [sym, D] of Object.entries(DATA)) for (const tf of E.TFS) {
-      const c = CTX[sym + tf], ctxAt = i => ({hd: c.hd[i], hd2: c.hd2 ? c.hd2[i] : null, bd: c.bd ? c.bd[i] : 0, isBTC: c.isBTC, f: filters});
-      for (const t of E.backtest(D[tf], ctxAt, E.TF[tf], {fund: FUND[sym], maxCostR})) if (t.t >= win[tf]) all.push({...t, sym, tf});
+      for (const t of E.backtest(D[tf], CTX[sym + tf], E.TF[tf], {fund: FUND[sym], maxCostR})) if (t.t >= win[tf]) all.push({...t, sym, tf});
     }
     return all;
   }
   const judge = tr => { const by = {}; for (const tf of E.TFS) { const x = split(tr.filter(t => t.tf === tf), cut[tf]); (by.is = by.is || []).push(...x.is); (by.oos = by.oos || []).push(...x.oos); } return {is: stats(by.is), oos: stats(by.oos)}; };
 
-  /* ---- filter tests: each one against the base, in both halves ---- */
-  const off = {structure: false, sweep: false, mtf: false};
-  log('running base…'); const base = run(off), bJ = judge(base);
-  const tests = [], enabled = {...off};
-  for (const f of Object.keys(off)) {
-    log(`testing filter ${f}…`);
-    const tr = run({...off, [f]: true}), j = judge(tr);
-    const gainIS = (j.is.avgR || 0) - (bJ.is.avgR || 0), gainOOS = (j.oos.avgR || 0) - (bJ.oos.avgR || 0);
-    const on = gainIS >= BT.minGainR && gainOOS >= BT.minGainR && (j.oos.n || 0) >= Math.max(BT.minOosTrades, 0.25 * (bJ.oos.n || 0));
-    enabled[f] = on; tests.push({filter: f, base: bJ, with: j, gainIS: +gainIS.toFixed(3), gainOOS: +gainOOS.toFixed(3), on});
-  }
-  const signalFiltered = Object.values(enabled).some(Boolean) ? run(enabled) : base;
+  /* the trend filters are fixed parts of the rule now (see engine.js), so there is one base run */
+  const enabled = {structure: false, sweep: false, mtf: false}, tests = [];
+  log('running base…'); const signalFiltered = run(enabled);
   const signalJudge = judge(signalFiltered);
   const costCapTests = [];
   let selectedCostR = null, bestCostOos = -Infinity;

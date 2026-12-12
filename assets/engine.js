@@ -1,8 +1,12 @@
-/* Crypto Academy Telugu · scanner engine V2
+/* Crypto Academy Telugu · scanner engine V3 (Bitget USDT-M futures)
    Runs in the browser (window.CATEngine) and in the server jobs (require).
    Rules, filters, execution model and backtest all live here, so the website, Telegram and the track record agree.
    Execution model: a setup is decided on a closed candle and entered at the NEXT candle's open.
-   Trade plan: half closed at 1.5R with the stop moved to entry, the rest at 3R. */
+   Strategy (chosen by an in-sample / out-of-sample backtest on Bitget futures data, see SETUP-GUIDE):
+   trend breakout only. Close beyond the 30-candle high (low), on the right side of the 200 EMA,
+   with the next timeframe up and the BTC daily trend (200 EMA) pointing the same way.
+   Stop 2 × ATR. Trade plan: half closed at 1R with the stop moved to entry, the rest at 3R.
+   15M / 1H / 1W and the old pullback / reversal rules lost money after costs, so they are not traded. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.CATEngine = factory();
@@ -11,13 +15,15 @@
 
 /* ================= RULE SETTINGS ================= */
 const CONF = {
-  market: 'futures',  // 'futures' (Binance USD-M perpetuals) or 'spot'
+  market: 'futures',  // Bitget USDT-M perpetual futures (the only market used)
   coins: 40,          // top-volume USDT pairs to scan
   rr: 3,              // final target in R (risk : reward = 1 : 3)
-  partial: 1.5,       // partial profit level in R
+  partial: 1,         // partial profit level in R (stop goes to entry once it is hit)
   partialPct: 0.5,    // share of the position closed at the partial level
-  costPct: 0.12,      // assumed fee + slippage per side, % of notional
-  minQuoteVolumeUsd: 5000000,
+  stopAtr: 2,         // stop distance in ATR(14)
+  brkLen: 30,         // breakout of the highest high / lowest low of this many candles
+  costPct: 0.1,       // assumed fee + slippage per side, % of notional (Bitget taker 0.06% + slippage)
+  minQuoteVolumeUsd: 2000000,  // Bitget 24h volume is lower than Binance; the spread check still applies
   maxSpreadBps: 25,
   excludedSymbols: ['NVDABUSDT', 'SOXLBUSDT', 'SOXSBUSDT', 'MSTRUSDT', 'GOOGLBUSDT', 'CRCLBUSDT'],
   entryTolR: 0.3,     // a setup is "missed" once price has run this many R past the entry
@@ -35,12 +41,15 @@ const STABLE = /^(USDC|FDUSD|TUSD|USDP|DAI|BUSD|EUR|AEUR|USDE|PYUSD|XUSD|USD1|EU
 const TF = {
   '15m': {label: '15M', f: 20, m: 50, s: 200, hold: 96, htf: '1h', limit: 1000, ms: 9e5},
   '1h': {label: '1H', f: 20, m: 50, s: 200, hold: 72, htf: '4h', limit: 1000, ms: 36e5},
-  '4h': {label: '4H', f: 20, m: 50, s: 200, hold: 42, htf: '1d', limit: 500, ms: 144e5},
-  '1d': {label: '1D', f: 20, m: 50, s: 200, hold: 30, htf: '1w', limit: 500, ms: 864e5},
-  '1w': {label: '1W', f: 10, m: 20, s: 50, hold: 16, htf: null, limit: 500, ms: 6048e5}
+  '4h': {label: '4H', f: 20, m: 50, s: 200, hold: 60, htf: '1d', limit: 500, ms: 144e5},
+  '1d': {label: '1D', f: 20, m: 50, s: 200, hold: 40, htf: '1w', limit: 500, ms: 864e5},
+  '1w': {label: '1W', f: 10, m: 20, s: 50, hold: 20, htf: null, limit: 120, ms: 6048e5}
 };
-const TFS = ['15m', '1h', '4h', '1d', '1w'];
-const BASE = {'Trend pullback': 50, 'Breakout retest': 50, 'Breakout': 40, 'Trend rejection': 50, 'Breakdown retest': 50, 'Breakdown': 40, 'Oversold bounce': 30, 'Overbought fade': 30};
+// Traded timeframes. 1W is loaded only as the trend filter for 1D (LOAD_TFS);
+// 15M / 1H / 1W stay in TF so older track-record entries can still be followed.
+const TFS = ['4h', '1d'];
+const LOAD_TFS = ['1w', '1d', '4h'];
+const BASE = {'Breakout': 50, 'Breakdown': 50};
 const TREND = new Set(['Trend pullback', 'Trend rejection', 'Breakout', 'Breakdown', 'Breakout retest', 'Breakdown retest']);
 const SWEEPABLE = new Set(['Trend pullback', 'Trend rejection', 'Oversold bounce', 'Overbought fade']);
 const PATHS = {
@@ -121,37 +130,29 @@ function retest(d, i, dir) {
   return null;
 }
 
-/* ---------- setup rules (1 : 3) with all filters ----------
-   ctx: {hd: next timeframe up, hd2: two up, bd: BTC, isBTC, f: filters, explain} */
+/* ---------- setup rule (1 : 3) with all filters ----------
+   ctx: {hd: next timeframe up, hd2: two up, bd: BTC same timeframe, reg: BTC daily vs its 200 EMA, isBTC, f: filters, explain} */
 function sig(d, i, ctx) {
-  if (i < d.start || i < 21) return null;
-  const c = d.c[i], o = d.o[i], a = d.a[i], r = d.r[i], r1 = d.r[i - 1], ef = d.ef[i], em = d.em[i], es = d.es[i], ax = d.adx[i];
-  if (!(a > 0) || isNaN(es) || isNaN(r) || isNaN(r1)) return null;
+  const n = CONF.brkLen;
+  if (i < d.start || i < n + 1) return null;
+  const c = d.c[i], a = d.a[i], r = d.r[i], es = d.es[i], ax = d.adx[i];
+  if (!(a > 0) || isNaN(es) || isNaN(r)) return null;
   const vr = d.vs[i - 1] > 0 ? d.v[i] / d.vs[i - 1] : 1;
-  const up = em > es && c > es, dn = em < es && c < es;
-  const lo3 = mn(d.l, i - 2, i), hi3 = mx(d.h, i - 2, i), lo5 = mn(d.l, i - 5, i), hi5 = mx(d.h, i - 5, i), hh = mx(d.h, i - 20, i - 1), ll = mn(d.l, i - 20, i - 1);
-  let s = null, L;
-  if (up && lo3 <= ef * 1.003 && c > ef && r >= 40 && r <= 62 && c > o) s = {dir: 1, type: 'Trend pullback', sl: Math.min(lo5 - 0.2 * a, c - a)};
-  else if (c > es && c > o && (L = retest(d, i, 1)) != null) s = {dir: 1, type: 'Breakout retest', sl: Math.min(lo3 - 0.2 * a, c - a), lvl: L};
-  else if (c > hh && vr >= 1.5 && r < 75 && c > es) s = {dir: 1, type: 'Breakout', sl: Math.min(hh - a, c - 0.8 * a)};
-  else if (dn && hi3 >= ef * 0.997 && c < ef && r >= 38 && r <= 60 && c < o) s = {dir: -1, type: 'Trend rejection', sl: Math.max(hi5 + 0.2 * a, c + a)};
-  else if (c < es && c < o && (L = retest(d, i, -1)) != null) s = {dir: -1, type: 'Breakdown retest', sl: Math.max(hi3 + 0.2 * a, c + a), lvl: L};
-  else if (c < ll && vr >= 1.5 && r > 25 && c < es) s = {dir: -1, type: 'Breakdown', sl: Math.max(ll + a, c + 0.8 * a)};
-  else if (r1 < 30 && r >= 30 && c > o) s = {dir: 1, type: 'Oversold bounce', sl: Math.min(lo5 - 0.3 * a, c - a)};
-  else if (r1 > 70 && r <= 70 && c < o) s = {dir: -1, type: 'Overbought fade', sl: Math.max(hi5 + 0.3 * a, c + a)};
+  const hh = mx(d.h, i - n, i - 1), ll = mn(d.l, i - n, i - 1);
+  let s = null;
+  if (c > hh && c > es) s = {dir: 1, type: 'Breakout', lvl: hh};
+  else if (c < ll && c < es) s = {dir: -1, type: 'Breakdown', lvl: ll};
   if (!s) return null;
+  s.sl = c - s.dir * CONF.stopAtr * a;
   const block = why => ctx.explain ? {blocked: why, dir: s.dir, type: s.type, t: d.ct[i]} : null;
-  const R = Math.abs(c - s.sl); if (!(R > 0) || R > 3.5 * a) return block('Stop would be too wide');
+  const R = Math.abs(c - s.sl);
   if (s.dir < 0 && c - CONF.rr * R <= 0) return null;
-  const trend = TREND.has(s.type), f = ctx.f || CONF.filters, S = structure(d, i), sw = sweep(d, i, s.dir);
+  const S = structure(d, i);
   /* filters that block */
-  if (s.type.startsWith('Trend') && !(ax >= CONF.adxMin)) return block('Choppy market: ADX ' + (ax || 0).toFixed(0));
-  if (!ctx.isBTC && ctx.bd === -s.dir) return block('Against the BTC trend');
-  if (f.mtf && trend && !(ctx.hd === s.dir && (ctx.hd2 == null || ctx.hd2 === s.dir))) return block('Higher timeframes not aligned');
-  if (f.structure && trend && S.st !== s.dir) return block('Market structure not ' + (s.dir > 0 ? 'bullish' : 'bearish'));
-  if (f.sweep && SWEEPABLE.has(s.type) && !sw) return block('No liquidity sweep');
+  if (ctx.hd != null && ctx.htf && ctx.hd !== s.dir) return block('Next timeframe up is not ' + (s.dir > 0 ? 'bullish' : 'bearish'));
+  if (ctx.reg != null && ctx.reg !== s.dir) return block('BTC daily trend (200 EMA) is ' + (ctx.reg > 0 ? 'up' : ctx.reg < 0 ? 'down' : 'unclear'));
   const tp1 = c + s.dir * CONF.partial * R, tp2 = c + s.dir * CONF.rr * R;
-  /* level in the way of the target */
+  /* nearest older swing level before the target: shown as a warning only */
   let wall = null;
   const piv = s.dir > 0 ? d.ph : d.pl, cnt = s.dir > 0 ? d.phc[i] : d.plc[i], arr = s.dir > 0 ? d.h : d.l;
   for (let k = cnt - 1; k >= 0; k--) {
@@ -160,33 +161,31 @@ function sig(d, i, ctx) {
     if ((p - c) * s.dir > 0.5 * R && (tp2 - p) * s.dir > 0 && (wall == null || (p - wall) * s.dir < 0)) wall = p;
   }
   const wr = wall != null ? (wall - c) * s.dir / R : null;
-  if (wr != null && wr < CONF.wallMinR) return block(`No room for 3R: level at ${wr.toFixed(1)}R`);
 
   let score = BASE[s.type]; const why = [], warn = [];
-  if (trend) why.push(s.dir > 0 ? 'Uptrend: price above the slow EMA' : 'Downtrend: price below the slow EMA');
-  if (s.lvl != null) why.push('Broken level retested and held');
-  if (ctx.hd === s.dir) { score += 10; why.push('Next timeframe up agrees'); } else if (ctx.hd === -s.dir) { score -= 10; why.push('Against the next timeframe up'); }
+  why.push(`Closed ${s.dir > 0 ? 'above the ' + n + '-candle high' : 'below the ' + n + '-candle low'}`);
+  why.push(s.dir > 0 ? 'Uptrend: price above the 200 EMA' : 'Downtrend: price below the 200 EMA');
+  if (ctx.htf && ctx.hd === s.dir) { score += 10; why.push('Next timeframe up agrees'); }
+  if (ctx.reg === s.dir) why.push('BTC daily trend agrees');
   if (ctx.hd2 != null && ctx.hd2 === s.dir && ctx.hd === s.dir) { score += 5; why.push('Two timeframes up agree'); }
-  if (!ctx.isBTC && ctx.bd === s.dir) { score += 5; why.push('BTC trend supports this direction'); }
+  if (!ctx.isBTC && ctx.bd === s.dir) { score += 5; why.push('BTC trend on this timeframe agrees'); }
   if (S.st === s.dir) { score += 5; why.push(s.dir > 0 ? 'Structure: higher highs and higher lows' : 'Structure: lower highs and lower lows'); }
-  if (s.dir > 0 ? S.bosUp || S.chochUp : S.bosDn || S.chochDn) { score += 5; why.push((s.dir > 0 ? S.chochUp : S.chochDn) ? 'Change of character (CHoCH)' : 'Break of structure (BOS)'); }
-  if (sw) { score += 5; why.push('Liquidity sweep before the entry'); }
-  if (!isNaN(d.mh[i - 1]) && (d.mh[i] - d.mh[i - 1]) * s.dir > 0) { score += 5; why.push('MACD momentum turning ' + (s.dir > 0 ? 'up' : 'down')); }
-  if (vr >= 1.3) { score += 5; why.push('Volume ' + vr.toFixed(1) + '× the 20-candle average'); }
-  if (s.type.startsWith('Trend') && ax >= 25) { score += 5; why.push('Strong trend: ADX ' + ax.toFixed(0)); }
+  if (ax >= 25) { score += 10; why.push('Strong trend: ADX ' + ax.toFixed(0)); }
+  else if (ax < 18) { score -= 5; warn.push({k: 'adx', v: Math.round(ax || 0)}); }
+  if (vr >= 1.2) { score += 5; why.push('Volume ' + vr.toFixed(1) + '× the 20-candle average'); }
   why.push('RSI ' + r.toFixed(0));
-  if (wall != null) { score -= 5; warn.push({k: 'wall', v: wall, r: wr}); }
+  if (wall != null && wr < 2) { score -= 5; warn.push({k: 'wall', v: wall, r: wr}); }
   return {
-    i, dir: s.dir, type: s.type, entry: c, sl: s.sl, R, tp1, tp2, score, why, warn, wall,
+    i, dir: s.dir, type: s.type, entry: c, sl: s.sl, R, tp1, tp2, score, why, warn, wall, lvl: s.lvl,
     atr: a, adx: ax, stopAtrMult: +(R / a).toFixed(3),
-    stopMethod: 'Swing structure with ATR buffer',
-    conf: {st: S.st, sweep: sw, hd: ctx.hd, hd2: ctx.hd2}, t: d.ct[i]
+    stopMethod: CONF.stopAtr + ' × ATR(14) from the entry',
+    conf: {st: S.st, hd: ctx.hd, hd2: ctx.hd2, reg: ctx.reg}, t: d.ct[i]
   };
 }
 
 /* ---------- execution ----------
    x: {dir, entry, sl, R, tp1, tp2}. Walk candles k0..k1. Same-candle ambiguity is settled against the trade.
-   Returns full (all at 3R) and plan (half at 1.5R, stop to entry) outcomes in R, after costs and funding. */
+   Returns full (all at TP2) and plan (half at TP1, stop to entry) outcomes in R, after costs and funding. */
 const costR = (entry, R) => 2 * CONF.costPct / 100 * entry / R;
 function fundR(x, t0, t1, fund) {
   if (!fund || !fund.length) return 0; let s = 0;
@@ -195,24 +194,25 @@ function fundR(x, t0, t1, fund) {
 }
 function simulate(d, x, k0, k1, opt = {}) {
   const dir = x.dir, E = x.entry, pp = CONF.partialPct, tp1 = x.tp1 ?? E + dir * CONF.partial * x.R;
+  const P1 = (tp1 - E) * dir / x.R, RR = (x.tp2 - E) * dir / x.R;   // levels in R (older records used 1.5R)
   let full = null, plan = null, part = false;
   for (let k = k0; k <= k1 && k < d.n; k++) {
     const adv = dir > 0 ? d.l[k] : d.h[k], fav = dir > 0 ? d.h[k] : d.l[k];
     const stop = (adv - x.sl) * dir <= 0, be = (adv - E) * dir <= 0, t1 = (fav - tp1) * dir >= 0, t2 = (fav - x.tp2) * dir >= 0;
-    if (!full) { if (stop) full = {res: 'L', k, g: -1}; else if (t2) full = {res: 'W', k, g: CONF.rr}; }
+    if (!full) { if (stop) full = {res: 'L', k, g: -1}; else if (t2) full = {res: 'W', k, g: RR}; }
     if (!plan) {
       if (!part) {
         if (stop) plan = {res: 'loss', k, g: -1};
-        else if (t1) { part = true; if (be) plan = {res: 'be', k, g: pp * CONF.partial}; else if (t2) plan = {res: 'win', k, g: pp * CONF.partial + (1 - pp) * CONF.rr}; }
-      } else if (be) plan = {res: 'be', k, g: pp * CONF.partial};
-      else if (t2) plan = {res: 'win', k, g: pp * CONF.partial + (1 - pp) * CONF.rr};
+        else if (t1) { part = true; if (be) plan = {res: 'be', k, g: pp * P1}; else if (t2) plan = {res: 'win', k, g: pp * P1 + (1 - pp) * RR}; }
+      } else if (be) plan = {res: 'be', k, g: pp * P1};
+      else if (t2) plan = {res: 'win', k, g: pp * P1 + (1 - pp) * RR};
     }
     if (full && plan) break;
   }
   if (opt.expire) {
     const kx = Math.min(k1, d.n - 1), mv = (d.c[kx] - E) * dir / x.R;
     if (!full) full = {res: 'E', k: kx, g: mv};
-    if (!plan) plan = part ? {res: 'exp', k: kx, g: pp * CONF.partial + (1 - pp) * mv} : {res: 'exp', k: kx, g: mv};
+    if (!plan) plan = part ? {res: 'exp', k: kx, g: pp * P1 + (1 - pp) * mv} : {res: 'exp', k: kx, g: mv};
   }
   const cost = costR(E, x.R), t0 = d.t[k0];
   const fin = o => o && Object.assign(o, {r: +(o.g - cost + fundR(x, t0, d.ct[o.k], opt.fund)).toFixed(3), at: d.ct[o.k]});
@@ -222,7 +222,7 @@ function simulate(d, x, k0, k1, opt = {}) {
 function execute(d, s, i) {
   const k0 = i + 1; if (k0 >= d.n) return null;
   const E = d.o[k0], R = (E - s.sl) * s.dir;
-  if (!(R > 0) || R > 3.5 * d.a[i] || Math.abs(E - s.entry) > CONF.entryTolR * s.R) return null;
+  if (!(R > 0) || R > 4 * d.a[i] || Math.abs(E - s.entry) > CONF.entryTolR * s.R) return null;
   return {dir: s.dir, entry: E, sl: s.sl, R, tp1: E + s.dir * CONF.partial * R, tp2: E + s.dir * CONF.rr * R, k0};
 }
 function backtest(d, ctxAt, cfg, opt = {}) {
@@ -251,10 +251,20 @@ async function pool(items, n, fn) {
   return out;
 }
 const round = x => +(+x).toPrecision(8);
+/* BTC daily close against its 200 EMA at each candle of d (closed daily candles only) */
+function regime(d, B) {
+  const out = new Array(d.n).fill(0); if (!B) return out; let j = -1;
+  for (let i = 0; i < d.n; i++) {
+    while (j + 1 < B.n && B.ct[j + 1] <= d.ct[i]) j++;
+    if (j >= 0 && !isNaN(B.es[j])) out[i] = B.c[j] > B.es[j] ? 1 : -1;
+  }
+  return out;
+}
 function makeCtx(D, BTC, tf, isBTC, filters, explain) {
   const cfg = TF[tf], d = D[tf], up = cfg.htf, up2 = up ? TF[up].htf : null;
   const hd = mapDir(d, up ? D[up] : null, false), hd2 = up2 ? mapDir(d, D[up2], false) : null, bd = isBTC || !BTC ? null : mapDir(d, BTC[tf], true);
-  return i => ({hd: hd[i], hd2: hd2 ? hd2[i] : null, bd: bd ? bd[i] : 0, isBTC, f: filters, explain});
+  const B1 = (BTC || D)['1d'], reg = tf === '1w' ? null : regime(d, B1);
+  return i => ({hd: hd[i], hd2: hd2 ? hd2[i] : null, bd: bd ? bd[i] : 0, reg: reg ? reg[i] : null, htf: !!up, isBTC, f: filters, explain});
 }
 function universe(tick, opts = {}) {
   const now = Date.now();
@@ -272,7 +282,7 @@ function universe(tick, opts = {}) {
 }
 
 /* ---------- full market scan ----------
-   get(path): JSON for a Binance path. Paths start with /fapi (futures) or /api (spot); the caller picks the host.
+   get(path): JSON for a futures path (/fapi/...), answered from Bitget USDT-M futures by assets/bitget.js.
    opts: {market, coins, filters, validation, keepData, onProg, concurrency} */
 async function scanMarket(get, opts = {}) {
   const market = opts.market || CONF.market, P = PATHS[market], onProg = opts.onProg || (() => {});
@@ -297,7 +307,7 @@ async function scanMarket(get, opts = {}) {
     .sort((a, b) => +b.quoteVolume - +a.quoteVolume)
     .slice(0, opts.coins || CONF.coins).map(t => t.symbol);
   syms = ['BTCUSDT', ...syms.filter(s => s !== 'BTCUSDT')];
-  const loadCoin = async sym => { const D = {}; for (const tf of ['1w', '1d', '4h', '1h', '15m']) D[tf] = prep(await get(`${P.kl}?symbol=${sym}&interval=${tf}&limit=${TF[tf].limit}`), TF[tf]); return D; };
+  const loadCoin = async sym => { const D = {}; for (const tf of LOAD_TFS) D[tf] = prep(await get(`${P.kl}?symbol=${sym}&interval=${tf}&limit=${TF[tf].limit}`), TF[tf]); return D; };
   const BTC = await loadCoin('BTCUSDT');
   const btc = {};
   for (const tf of TFS) { const d = BTC[tf], k = d.n - 2; btc[tf] = isNaN(d.es[k]) ? 0 : d.c[k] > d.em[k] && d.em[k] > d.es[k] ? 1 : d.c[k] < d.em[k] && d.em[k] < d.es[k] ? -1 : 0; }
@@ -374,7 +384,7 @@ async function scanMarket(get, opts = {}) {
   };
 }
 
-/* ---------- funding rate + open interest (Binance USD-M futures) ----------
+/* ---------- funding rate + open interest (Bitget USDT-M futures) ----------
    get(path) as above. Not used to block: a crowded side lowers the score and shows a warning. */
 async function applyDerivs(scan, get) {
   const pi = await get('/fapi/v1/premiumIndex'), fund = {};
@@ -382,7 +392,7 @@ async function applyDerivs(scan, get) {
   let info = []; try { info = await get('/fapi/v1/fundingInfo'); } catch (e) {}
   const iv = {}; for (const x of info) iv[x.symbol] = +x.fundingIntervalHours;
   const syms = [...new Set(scan.setups.filter(s => s.status === 'active').map(s => s.sym))], oi = {};
-  await pool(syms, 4, async sym => { const h = await get(`/futures/data/openInterestHist?symbol=${sym}&period=1h&limit=25`); if (h.length > 1) oi[sym] = (+h[h.length - 1].sumOpenInterest / +h[0].sumOpenInterest - 1) * 100; });
+  await pool(syms, 4, async sym => { const h = await get(`/futures/data/openInterestHist?symbol=${sym}&period=1h&limit=25`); if (h && h.length > 1) oi[sym] = (+h[h.length - 1].sumOpenInterest / +h[0].sumOpenInterest - 1) * 100; });
   for (const s of scan.setups) {
     const f = fund[s.sym]; if (f == null) continue;
     const f8 = f * 8 / (iv[s.sym] || 8); s.funding = f; s.oiChg = oi[s.sym] != null ? +oi[s.sym].toFixed(1) : null;
@@ -441,6 +451,7 @@ function resolveIntrabarRecord(rec, raw, now = Date.now()) {
   if (!(entry > 0 && stop > 0 && risk > 0)) return {state, part: !!state.part, plan: state.plan, full: state.full};
   const tp1 = +(rec.tp1 ?? entry + dir * CONF.partial * risk);
   const tp2 = +(rec.tp2 ?? entry + dir * CONF.rr * risk);
+  const P1 = (tp1 - entry) * dir / risk, RR = (tp2 - entry) * dir / risk;   // levels in R (older records used 1.5R)
   const expiresAt = startAt + TF[rec.tf].hold * TF[rec.tf].ms;
   const cost = costR(entry, risk), firstOpen = Math.ceil(startAt / 60000) * 60000;
   for (const k of raw) {
@@ -454,19 +465,19 @@ function resolveIntrabarRecord(rec, raw, now = Date.now()) {
     const tp2Hit = dir > 0 ? high >= tp2 : low <= tp2;
     if (!state.full) {
       if (stopHit) state.full = {res: 'L', r: +(-1 - cost).toFixed(3), at: closeAt};
-      else if (tp2Hit) state.full = {res: 'W', r: +(CONF.rr - cost).toFixed(3), at: closeAt};
+      else if (tp2Hit) state.full = {res: 'W', r: +(RR - cost).toFixed(3), at: closeAt};
     }
     if (!state.plan) {
       if (!state.part) {
         if (stopHit) state.plan = {status: 'loss', r: +(-1 - cost).toFixed(3), at: closeAt};
         else if (!(beHit && (tp1Hit || tp2Hit)) && tp1Hit) {
           state.part = true;
-          if (tp2Hit) state.plan = {status: 'win', r: +(CONF.partialPct * CONF.partial + (1 - CONF.partialPct) * CONF.rr - cost).toFixed(3), at: closeAt};
+          if (tp2Hit) state.plan = {status: 'win', r: +(CONF.partialPct * P1 + (1 - CONF.partialPct) * RR - cost).toFixed(3), at: closeAt};
         }
       } else if (beHit) {
-        state.plan = {status: 'be', r: +(CONF.partialPct * CONF.partial - cost).toFixed(3), at: closeAt};
+        state.plan = {status: 'be', r: +(CONF.partialPct * P1 - cost).toFixed(3), at: closeAt};
       } else if (tp2Hit) {
-        state.plan = {status: 'win', r: +(CONF.partialPct * CONF.partial + (1 - CONF.partialPct) * CONF.rr - cost).toFixed(3), at: closeAt};
+        state.plan = {status: 'win', r: +(CONF.partialPct * P1 + (1 - CONF.partialPct) * RR - cost).toFixed(3), at: closeAt};
       }
     }
     state.lastCloseAt = closeAt; state.lastPrice = close;
@@ -474,7 +485,7 @@ function resolveIntrabarRecord(rec, raw, now = Date.now()) {
       const moveR = (close - entry) * dir / risk;
       if (!state.full) state.full = {res: 'E', r: +(moveR - cost).toFixed(3), at: closeAt};
       if (!state.plan) {
-        const gross = state.part ? CONF.partialPct * CONF.partial + (1 - CONF.partialPct) * moveR : moveR;
+        const gross = state.part ? CONF.partialPct * P1 + (1 - CONF.partialPct) * moveR : moveR;
         state.plan = {status: 'expired', r: +(gross - cost).toFixed(3), at: closeAt};
       }
     }
@@ -483,5 +494,5 @@ function resolveIntrabarRecord(rec, raw, now = Date.now()) {
   return {state, part: !!state.part, plan: state.plan, full: state.full};
 }
 
-return {CONF, TF, TFS, BASE, TREND, STABLE, PATHS, ema, sma, rsi, atr, macdH, adx, prep, mapDir, structure, sweep, retest, sig, execute, simulate, backtest, addStat, costR, makeCtx, universe, scanMarket, applyDerivs, applyNews, parseFF, resolveRecord, resolveIntrabarRecord, pool};
+return {CONF, TF, TFS, LOAD_TFS, BASE, TREND, STABLE, PATHS, ema, sma, rsi, atr, macdH, adx, prep, mapDir, regime, structure, sweep, retest, sig, execute, simulate, backtest, addStat, costR, makeCtx, universe, scanMarket, applyDerivs, applyNews, parseFF, resolveRecord, resolveIntrabarRecord, pool};
 });

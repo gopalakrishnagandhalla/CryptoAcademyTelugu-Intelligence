@@ -8,6 +8,23 @@ Ee guide follow ayithe, ee 3 free ga 24/7 pani chestayi:
 
 Mottham time: 30–45 minutes. Okkasari setup chesthe chalu.
 
+## V3: Bitget futures + kotha strategy (Dec 2026)
+
+- **Data:** website, server scan, backtest, journal, live prices anni **Bitget USDT-M perpetual futures** nundi matrame. Spot ledu, Binance ledu. Bitget API India lo, GitHub servers lo rendu chotla open (Binance futures block problem ika ledu).
+- **Strategy:** okate rule – **trend breakout**. 30 candles high (short ki low) paina close + 200 EMA correct side + pai timeframe (4H ki 1D, 1D ki 1W) same direction + BTC daily close 200 EMA same side.
+- **Timeframes:** 4H, 1D matrame. 15M / 1H / 1W fees tharuvatha backtest lo loss, anduke teesesam.
+- **Plan:** stop = 2 × ATR(14). TP1 = 1R daggara half close, stop entry ki. TP2 = 3R.
+- **Backtest (25 Bitget coins, 4H ~2 years, 1D ~3 years, fees+slippage 0.1%/side):**
+
+  | | Trades | Profit tho close (win+BE) | Stop hit | Avg R/trade |
+  |---|---|---|---|---|
+  | Paatha rules (anni TFs) | 3,903 | 42% | ~58% | -0.11R |
+  | Kotha rule, in-sample | 637 | 60% | 39% | +0.08R |
+  | Kotha rule, out-of-sample | 575 | 56% | 44% | +0.08R |
+
+  Idi guarantee kaadu. Bear/bull market maarithe numbers maaruthayi. Max 1% risk per trade.
+- Bitget lo levani paatha record coins (stocks lantivi) track record lo **Void** ga untayi (stats lo count avvavu).
+
 > Server setup cheyakapoyina website pani chestundi. Appudu prathi viewer browser lone scan jarugutundi. Kani Telegram alerts, live track record server tho matrame vastayi.
 
 ---
@@ -71,11 +88,11 @@ Mottham time: 30–45 minutes. Okkasari setup chesthe chalu.
 3. 1–2 minutes lo green tick ✅ vastundi. Branches lo kotha **`data`** branch kanipistundi.
 4. Ikkadi nundi prathi 5 min ki automatic ga run avtundi.
    - GitHub busy ga unnappudu konni minutes late avvochu.
-   - 15M setups ki idi konchem delay, 1H/4H/1D ki problem ledu.
+   - 4H/1D setups ki ee delay problem kaadu.
 
 Run red ❌ ayithe, aa run open chesi log chudandi:
 
-- **`451` / `403` from Binance:** GitHub servers ni Binance block chesindi. Website browser-scan mode lo pani chestune untundi. Naku cheppandi, vere data source ki marchudam.
+- **`429` / `Too Many Requests` from Bitget:** konchem sepu aagi malli run avtundi (script retry chestundi). Repeat ayithe naku cheppandi.
 - **`telegram error`:** token leda chat ID tappu. Leda bot channel lo admin kaadu.
 
 ## Step 6: Website ni server data ki connect cheyadam
@@ -165,7 +182,9 @@ US high-impact news (CPI, FOMC, jobs data) ForexFactory calendar nundi automatic
 
 ## B. Futures data kosam own free server (Oracle Cloud)
 
-**Enduku:** GitHub servers US lo untayi, India network lo kuda Binance futures API (`fapi.binance.com`) block lo undi. Europe lo oka free server petti, daanni GitHub ki "runner" ga connect chestham. Scan, backtest rendu akkada run avtayi.
+> **V3 nundi idi avasaram ledu:** data Bitget nundi vastundi, adi GitHub servers lo pani chestundi. Ee section paatha Binance setup kosam matrame.
+
+**Enduku (paatha):** GitHub servers US lo untayi, India network lo kuda Binance futures API (`fapi.binance.com`) block lo undi. Europe lo oka free server petti, daanni GitHub ki "runner" ga connect chestham. Scan, backtest rendu akkada run avtayi.
 
 ### B1. Oracle Cloud account
 
@@ -229,7 +248,7 @@ US high-impact news (CPI, FOMC, jobs data) ForexFactory calendar nundi automatic
 
 - **Entry:** signal candle close ayyaka **next candle open** daggara entry. Price 0.3R kanna dooram velthe setup **"Entry passed"** ga maarutundi.
 - **Plan:**
-  - TP1 (1.5R) daggara half close chesi, stop ni entry ki marchali.
+  - TP1 (1R, V3 nundi; mundu 1.5R) daggara half close chesi, stop ni entry ki marchali.
   - TP2 (3R) daggara migatha half close.
   - Track record, backtest rendu ade plan follow chestayi.
 - **NO TRADE:** target daari lo 2R lopala level unte setup ivvadu. "Filtered out" list lo enduku ivvalledo kanipistundi.

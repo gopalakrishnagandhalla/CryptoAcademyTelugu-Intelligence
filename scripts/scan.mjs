@@ -1,13 +1,13 @@
 // Crypto Academy Telugu · server scan (every 5 minutes)
-// 1. scans the market with the same engine as the website (Binance futures, or spot if futures is blocked here)
-// 2. publishes setups to the live track record at the price the server saw, and follows them with the half-at-1.5R plan
+// 1. scans the market with the same engine as the website (Bitget USDT-M futures only)
+// 2. publishes setups to the live track record at the price the server saw, and follows them with the half-at-1R plan
 // 3. posts new validated high-score setups, partial exits and results to Telegram
 // Usage: node scripts/scan.mjs --prev <folder with last data> --out <output folder>
 import {createRequire} from 'node:module';
 import {readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync} from 'node:fs';
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {get, getJSON, pickMarket} from './binance.mjs';
+import {get, getJSON, pickMarket} from './exchange.mjs';
 
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -33,14 +33,14 @@ function setupText(r, s, v, market) {
   const base = r.sym.replace(/USDT$/, ''), stopPct = (Math.abs(r.entry - r.sl) / r.entry * 100).toFixed(2), tf = E.TF[r.tf].label;
   const warn = (s.warn || []).map(w => w.k === 'wall' ? `Swing level at ${fp(w.v)} (${w.r.toFixed(1)}R) before the target` : w.k === 'crowd' ? 'Funding shows a crowded trade' : w.k === 'oi' ? 'Open interest jumped' : w.k === 'news' ? 'High-impact news soon: ' + w.v : '').filter(Boolean);
   return `${r.dir > 0 ? '🟢' : '🔴'} <b>${esc(base)}USDT ${market === 'futures' ? 'PERP ' : ''}${r.dir > 0 ? 'LONG' : 'SHORT'}</b> · ${esc(r.type)} · ${tf}\n\n` +
-    `Entry: <code>${fp(r.entry)}</code> (valid up to <code>${fp(r.entry + r.dir * E.CONF.entryTolR * r.R)}</code>)\nStop loss: <code>${fp(r.sl)}</code> (${stopPct}%)\nTP1 (1.5R, close half, stop to entry): <code>${fp(r.tp1)}</code>\nTP2 (3R): <code>${fp(r.tp2)}</code>\n\n` +
+    `Entry: <code>${fp(r.entry)}</code> (valid up to <code>${fp(r.entry + r.dir * E.CONF.entryTolR * r.R)}</code>)\nStop loss: <code>${fp(r.sl)}</code> (${stopPct}%)\nTP1 (${E.CONF.partial}R, close half, stop to entry): <code>${fp(r.tp1)}</code>\nTP2 (${E.CONF.rr}R): <code>${fp(r.tp2)}</code>\n\n` +
     `Score ${r.score}/100 (a ranking, not a win probability)` +
     (r.costR != null ? `\nEstimated round-trip cost: ${r.costR}R` : '') +
     (r.spreadBps != null ? ` · Live spread: ${r.spreadBps} bps` : '') +
     (r.marketRegime ? `\nBTC daily regime: ${r.marketRegime}` : '') +
     (v ? `\nBacktest, out-of-sample: ${v.oos.n} trades, ${(v.oos.avgR >= 0 ? '+' : '') + v.oos.avgR}R per trade after estimated fees/slippage` : '') +
     (warn.length ? '\n⚠️ ' + warn.map(esc).join('\n⚠️ ') : '') +
-    `\n\nData: Binance ${market === 'futures' ? 'USD-M futures (last price)' : 'spot'}. Risk max 1% of capital per trade. Educational only, not financial advice.` + (CFG.siteUrl ? `\n<a href="${esc(CFG.siteUrl)}">${esc(CFG.brand)}</a>` : `\n${esc(CFG.brand)}`);
+    `\n\nData: Bitget USDT-M futures (last price). Set the stop trigger to Last Price. Risk max 1% of capital per trade. Educational only, not financial advice.` + (CFG.siteUrl ? `\n<a href="${esc(CFG.siteUrl)}">${esc(CFG.brand)}</a>` : `\n${esc(CFG.brand)}`);
 }
 
 async function main() {
@@ -61,10 +61,7 @@ async function main() {
   log(`scanned ${scan.coins} coins: ${scan.setups.length} setups, ${scan.blocked.length} blocked by filters`);
   const livePrices = {};
   try {
-    const pricePath = pm.market === 'futures'
-      ? '/fapi/v1/ticker/price'
-      : '/api/v3/ticker/price?symbols=' + encodeURIComponent(JSON.stringify(scan.syms));
-    const rows = await get(pricePath);
+    const rows = await get('/fapi/v1/ticker/price');
     for (const row of (Array.isArray(rows) ? rows : [rows])) {
       if (row?.symbol && Number.isFinite(+row.price)) livePrices[row.symbol] = +row.price;
     }
@@ -84,7 +81,7 @@ async function main() {
     if (s.status !== 'active' || s.tradeable !== true || s.age > 1 || s.paused || s.score < CFG.minScoreToRecord || known.has(s.id)) continue;
     if (bt && s.valid === false && !CFG.recordUnvalidated) continue;
     const p = +livePrices[s.sym], R = (p - s.sl) * s.dir;
-    if (!(p > 0 && R > 0) || R > 3.5 * s.atr || (p - s.entry) * s.dir > E.CONF.entryTolR * s.R) continue;
+    if (!(p > 0 && R > 0) || R > 4 * s.atr || (p - s.entry) * s.dir > E.CONF.entryTolR * s.R) continue;
     const recordCostR = E.costR(p, R);
     if (bt?.maxCostR != null && recordCostR > bt.maxCostR) continue;
     const r = {
@@ -99,7 +96,7 @@ async function main() {
     hist.records.push(r); fresh.push({r, s});
   }
   for (const r of hist.records.filter(r => r.status === 'open' || r.status === 'tp1' || r.fullOpen)) {
-    const P = E.PATHS[r.market || scan.market];
+    const P = E.PATHS.futures;   // older spot records are followed on the futures contract too
     let cursor = r.lastMonitoredAt ? r.lastMonitoredAt + 1 : Math.ceil(r.rec / 60000) * 60000;
     let raw = [];
     try {
@@ -110,7 +107,12 @@ async function main() {
         cursor = +batch[batch.length - 1][6] + 1;
         if (batch.length < 1000) break;
       }
-    } catch (e) { log('1m monitor unavailable for', r.sym, e.message); continue; }
+    } catch (e) {
+      // published before the switch to Bitget, on a contract Bitget does not list: it can no longer be followed honestly
+      if (/does not exist|has been removed/i.test(e.message)) { r.status = 'void'; r.fullOpen = false; r.voidReason = 'Not listed on Bitget USDT-M futures'; r.closedAt = now; log('void (not on Bitget):', r.sym); }
+      else log('1m monitor unavailable for', r.sym, e.message);
+      continue;
+    }
     if (!raw.length) continue;
     const res = E.resolveIntrabarRecord(r, raw, now);
     r.monitorState = res.state;
@@ -134,7 +136,7 @@ async function main() {
       if (m) { r.msg = m.message_id; posted++; }
     }
     if (t.postResults) for (const r of hist.records.filter(r => r.msg)) {
-      if (r.status === 'tp1' && !r.toldTp1) { if (await tg('sendMessage', {text: `🟡 TP1 hit (1.5R): half closed, stop moved to entry ${fp(r.entry)}. The rest is now risk-free.`, reply_to_message_id: r.msg})) r.toldTp1 = true; }
+      if (r.status === 'tp1' && !r.toldTp1) { if (await tg('sendMessage', {text: `🟡 TP1 hit (${+((r.tp1 - r.entry) / (r.entry - r.sl)).toFixed(1)}R): half closed, stop moved to entry ${fp(r.entry)}. The rest is now risk-free.`, reply_to_message_id: r.msg})) r.toldTp1 = true; }
       if (!['open', 'tp1'].includes(r.status) && !r.told) {
         const txt = r.status === 'win' ? `✅ TP2 hit (3R). Plan result: +${r.r}R after fees.` : r.status === 'be' ? `⚪ Rest stopped at entry after TP1. Plan result: +${r.r}R after fees.` : r.status === 'loss' ? `❌ Stopped out. ${r.r}R after fees.` : `⏱ Time limit reached without stop or TP2. Plan result: ${r.r > 0 ? '+' : ''}${r.r}R.`;
         if (await tg('sendMessage', {text: txt, reply_to_message_id: r.msg})) r.told = true;

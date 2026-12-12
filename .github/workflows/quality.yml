@@ -25,7 +25,8 @@ jobs:
           node --check assets/core.js
           node --check scripts/scan.mjs
           node --check scripts/backtest.mjs
-          node --check scripts/binance.mjs
+          node --check scripts/exchange.mjs
+          node --check assets/bitget.js
       - name: Check every inline JavaScript block in HTML
         run: |
           python - <<'PY'

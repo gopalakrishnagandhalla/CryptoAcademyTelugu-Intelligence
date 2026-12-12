@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Earn · Crypto Academy Telugu</title>
-<meta name="description" content="Crypto earning opportunities from live data: Binance funding rates for delta-neutral trades and the top stablecoin and staking yields in DeFi.">
+<meta name="description" content="Crypto earning opportunities from live data: Bitget futures funding rates for delta-neutral trades and the top stablecoin and staking yields in DeFi.">
 <meta name="theme-color" content="#070b10">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,7 +18,7 @@
   <p class="lede">Ways to earn beyond directional trading, from live data: futures funding rates for delta-neutral "cash and carry" trades, and the largest stablecoin and staking yields in DeFi.</p>
   <div class="earn">
     <div class="panel"><h3>Funding rate radar</h3><p>Positive funding: longs pay shorts. Holding spot and shorting the same amount in perpetual futures collects it with no price exposure. APR assumes the current rate stays; rates change every few hours.</p>
-      <div class="scroll"><table id="fundTable"><thead><tr><th>Perp</th><th class="r">Rate</th><th class="r">Every</th><th class="r">APR</th><th>Side that earns</th></tr></thead><tbody><tr><td colspan="5" class="mut">Loading Binance futures…</td></tr></tbody></table></div></div>
+      <div class="scroll"><table id="fundTable"><thead><tr><th>Perp</th><th class="r">Rate</th><th class="r">Every</th><th class="r">APR</th><th>Side that earns</th></tr></thead><tbody><tr><td colspan="5" class="mut">Loading Bitget futures…</td></tr></tbody></table></div></div>
     <div class="panel"><h3>Top DeFi yields</h3><p>Pools with at least $20M locked, from DefiLlama. Higher APY usually means more risk: check the protocol, audits and whether rewards are paid in a volatile token.</p>
       <div class="seg" role="group" aria-label="Yield type" style="margin-bottom:10px"><button data-y="stable" aria-pressed="true">Stablecoins</button><button data-y="major" aria-pressed="false">ETH · SOL · BTC</button></div>
       <div class="scroll"><table id="yieldTable"><thead><tr><th>Pool</th><th>Chain</th><th class="r">APY</th><th class="r">TVL</th></tr></thead><tbody><tr><td colspan="4" class="mut">Loading DefiLlama pools…</td></tr></tbody></table></div></div>
@@ -32,23 +32,23 @@
   <p class="mut" style="font-size:14px;margin:14px 0 0">Never share a seed phrase or private key to claim anything. Real airdrops never ask for one.</p>
 </div></section></main>
 <footer id="foot"></footer>
+<script src="assets/bitget.js"></script>
 <script src="assets/engine.js"></script>
 <script src="assets/i18n.js"></script>
 <script src="assets/core.js"></script>
 <script>
 {
-const {$, $$, esc, cls, fusd, getJSON} = CAT;
+const {$, $$, esc, cls, fusd, getJSON, bget} = CAT;
 CAT.boot('earn');
 async function funding() {
   try {
-    const F = 'https://fapi.binance.com/fapi/v1/';
-    const [pi, tk, info] = await Promise.all([getJSON(F + 'premiumIndex'), getJSON(F + 'ticker/24hr'), getJSON(F + 'fundingInfo').catch(() => [])]);
+    const [pi, tk, info] = await Promise.all([bget('/fapi/v1/premiumIndex'), bget('/fapi/v1/ticker/24hr'), bget('/fapi/v1/fundingInfo').catch(() => [])]);
     const vol = Object.fromEntries(tk.map(t => [t.symbol, +t.quoteVolume])), iv = Object.fromEntries(info.map(x => [x.symbol, +x.fundingIntervalHours]));
     const rows = pi.filter(x => x.symbol.endsWith('USDT') && vol[x.symbol] > 2e7).map(x => { const h = iv[x.symbol] || 8, r = +x.lastFundingRate; return {s: x.symbol, r, h, apr: r * (24 / h) * 365 * 100}; });
     const pos = rows.filter(r => r.r > 0).sort((a, b) => b.apr - a.apr).slice(0, 8), neg = rows.filter(r => r.r < 0).sort((a, b) => a.apr - b.apr).slice(0, 5);
     const tr = r => `<tr><td><b>${esc(r.s.replace(/USDT$/, ''))}</b></td><td class="r num ${cls(r.r)}">${(r.r * 100).toFixed(4)}%</td><td class="r num">${r.h}h</td><td class="r num ${cls(r.apr)}">${r.apr.toFixed(1)}%</td><td style="font-size:14px">${r.r > 0 ? 'Short perp + hold spot' : 'Long perp (shorts pay)'}</td></tr>`;
     $('#fundTable tbody').innerHTML = [...pos, ...neg].map(tr).join('') || '<tr><td colspan="5" class="mut">No data.</td></tr>';
-  } catch (e) { $('#fundTable tbody').innerHTML = '<tr><td colspan="5" class="mut">Binance futures data is not reachable from your network right now.</td></tr>'; }
+  } catch (e) { $('#fundTable tbody').innerHTML = '<tr><td colspan="5" class="mut">Bitget futures data is not reachable from your network right now.</td></tr>'; }
 }
 let Y = null, yMode = 'stable';
 async function yields() {

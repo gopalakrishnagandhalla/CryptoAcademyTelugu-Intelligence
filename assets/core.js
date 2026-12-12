@@ -15,7 +15,8 @@ const CFG = {
 };
 /* ================================================= */
 const E = window.CATEngine, TF = E.TF, TFS = E.TFS, BASE = E.BASE;
-const BIN = ['https://data-api.binance.vision', 'https://api.binance.com', 'https://api1.binance.com'];
+// All market data: Bitget USDT-M perpetual futures (assets/bitget.js)
+const BG = window.CATBitget.create(url => getJSON(url, 15000, true));
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -32,6 +33,8 @@ function fp(x) {
 }
 const fpct = (x, d = 2) => x == null || !isFinite(x) ? '–' : (x > 0 ? '+' : '') + x.toFixed(d) + '%';
 const fR = x => x == null || !isFinite(x) ? '–' : (x > 0 ? '+' : '') + x.toFixed(2) + 'R';
+// TP1 level of a setup in R (1R now, 1.5R on older setups)
+const p1R = s => (+(Math.abs(s.tp1 - s.entry) / Math.abs(s.entry - s.sl)).toFixed(1)) + 'R';
 const cls = x => x > 0 ? 'up' : x < 0 ? 'dn' : 'mut';
 const fusd = x => x == null || !isFinite(x) ? '–' : '$' + new Intl.NumberFormat('en-US', {notation: 'compact', maximumFractionDigits: 1}).format(x);
 const money = x => x == null || !isFinite(x) ? '–' : (x < 0 ? '-$' : '$') + Math.abs(x).toLocaleString('en-US', {maximumFractionDigits: Math.abs(x) >= 100 ? 0 : 2, minimumFractionDigits: Math.abs(x) >= 100 ? 0 : 2});
@@ -46,41 +49,31 @@ function t(k, v) { let s = (window.CAT_TEXT[LANG] || {})[k] ?? window.CAT_TEXT.e
 function applyI18n(root = document) { for (const el of root.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n); document.documentElement.lang = LANG === 'te' ? 'te' : 'en'; }
 
 /* ---------- network ---------- */
-async function getJSON(url, ms = 15000) {
+// loose: return the JSON body even on an HTTP error (Bitget explains rate limits in the body)
+async function getJSON(url, ms = 15000, loose = false) {
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), ms);
-  try { const r = await fetch(url, {signal: ctl.signal}); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
-  finally { clearTimeout(tm); }
+  try {
+    const r = await fetch(url, {signal: ctl.signal});
+    if (!r.ok && !loose) throw new Error('HTTP ' + r.status);
+    try { return await r.json(); } catch (e) { const x = new Error('HTTP ' + r.status); x.status = r.status; throw x; }
+  } finally { clearTimeout(tm); }
 }
-let binHost = 0;
-async function bget(path) {
-  if (path.startsWith('/fapi') || path.startsWith('/futures')) return getJSON('https://fapi.binance.com' + path, 8000);
-  let err;
-  for (let k = 0; k < BIN.length; k++) { const h = (binHost + k) % BIN.length; try { const j = await getJSON(BIN[h] + path); binHost = h; return j; } catch (e) { err = e; } }
-  throw err;
-}
+async function bget(path) { return BG.get(path); }
 function cacheGet(k, ttl) { try { const v = JSON.parse(sessionStorage.getItem(k)); if (v && Date.now() - v.t < ttl) return v.d; } catch (e) {} return null; }
 function cacheSet(k, d) { try { sessionStorage.setItem(k, JSON.stringify({t: Date.now(), d})); } catch (e) {} }
 
 /* ---------- scan data: server first, browser scan as fallback ---------- */
 const S = {price: {}, chg: {}, priceAt: {spot: {}, futures: {}}, scan: null, bt: undefined, market: E.CONF.market || 'futures', marketPrices: {spot: {}, futures: {}}};
-const activeMarket = () => (S.scan && S.scan.market) || S.market || E.CONF.market || 'futures';
+const activeMarket = () => 'futures';   // Bitget USDT-M futures only
 const marketPath = (kind, market = activeMarket()) => {
   const p = E.PATHS[market] || E.PATHS.futures;
   return kind === 'klines' ? p.kl : kind === 'ticker24' ? p.tick : (market === 'futures' ? '/fapi/v1/ticker/price' : '/api/v3/ticker/price');
 };
 let lastServer = null;
-// Some networks block Binance futures (fapi/fstream). Check once and fall back to spot so prices still load.
-let marketProbe = null;
-function probeMarket() {
-  return marketProbe || (marketProbe = (async () => {
-    if ((E.CONF.market || 'futures') !== 'futures') return (reach = E.CONF.market);
-    try { await getJSON('https://fapi.binance.com/fapi/v1/ping', 3000); reach = 'futures'; } catch (e) { reach = 'spot'; }
-    return reach;
-  })());
-}
-let reach = null;
-// Market the live price feed uses: the scan's market, or spot when futures is blocked here.
-const feedMarket = () => activeMarket() === 'futures' && reach === 'spot' ? 'spot' : activeMarket();
+// Only Bitget USDT-M futures are used, so the market is always 'futures'.
+let reach = 'futures';
+const probeMarket = () => Promise.resolve(reach);
+const feedMarket = () => 'futures';
 async function serverLatest() {
   if (!CFG.dataUrl) return null;
   try { const j = await getJSON(CFG.dataUrl + 'latest.json?m=' + Math.floor(Date.now() / 60000)); if (j && j.setups) { lastServer = j; if (Date.now() - j.t < 25 * 60000) { j.source = 'server'; S.market = j.market || S.market; return j; } } } catch (e) {}
@@ -114,7 +107,7 @@ function adoptPrices(sc) {
 // at once (marked as old) while the browser runs a fresh scan.
 async function getScan(onProg, force, onStale) {
   if (!force) {
-    const c = cacheGet('cat-scan-v5', CFG.rescanMin * 60000 - 20000);
+    const c = cacheGet('cat-scan-v6', CFG.rescanMin * 60000 - 20000);
     if (c) { S.scan = c; S.market = c.market || S.market; startWS(); return c; }
   }
   let sc = await serverLatest();
@@ -135,7 +128,7 @@ async function getScan(onProg, force, onStale) {
   }
   S.market = sc.market || S.market;
   adoptPrices(sc);
-  cacheSet('cat-scan-v5', sc); S.scan = sc; startWS(); return sc;
+  cacheSet('cat-scan-v6', sc); S.scan = sc; startWS(); return sc;
 }
 async function getHistory() { if (!CFG.dataUrl) return null; try { return await getJSON(CFG.dataUrl + 'history.json?m=' + Math.floor(Date.now() / 60000)); } catch (e) { return null; } }
 const btOf = (stats, tf, type) => { const b = stats[tf + '|' + type]; return b && b.w + b.l ? {wr: b.w / (b.w + b.l), n: b.w + b.l, avg: b.n ? b.net / b.n : 0, b} : null; };
@@ -167,7 +160,7 @@ function paperOpen(s) {
   const bal = b.start + b.trades.filter(x => x.status !== 'open').reduce((a, x) => a + (x.pnl || 0), 0);
   const open = b.trades.filter(x => x.status === 'open');
   if (open.length >= RISK.maxOpenTrades) return false;
-  if (open.some(x => x.sym === s.sym && (x.market || 'spot') === market)) return false;
+  if (open.some(x => x.sym === s.sym)) return false;
   const now = Date.now(), dayStart = new Date(now); dayStart.setHours(0, 0, 0, 0);
   const dailyNet = b.trades.filter(x => x.status !== 'open' && (+x.closedAt || 0) >= dayStart.getTime())
     .reduce((a, x) => a + (+x.pnl || 0), 0);
@@ -189,23 +182,19 @@ function paperOpen(s) {
   store.set('cat-paper', b); return true;
 }
 
-/* ---------- live prices ---------- */
-let ws, wsTries = 0, pollT, wsMarket = null; const tickFns = [];
+/* ---------- live prices: Bitget public WebSocket, REST polling while it is down ---------- */
+let feed = null, feedKey = '', pollT; const tickFns = [];
 function setLive(on, k) { const d = $('#liveDot'), x = $('#liveTxt'); if (d) d.className = 'live' + (on ? ' on' : ''); if (x) x.textContent = t(k); }
 function startWS() {
-  const market = feedMarket();
-  if (ws && ws.readyState <= 1 && wsMarket === market) return;
-  if (ws && wsMarket !== market) { const old = ws; ws = null; old.onclose = null; try { old.close(); } catch (e) {} }
-  if (wsMarket && wsMarket !== market) { clearInterval(pollT); pollT = null; }
-  wsMarket = market;
-  const hosts = market === 'futures'
-    ? ['wss://fstream.binance.com/ws/!miniTicker@arr']
-    : ['wss://data-stream.binance.vision/ws/!miniTicker@arr', 'wss://stream.binance.com:9443/ws/!miniTicker@arr'];
-  try { const sock = new WebSocket(hosts[wsTries % hosts.length]); ws = sock;
-    sock.onopen = () => { if (ws !== sock) return; wsTries = 0; clearInterval(pollT); pollT = null; setLive(true, 'strip.live'); };
-    sock.onmessage = ev => { if (ws !== sock) return; try { for (const x of JSON.parse(ev.data)) { const c = +x.c, o = +x.o; if (Number.isFinite(c)) { S.marketPrices[market][x.s] = c; S.priceAt[market][x.s] = Date.now(); if (feedMarket() === market) S.price[x.s] = c; } if (o && feedMarket() === market) S.chg[x.s] = (c - o) / o * 100; } } catch (e) {} };
-    sock.onerror = () => { try { sock.close(); } catch (e) {} };
-    sock.onclose = () => { if (ws !== sock) return; setLive(false, 'strip.reconnect'); wsTries++; if (wsTries >= 2) poll(); setTimeout(() => { if (!document.hidden || !ws || ws.readyState > 1) startWS(); }, Math.min(30000, 2000 * wsTries)); };
+  const syms = [...new Set(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', ...((S.scan && S.scan.syms) || [])])].sort(), key = syms.join(',');
+  if (feed && feedKey === key) return;
+  if (feed) feed.close();
+  feedKey = key;
+  try {
+    feed = window.CATBitget.stream(WebSocket, syms, x => {
+      S.marketPrices.futures[x.symbol] = x.price; S.priceAt.futures[x.symbol] = Date.now(); S.price[x.symbol] = x.price;
+      if (x.chg != null && isFinite(x.chg)) S.chg[x.symbol] = x.chg;
+    }, on => { if (on) { clearInterval(pollT); pollT = null; setLive(true, 'strip.live'); } else { setLive(false, 'strip.reconnect'); poll(); } });
   } catch (e) { poll(); }
 }
 function poll() {
@@ -213,7 +202,6 @@ function poll() {
   const go = async () => { try {
     const syms = new Set(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', ...((S.scan && S.scan.syms) || [])]);
     const market = feedMarket(), path = marketPath('tickerPrice', market);
-    // USD-M ticker-price supports a single symbol or the full array (no symbols= parameter).
     const url = market === 'futures' ? path : path + '?symbols=' + encodeURIComponent(JSON.stringify([...syms]));
     const r = await bget(url);
     const rows = Array.isArray(r) ? r : [r];
@@ -272,10 +260,10 @@ async function openChart(s) {
     se.applyOptions({autoscaleInfoProvider: orig => { const r = orig(); if (r && r.priceRange) { r.priceRange.minValue = Math.min(r.priceRange.minValue, lo); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, hi); } return r; }});
     se.setData(data);
     const line = (price, color, title, style) => se.createPriceLine({price, color, lineWidth: 2, lineStyle: style || 0, axisLabelVisible: true, title});
-    line(s.entry, '#3fc6ec', 'Entry', 2); line(s.sl, '#ff5d61', 'Stop'); line(s.tp1, '#22c47e', '1.5R', 2); line(s.tp2, '#22c47e', '3R');
+    line(s.entry, '#3fc6ec', 'Entry', 2); line(s.sl, '#ff5d61', 'Stop'); line(s.tp1, '#22c47e', p1R(s), 2); line(s.tp2, '#22c47e', '3R');
     if (s.wall) line(s.wall, '#f2b84b', 'Level', 1);
     ch.timeScale().fitContent();
-  } catch (e) { body.querySelector('#lwc').innerHTML = '<p class="mut">The chart library could not load. <a href="https://www.tradingview.com/chart/?symbol=BINANCE:' + esc(s.sym) + '" target="_blank" rel="noopener">Open on TradingView</a></p>'; }
+  } catch (e) { body.querySelector('#lwc').innerHTML = '<p class="mut">The chart library could not load. <a href="https://www.tradingview.com/chart/?symbol=BITGET:' + esc(s.sym) + '.P" target="_blank" rel="noopener">Open on TradingView</a></p>'; }
 }
 
 /* ---------- share image for YouTube / Shorts / Telegram ---------- */
@@ -303,7 +291,7 @@ function drawImage(cv, s, fmt) {
   x.fillStyle = col; x.globalAlpha = 0.18; rr(x, tx, py, pw, 6 * U, 3 * U); x.fill(); x.globalAlpha = 1; x.fillStyle = col; x.fillText(pill, tx + 2 * U, py + 4.4 * U);
   x.fillStyle = '#8b9ca4'; x.font = `500 ${3.2 * U}px ${sans}`; x.fillText(`${s.type} · ${TF[s.tf].label}`, tx + pw + 2 * U, py + 4.4 * U);
   /* levels */
-  const rows = [['TP2 3R', s.tp2, '#22c47e'], ['TP1 1.5R (half)', s.tp1, '#22c47e'], ['Entry', s.entry, '#3fc6ec'], ['Stop loss', s.sl, '#ff5d61']];
+  const rows = [['TP2 3R', s.tp2, '#22c47e'], ['TP1 ' + p1R(s) + ' (half)', s.tp1, '#22c47e'], ['Entry', s.entry, '#3fc6ec'], ['Stop loss', s.sl, '#ff5d61']];
   const ly = land ? py + 13 * U : chart.y + chart.h + 6 * U, rh = (land ? 9.5 : 8.5) * U;
   rows.forEach(([lab, v, c], k) => {
     const yy = ly + k * rh; x.fillStyle = '#18242a'; rr(x, tx, yy, tw, rh - 1.4 * U, 1.4 * U); x.fill();
@@ -322,7 +310,7 @@ function drawImage(cv, s, fmt) {
   const cw = (chart.w - 14 * U) / cs.length;
   cs.forEach((k, i) => { const up = k[4] >= k[1], cx = chart.x + 1.5 * U + i * cw + cw / 2; x.strokeStyle = x.fillStyle = up ? '#22c47e' : '#ff5d61'; x.lineWidth = Math.max(1, cw * 0.12); x.beginPath(); x.moveTo(cx, Y(k[2])); x.lineTo(cx, Y(k[3])); x.stroke(); const y1 = Y(Math.max(k[1], k[4])), y2 = Y(Math.min(k[1], k[4])); x.fillRect(cx - cw * 0.32, y1, cw * 0.64, Math.max(1, y2 - y1)); });
   const hline = (v, c, lab, dash) => { const yy = Y(v); x.strokeStyle = c; x.lineWidth = Math.max(2, 0.3 * U); x.setLineDash(dash ? [U, U] : []); x.beginPath(); x.moveTo(chart.x, yy); x.lineTo(chart.x + chart.w - 12 * U, yy); x.stroke(); x.setLineDash([]); x.fillStyle = c; x.font = `600 ${2.4 * U}px ${sans}`; x.fillText(lab, chart.x + chart.w - 11 * U, yy + U); };
-  hline(s.tp2, '#22c47e', '3R'); hline(s.tp1, '#22c47e', '1.5R', 1); hline(s.entry, '#3fc6ec', 'Entry', 1); hline(s.sl, '#ff5d61', 'Stop');
+  hline(s.tp2, '#22c47e', '3R'); hline(s.tp1, '#22c47e', p1R(s), 1); hline(s.entry, '#3fc6ec', 'Entry', 1); hline(s.sl, '#ff5d61', 'Stop');
   /* footer */
   x.fillStyle = '#8b9ca4'; x.font = `500 ${2.3 * U}px ${sans}`; x.fillText('Educational only. Not financial advice. Risk max 1% per trade.', P, H - P + U);
   function rr(c, a, b, w, h, r) { c.beginPath(); c.moveTo(a + r, b); c.arcTo(a + w, b, a + w, b + h, r); c.arcTo(a + w, b + h, a, b + h, r); c.arcTo(a, b + h, a, b, r); c.arcTo(a, b, a + w, b, r); c.closePath(); }

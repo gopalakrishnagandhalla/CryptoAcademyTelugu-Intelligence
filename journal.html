@@ -16,7 +16,7 @@
 <main>
 <section class="band"><div class="wrap">
   <h1 data-i18n="journal.h1">Trade journal and paper trading</h1>
-  <p class="lede">Paper trades use the selected market's live quote and closed 1-minute candles after entry. If a 1-minute candle touches both an adverse and favourable level, the adverse event is assumed first; tick-level fill order is unavailable. TP1 closes half at 1.5R and the remaining half follows the breakeven stop to TP2 (3R). Fees/slippage are estimated and funding is not simulated. Portfolio limits apply only to new paper entries. Journal data is stored in this browser only, so keep regular backups.</p>
+  <p class="lede">Paper trades use the selected market's live quote and closed 1-minute candles after entry. If a 1-minute candle touches both an adverse and favourable level, the adverse event is assumed first; tick-level fill order is unavailable. TP1 closes half at 1R (1.5R on trades opened before the switch) and the remaining half follows the breakeven stop to TP2 (3R). Fees/slippage are estimated and funding is not simulated. Portfolio limits apply only to new paper entries. Journal data is stored in this browser only, so keep regular backups.</p>
   <div class="ctrl" style="margin-bottom:16px"><button type="button" id="bkDown">Download backup</button><label class="btn" style="background:var(--panel2);color:var(--ink);border:1px solid var(--line);cursor:pointer">Restore backup<input type="file" id="bkUp" accept=".json,application/json" hidden></label><span class="mut" id="bkMsg" style="font-size:14px"></span></div>
   <h2>Paper trading</h2>
   <div class="stats" id="pstats"></div>
@@ -30,7 +30,7 @@
   <form class="jform" id="jform" autocomplete="off">
     <div><label for="jDate">Date</label><input id="jDate" type="datetime-local" required></div>
     <div><label for="jCoin">Coin</label><input id="jCoin" placeholder="BTC" required maxlength="25"></div>
-    <div><label for="jMarket">Market</label><select id="jMarket"><option value="futures">USD-M Futures</option><option value="spot">Spot</option></select></div>
+    <div><label for="jMarket">Market</label><select id="jMarket"><option value="futures">Bitget USDT-M Futures</option><option value="spot">Spot</option></select></div>
     <div><label for="jDir">Direction</label><select id="jDir"><option value="1">Long</option><option value="-1">Short</option></select></div>
     <div><label for="jType">Setup</label><select id="jType"><option>Trend pullback</option><option>Breakout</option><option>Trend rejection</option><option>Breakdown</option><option>Oversold bounce</option><option>Overbought fade</option><option>Other</option></select></div>
     <div><label for="jTf">Timeframe</label><select id="jTf"><option>15M</option><option>1H</option><option selected>4H</option><option>1D</option><option>1W</option></select></div>
@@ -57,6 +57,7 @@
 </div></section>
 </main>
 <footer id="foot"></footer>
+<script src="assets/bitget.js"></script>
 <script src="assets/engine.js"></script>
 <script src="assets/i18n.js"></script>
 <script src="assets/core.js"></script>
@@ -73,7 +74,7 @@ const statusText = x => ({
   expired: 'Time limit · closed',
   closed: 'Manually closed'
 }[x.status] || 'Closed');
-const tradeMarket = x => x.market || 'spot'; // legacy paper trades used Spot candles before market selection was added
+const tradeMarket = x => 'futures'; // all data is Bitget USDT-M futures; older spot paper trades are followed on the futures contract
 const priceFor = x => {
   const m = tradeMarket(x);
   return (S.marketPrices && S.marketPrices[m] && S.marketPrices[m][x.sym]) ||
@@ -87,7 +88,7 @@ const paperCostR = x => {
 const paperNetRAt = (x, p) => {
   const moveR = (p - x.entry) * x.dir / x.R;
   const grossR = x.tp1Hit
-    ? E.CONF.partialPct * E.CONF.partial + (1 - E.CONF.partialPct) * moveR
+    ? E.CONF.partialPct * (x.tp1 && x.R ? (x.tp1 - x.entry) * x.dir / x.R : E.CONF.partial) + (1 - E.CONF.partialPct) * moveR
     : moveR;
   return grossR - paperCostR(x);
 };
@@ -120,7 +121,7 @@ function renderPaper() {
     const side = x.dir > 0 ? 'LONG' : 'SHORT';
     return `<tr>
       <td class="num">${dmy(x.opened)}</td>
-      <td>${tradeMarket(x) === 'futures' ? 'USD-M' : 'Spot'}</td>
+      <td>${x.market === 'spot' ? 'Spot (old)' : 'USDT-M'}</td>
       <td><b>${esc(x.sym.replace(/USDT$/, ''))}</b> <span class="tag ${x.dir > 0 ? 'l' : 's'}">${side}</span></td>
       <td>${esc(x.type)} · ${TF[x.tf]?.label || x.tf}</td>
       <td class="r num">${fp(x.entry)}</td><td class="r num">${fp(x.sl)}</td>
@@ -264,7 +265,7 @@ function renderJ() {
      <div class="scroll" style="margin-bottom:18px"><table><thead><tr><th colspan="5">Timeframe performance · net R</th></tr><tr><th>Timeframe</th><th class="r">Trades</th><th class="r">Win rate</th><th class="r">Avg R</th><th class="r">Total R</th></tr></thead><tbody>${tfRows||'<tr><td colspan="5" class="mut">No timeframe data yet.</td></tr>'}</tbody></table></div>`;
 
   $('#jtable tbody').innerHTML = js.map((x,i) => {
-    const pnl=pnlOf(x), costs=costOf(x), market=x.market==='spot'?'Spot':x.market==='futures'?'USD-M':'Not set';
+    const pnl=pnlOf(x), costs=costOf(x), market=x.market==='spot'?'Spot':x.market==='futures'?'USDT-M':'Not set';
     return `<tr>
       <td class="num">${dmy(x.date)}</td><td>${market}</td>
       <td><b>${esc(x.coin)}</b> <span class="tag ${x.dir>0?'l':'s'}">${x.dir>0?'LONG':'SHORT'}</span></td>

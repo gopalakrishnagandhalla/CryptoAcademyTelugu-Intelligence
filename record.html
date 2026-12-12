@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Track Record · Crypto Academy Telugu</title>
-<meta name="description" content="Public, automatic track record of every published crypto setup with the half-at-1.5R plan, and a 12-month walk-forward backtest of every rule after fees and funding.">
+<meta name="description" content="Public, automatic track record of every published crypto setup with the half-at-1R plan, and a 12-month walk-forward backtest of every rule after fees and funding.">
 <meta property="og:title" content="Track Record · Crypto Academy Telugu"><meta name="theme-color" content="#070b10">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,7 +17,7 @@
 <section class="band"><div class="wrap">
   <h1 data-i18n="rec.h1">Track record</h1>
   <h2 data-i18n="rec.live.h2" style="margin-top:6px">Live record of published setups</h2>
-  <p class="lede">Every validated setup with a score of 60 or more is saved by the server the moment it appears, at the price the server saw, and followed automatically with the published plan: half closed at 1.5R with the stop moved to entry, the rest at 3R. Nothing is edited or removed. Results are in R after fees, slippage and funding.</p>
+  <p class="lede">Every validated setup with a score of 60 or more is saved by the server the moment it appears, at the price the server saw, and followed automatically with the published plan: half closed at 1R with the stop moved to entry, the rest at 3R. Nothing is edited or removed. Results are in R after fees, slippage and funding.</p>
   <div class="seg" role="group" id="period" style="margin-bottom:14px"><button type="button" data-d="7" aria-pressed="false">7 days</button><button type="button" data-d="30" aria-pressed="true">30 days</button><button type="button" data-d="90" aria-pressed="false">90 days</button><button type="button" data-d="0" aria-pressed="false">All</button></div>
   <div id="live"><div class="empty">Loading…</div></div>
 </div></section>
@@ -30,13 +30,14 @@
 
 <section class="band"><div class="wrap">
   <h2>Quick backtest of the last scan</h2>
-  <p class="lede">The same rules on the candles the scanner loaded just now (about 10 days on 15M, 6 weeks on 1H, 3 months on 4H). Fast but small: use the 12-month table above for decisions.</p>
+  <p class="lede">The same rules on the candles the scanner loaded just now (about 3 months on 4H and 16 months on 1D). Fast but small: use the 12-month table above for decisions.</p>
   <div class="prog"><i id="progBar"></i></div>
   <p class="status" id="scanStatus"></p>
-  <div class="scroll"><table class="mx" id="mx"><thead><tr><th>Setup rule</th><th>15M</th><th>1H</th><th>4H</th><th>1D</th><th>1W</th></tr></thead><tbody><tr><td colspan="6" class="mut">Waiting for the scan…</td></tr></tbody></table></div>
+  <div class="scroll"><table class="mx" id="mx"><thead><tr><th>Setup rule</th><th>4H</th><th>1D</th></tr></thead><tbody><tr><td colspan="3" class="mut">Waiting for the scan…</td></tr></tbody></table></div>
 </div></section>
 </main>
 <footer id="foot"></footer>
+<script src="assets/bitget.js"></script>
 <script src="assets/engine.js"></script>
 <script src="assets/i18n.js"></script>
 <script src="assets/core.js"></script>
@@ -46,7 +47,7 @@ const {CFG, TF, TFS, BASE, $, $$, esc, fp, fR, cls, dmy, hhmm, getScan, getHisto
 CAT.boot('record');
 let H = null, days = 30;
 const pct = x => x == null ? '–' : Math.round(x * 100) + '%';
-const STATUS = {open: 'Open', tp1: 'TP1 hit, running', win: 'TP2 hit', be: 'TP1, rest at entry', loss: 'Stopped', expired: 'Time limit'};
+const STATUS = {open: 'Open', tp1: 'TP1 hit, running', win: 'TP2 hit', be: 'TP1, rest at entry', loss: 'Stopped', expired: 'Time limit', void: 'Void · not on Bitget'};
 
 function curve(pts, label) {
   if (pts.length < 2) return '';
@@ -94,7 +95,7 @@ function renderDeep(bt) {
   const ft = bt.filters.tests.map(x => `<tr><td>${esc({structure: 'Market structure must agree', sweep: 'Liquidity sweep required', mtf: 'Two higher timeframes must agree'}[x.filter] || x.filter)}</td><td class="r num ${cls(x.gainIS)}">${fR(x.gainIS)}</td><td class="r num ${cls(x.gainOOS)}">${fR(x.gainOOS)}</td><td class="r num">${x.with.oos.n || 0} / ${x.base.oos.n || 0}</td><td><b class="${x.on ? 'on' : 'off'}">${x.on ? 'ON' : 'off'}</b></td></tr>`).join('');
   const reg = Object.entries(bt.byRegime).map(([k, s]) => sRow('BTC ' + k, s)).join('');
   const coins = (list) => list.map(c => `<tr><td>${esc(c.sym.replace(/USDT$/, ''))}</td><td class="r num">${c.n}</td><td class="r num ${cls(c.avgR)}">${fR(c.avgR)}</td></tr>`).join('');
-  el.innerHTML = `<p class="mut" style="font-size:14px;margin:0 0 14px">Run ${dmy(bt.t)} · ${bt.coins} coins · Binance ${bt.market === 'futures' ? 'USD-M futures' : 'spot'} · fees + slippage ${bt.costs.costPct}% per side${bt.costs.funding ? ' · funding included' : ''}${bt.note ? ' · ' + esc(bt.note) : ''}</p>
+  el.innerHTML = `<p class="mut" style="font-size:14px;margin:0 0 14px">Run ${dmy(bt.t)} · ${bt.coins} coins · Bitget USDT-M futures · fees + slippage ${bt.costs.costPct}% per side${bt.costs.funding ? ' · funding included' : ''}${bt.note ? ' · ' + esc(bt.note) : ''}</p>
   <div class="scroll" style="margin-bottom:18px"><table>${HEAD}<tbody>${sRow('All rules', bt.all)}${sRow('Only rules switched ON', bt.validOnly)}${reg}</tbody></table></div>
   ${curve(bt.equity, 'cumulative result of the ON rules, plan')}
   <h3 style="font-size:18px;margin:18px 0 4px">Rules by timeframe</h3><p class="mut" style="font-size:14px;margin:0 0 8px">Plan R per trade after costs, and the number of trades, in the in-sample (IS) and out-of-sample (OOS) parts.</p>
@@ -115,7 +116,7 @@ async function run(force) {
   [H] = await Promise.all([getHistory(), getBacktest().then(renderDeep)]); renderLive();
   const st = $('#scanStatus'), bar = $('#progBar');
   try { const sc = await getScan((d, n) => { bar.style.width = (100 * d / n) + '%'; st.textContent = `Replaying ${d} of ${n} coins…`; }, force); renderBT(sc); st.textContent = `Based on ${sc.coins} coins, scanned at ${hhmm(sc.t)}.`; }
-  catch (e) { st.textContent = 'Could not reach Binance market data. Check your internet or try a VPN.'; }
+  catch (e) { st.textContent = 'Could not reach Bitget futures data. Check your internet and try again.'; }
   finally { bar.style.width = '0'; }
 }
 run(false);
