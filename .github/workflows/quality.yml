@@ -27,6 +27,7 @@ jobs:
           node --check scripts/backtest.mjs
           node --check scripts/exchange.mjs
           node --check assets/bitget.js
+          node --check assets/analysis.js
       - name: Check every inline JavaScript block in HTML
         run: |
           python - <<'PY'
@@ -47,4 +48,6 @@ jobs:
           print(f"Checked {checked} inline HTML script block(s).")
           PY
       - name: Test backtest execution and conservative candle handling
-        run: node tests/engine-smoke.mjs
+        run: |
+          node tests/engine-smoke.mjs
+          node tests/analysis.mjs

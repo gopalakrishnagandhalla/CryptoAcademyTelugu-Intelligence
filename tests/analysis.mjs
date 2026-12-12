@@ -1,0 +1,138 @@
+// Tests for indicators, market structure, liquidity, FVG, order blocks, regime, breadth and position sizing.
+// Hand-derived expected values where possible, plus real Bitget fixtures (tests/fixtures) for no-look-ahead checks.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {readFileSync} from 'node:fs';
+const require = createRequire(import.meta.url);
+const E = require('../assets/engine.js');
+const A = require('../assets/analysis.js')(E);
+const fx = name => JSON.parse(readFileSync(new URL('./fixtures/' + name, import.meta.url))).rows;
+const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: got ${a}, expected ${b} ± ${tol}`);
+let n = 0; const test = (name, f) => { f(); n++; };
+const row = (t, o, h, l, c, v = 100) => [t, o, h, l, c, v];
+const series = closes => closes.map((c, i) => row(i * 36e5, i ? closes[i - 1] : c, Math.max(c, i ? closes[i - 1] : c) + 0.5, Math.min(c, i ? closes[i - 1] : c) - 0.5, c));
+
+/* ---------- indicators ---------- */
+test('EMA of a constant series is the constant; EMA seeds with the SMA', () => {
+  const e = E.ema(Array(30).fill(7), 10); near(e[29], 7, 1e-12, 'ema const');
+  const v = [1, 2, 3, 4, 5, 6], e3 = E.ema(v, 3);
+  near(e3[2], 2, 1e-12, 'seed = SMA(1,2,3)'); near(e3[3], 3, 1e-12, 'ema step 4*0.5+2*0.5'); near(e3[5], 5, 1e-12, 'ema step');
+});
+test('RSI (Wilder) matches the hand calculation on the classic 15-close example', () => {
+  const c = [44.34, 44.09, 44.15, 43.61, 44.33, 44.83, 45.10, 45.42, 45.84, 46.08, 45.89, 46.03, 45.61, 46.28, 46.28];
+  // 14 changes: gains sum 3.34 → avg 0.238571; losses sum 1.40 → avg 0.1; RS 2.385714; RSI 70.4641
+  near(E.rsi(c, 14)[14], 70.4641, 0.01, 'rsi');
+  assert.equal(E.rsi(Array.from({length: 30}, (_, i) => i), 14)[29], 100, 'only gains → 100');
+  near(E.rsi(Array.from({length: 30}, (_, i) => 30 - i), 14)[29], 0, 1e-9, 'only losses → 0');
+});
+test('ATR of candles with a constant 2-point range and no gaps is 2', () => {
+  const rows = Array.from({length: 40}, (_, i) => row(i, 10, 11, 9, 10)), d = A.cols(rows);
+  near(E.atr(d.h, d.l, d.c)[39], 2, 1e-12, 'atr');
+});
+test('MACD histogram is 0 on a flat series and positive in a steady up-move', () => {
+  near(E.macdH(Array(80).fill(5))[79], 0, 1e-12, 'flat macd');
+  const up = Array.from({length: 80}, (_, i) => 100 * Math.pow(1.01, i));
+  assert.ok(E.macdH(up)[79] > 0, 'accelerating up-move → positive histogram');
+});
+test('ADX is high in a one-way trend and low in a zigzag range', () => {
+  const tr = A.cols(series(Array.from({length: 80}, (_, i) => 100 + i * 2)));
+  assert.ok(E.adx(tr.h, tr.l, tr.c)[79] > 40, 'trend ADX');
+  const zz = A.cols(series(Array.from({length: 120}, (_, i) => 100 + 3 * Math.sin(i * 0.9))));   // oscillating range
+  assert.ok(E.adx(zz.h, zz.l, zz.c)[119] < 20, 'range ADX ' + E.adx(zz.h, zz.l, zz.c)[119]);
+});
+
+/* ---------- swings and structure ---------- */
+const zig = [10, 11, 12, 13, 12, 11, 12, 13, 14, 15, 14, 13, 14, 15, 16, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8];
+test('swing points are confirmed k candles later and never inside the last k candles', () => {
+  const d = A.cols(series(zig)), s = A.swings(d, 2);
+  for (const x of s) { assert.equal(x.confirmedAt, x.i + 2); assert.ok(x.i <= d.n - 3, 'no swing in the last k candles'); }
+  assert.deepEqual(s.filter(x => x.type === 'H').map(x => x.i), [3, 9, 15]);
+  assert.deepEqual(s.filter(x => x.type === 'L').map(x => x.i), [5, 11]);
+});
+test('structure labels HH/HL in an up-trend, BOS on the way up, CHoCH on the reversal', () => {
+  const st = A.structure(A.cols(series(zig)), 2);
+  assert.deepEqual(st.swings.filter(x => x.type === 'H').map(x => x.label), ['H', 'HH', 'HH']);
+  assert.deepEqual(st.swings.filter(x => x.type === 'L').map(x => x.label), ['L', 'HL']);
+  const ev = st.events.map(e => e.type + (e.dir > 0 ? '+' : '-'));
+  assert.deepEqual(ev, ['BOS+', 'BOS+', 'CHoCH-'], 'events ' + ev);
+  assert.equal(st.trend, -1);
+});
+test('no look-ahead: structure on a prefix of real BTC 4H data equals the full run up to that point', () => {
+  const rows = fx('btcusdt-4h.json'), full = A.structure(A.cols(rows), 3);
+  for (const cut of [150, 250, 330]) {
+    const part = A.structure(A.cols(rows.slice(0, cut)), 3);
+    const fe = full.events.filter(e => e.i < cut).map(e => `${e.i}${e.type}${e.dir}`), pe = part.events.map(e => `${e.i}${e.type}${e.dir}`);
+    assert.deepEqual(pe, fe, 'events up to ' + cut);
+    const fs = full.swings.filter(x => x.confirmedAt < cut).map(x => x.i + x.label), ps = part.swings.map(x => x.i + x.label);
+    assert.deepEqual(ps, fs, 'swings up to ' + cut);
+  }
+  assert.ok(full.events.length > 5, 'real data has breaks');
+});
+
+/* ---------- FVG, order blocks, liquidity ---------- */
+test('bullish FVG boundaries, size and fill percentage', () => {
+  const rows = [row(0, 100, 101, 99, 100.5), row(1, 100.5, 106, 100.4, 105.5), row(2, 105.5, 108, 103, 107), row(3, 107, 107.5, 102, 106)];
+  const g = A.fvgs(A.cols(rows))[0];
+  assert.equal(g.dir, 1); assert.equal(g.bottom, 101); assert.equal(g.top, 103);
+  near(g.fill, 0.5, 1e-12, 'candle 3 low 102 fills half of 101..103'); assert.equal(g.mitigated, false);
+});
+test('order block = last down-close candle before a bullish break; mitigation when price returns', () => {
+  const closes = [100, 102, 104, 103, 101, 99, 98, 99, 101, 103, 105, 107, 106, 104, 103];
+  const d = A.cols(series(closes)), st = A.structure(d, 2), ob = A.orderBlocks(d, st.events);
+  const bull = ob.find(z => z.dir > 0); assert.ok(bull, 'found a bullish order block');
+  assert.ok(d.c[bull.i] < d.o[bull.i], 'down-close candle'); assert.ok(bull.i < bull.breakAt);
+});
+test('equal highs are found within the tolerance and marked swept, then taken', () => {
+  const closes = [10, 11, 12, 11, 10, 11, 12.005, 11, 10, 9, 10, 11];
+  const d = A.cols(series(closes)), sw = A.swings(d, 2), eq = A.equalLevels(d, sw, 0.1);
+  const h = eq.find(x => x.kind === 'Equal highs'); assert.ok(h, 'equal highs');
+  assert.equal(h.status, 'untouched');
+  const s = A.levelStatus(A.cols([...series(closes), row(99, 11, h.price + 1, 10.9, h.price - 0.2)]), h.price, 1, d.n - 1);
+  assert.equal(s.status, 'swept', 'wick above, close below');
+  const t = A.levelStatus(A.cols([...series(closes), row(99, 11, h.price + 1, 10.9, h.price + 0.5)]), h.price, 1, d.n - 1);
+  assert.equal(t.status, 'taken', 'close above');
+});
+test('previous day / week levels come from the last closed candle', () => {
+  const D = A.cols(fx('btcusdt-1d.json')), W = A.cols(fx('ethusdt-1w.json')), lv = A.periodLevels(D, W);
+  assert.equal(lv.find(x => x.kind === 'Previous day high').price, D.h[D.n - 1]);
+  assert.equal(lv.find(x => x.kind === 'Previous week low').price, W.l[W.n - 1]);
+});
+
+/* ---------- trend, regime, breadth ---------- */
+test('trend summary on real BTC daily data returns finite readings and a documented label', () => {
+  const tr = A.trend(A.cols(fx('btcusdt-1d.json')));
+  for (const k of ['rsi', 'adx', 'atrPct', 'ema200']) assert.ok(Number.isFinite(tr[k]), k);
+  assert.ok(['Bullish', 'Bearish', 'Mixed', 'Bullish (full EMA stack)', 'Bearish (full EMA stack)'].includes(tr.label));
+  assert.equal(tr.dir, tr.stack >= 3 ? 1 : tr.stack <= -3 ? -1 : 0);
+});
+test('regime rules: synthetic strong up-trend with broad breadth is bullish, the mirror is bearish', () => {
+  const up = A.cols(series(Array.from({length: 260}, (_, i) => 100 + i)));
+  assert.match(A.regime(up, 75).label, /bullish/i);
+  const dn = A.cols(series(Array.from({length: 260}, (_, i) => 400 - i)));
+  assert.match(A.regime(dn, 20).label, /bearish/i);
+  assert.equal(A.regime(up, null).factors.length, 5);
+});
+test('breadth counts advancers, decliners and ignores illiquid rows', () => {
+  const b = A.breadth([{symbol: 'A', priceChangePercent: '2', quoteVolume: '5e6', lastPrice: '1'}, {symbol: 'B', priceChangePercent: '-1', quoteVolume: '5e6', lastPrice: '1'}, {symbol: 'C', priceChangePercent: '9', quoteVolume: '10', lastPrice: '1'}]);
+  assert.equal(b.n, 2); assert.equal(b.up, 1); assert.equal(b.down, 1); assert.equal(b.upPct, 50); assert.equal(b.gainers[0].sym, 'A');
+});
+
+/* ---------- position sizing (used by cards, copy text, paper trades and the risk calculator) ---------- */
+test('position size: loss at the stop plus round-trip costs equals the planned risk', () => {
+  const k = E.sizePosition({acct: 1000, pct: 1, lev: 10}, 100, 98, 0.1);
+  near(k.risk, 10, 1e-9, 'risk $10'); near(k.size, 10 / (0.02 + 0.002), 1e-9, 'size'); near(k.fees, k.size * 0.002, 1e-9, 'fees');
+  near(k.qty, k.size / 100, 1e-12, 'qty'); assert.equal(k.lev, 1); assert.equal(k.capped, false);
+  near(k.atR(3), k.size * 0.02 * 3 - k.fees, 1e-9, 'net at 3R');
+  near(k.plan, k.atR(0.5 * 1 + 0.5 * 3), 1e-9, 'plan = half at 1R, half at 3R');
+});
+test('leverage cap limits the size, so real risk drops below plan, and leverage never changes price risk', () => {
+  const k = E.sizePosition({acct: 1000, pct: 1, lev: 2}, 100, 99.9, 0.1);
+  assert.equal(k.capped, true); near(k.size, 2000, 1e-9, 'capped at acct × lev'); assert.ok(k.risk < 10);
+  const a = E.sizePosition({acct: 1000, pct: 1, lev: 5}, 100, 95, 0.1), b = E.sizePosition({acct: 1000, pct: 1, lev: 20}, 100, 95, 0.1);
+  near(a.risk, b.risk, 1e-9, 'same risk at 5x and 20x'); near(a.size, b.size, 1e-9, 'same size');
+});
+test('the browser and the backtest use the same per-side cost', () => {
+  assert.equal(E.sizePosition({acct: 1000, pct: 1, lev: 5}, 100, 98).fees, E.sizePosition({acct: 1000, pct: 1, lev: 5}, 100, 98, E.CONF.costPct).fees);
+});
+
+console.log(`Analysis tests passed: ${n}`);

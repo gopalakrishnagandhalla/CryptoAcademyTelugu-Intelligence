@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market Analysis · Crypto Academy Telugu Intelligence</title>
+<meta name="description" content="Live crypto market analysis from Bitget futures data: market regime, breadth, multi-timeframe trend for BTC, ETH, BNB, SOL and XRP, market structure, inferred liquidity, fair value gaps and order blocks. Educational only.">
+<link rel="canonical" href="https://gopalakrishnagandhalla.github.io/CryptoAcademyTelugu-Intelligence/market.html">
+<meta property="og:title" content="Market Analysis · Crypto Academy Telugu Intelligence"><meta property="og:description" content="Smarter Market Analysis. Disciplined Trading. Regime, breadth, multi-timeframe trend and market structure from live Bitget data."><meta property="og:type" content="website"><meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#070b10">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=11">
+</head>
+<body>
+<header class="top" id="top"></header>
+<main><section class="band"><div class="wrap">
+  <h1 data-i18n="mk.h1">Market analysis</h1>
+  <p class="lede" data-i18n="mk.lede"></p>
+
+  <h2 class="sec" data-i18n="mk.glob">Global market overview</h2>
+  <div class="kpis g6" id="glob"><div class="kpi ld"></div><div class="kpi ld"></div><div class="kpi ld"></div><div class="kpi ld"></div><div class="kpi ld"></div><div class="kpi ld"></div></div>
+  <p class="mut src" id="globSrc"></p>
+
+  <div class="dash2">
+   <section class="pnl"><h2 data-i18n="mk.regime">Market regime</h2><p class="mut" data-i18n="mk.regime.p"></p><div id="regime"><div class="mut">…</div></div></section>
+   <section class="pnl"><h2 data-i18n="mk.breadth">Market breadth</h2><p class="mut" data-i18n="mk.breadth.p"></p><div id="breadth"><div class="mut">…</div></div></section>
+  </div>
+
+  <section class="pnl" style="margin-top:18px"><h2 data-i18n="mk.mtf">Market direction by timeframe</h2><p class="mut" data-i18n="mk.mtf.p"></p>
+   <div class="scroll"><table class="mtf" id="mtf"><thead><tr><th data-i18n="dir.coin">Coin</th><th>15M</th><th>1H</th><th>4H</th><th>1D</th><th>1W</th></tr></thead><tbody></tbody></table></div>
+   <div class="seg" role="group" aria-label="Coin" id="coinSeg" style="margin:16px 0 10px"></div>
+   <div class="scroll"><table id="mtfDetail"><thead><tr><th>TF</th><th data-i18n="mk.trend">Trend</th><th class="r">RSI</th><th class="r">MACD hist</th><th class="r">ADX</th><th data-i18n="mk.strength">Strength</th><th class="r">ATR %</th><th data-i18n="mk.volume">Volume</th><th data-i18n="mk.structure">Structure</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="pnl" style="margin-top:18px"><h2 data-i18n="mk.sl">Market structure and liquidity</h2><p class="mut" data-i18n="mk.sl.p"></p>
+   <div class="ctrl" style="margin:8px 0 12px">
+    <div class="seg" role="group" aria-label="Timeframe" id="slTf"><button type="button" data-tf="15m" aria-pressed="false">15M</button><button type="button" data-tf="1h" aria-pressed="false">1H</button><button type="button" data-tf="4h" aria-pressed="true">4H</button><button type="button" data-tf="1d" aria-pressed="false">1D</button></div>
+    <label class="mut" style="display:inline-flex;gap:8px;align-items:center;font-size:14px"><span data-i18n="mk.k">Swing sensitivity</span> <select id="slK"><option value="2">2</option><option value="3" selected>3</option><option value="5">5</option></select></label>
+   </div>
+   <div class="chartbox" id="slChart"></div>
+   <div class="legend mut" data-i18n="mk.legend"></div>
+   <div class="earn" style="margin-top:14px">
+    <div><h3 class="ph" data-i18n="mk.events">Structure breaks (BOS / CHoCH)</h3><div class="scroll"><table id="slEvents"><tbody></tbody></table></div></div>
+    <div><h3 class="ph" data-i18n="mk.liq">Inferred liquidity levels</h3><div class="scroll"><table id="slLiq"><tbody></tbody></table></div></div>
+    <div><h3 class="ph" data-i18n="mk.fvg">Open fair value gaps</h3><div class="scroll"><table id="slFvg"><tbody></tbody></table></div></div>
+    <div><h3 class="ph" data-i18n="mk.ob">Order blocks</h3><div class="scroll"><table id="slOb"><tbody></tbody></table></div></div>
+   </div>
+   <p class="mut" style="font-size:13.5px;margin:12px 0 0" data-i18n="mk.sl.note"></p>
+  </section>
+
+  <section class="pnl" style="margin-top:18px"><h2 data-i18n="mk.deriv">Derivatives (Bitget USDT-M)</h2><p class="mut" data-i18n="mk.deriv.p"></p>
+   <div class="scroll"><table id="deriv"><thead><tr><th data-i18n="dir.coin">Coin</th><th class="r" data-i18n="dir.price">Price</th><th class="r">24h</th><th class="r" data-i18n="mk.fund">Funding / interval</th><th class="r" data-i18n="mk.oi">Open interest</th><th class="r" data-i18n="mk.vol24">24h volume</th><th class="r" data-i18n="mk.spread">Spread</th><th data-i18n="mk.read">Reading</th></tr></thead><tbody><tr><td colspan="8" class="mut">…</td></tr></tbody></table></div>
+   <p class="mut" style="font-size:13.5px;margin:10px 0 0" data-i18n="mk.deriv.note"></p>
+  </section>
+
+  <section class="pnl note" style="margin-top:18px"><h2 data-i18n="mk.method">How these are calculated</h2><ul class="method" id="method"></ul></section>
+</div></section></main>
+<footer id="foot"></footer>
+<script src="assets/bitget.js?v=11"></script>
+<script src="assets/engine.js?v=11"></script>
+<script src="assets/analysis.js?v=11"></script>
+<script src="assets/i18n.js?v=11"></script>
+<script src="assets/core.js?v=11"></script>
+<script>
+{
+const {E, S, $, $$, esc, fp, fpct, fR, cls, fusd, hhmm, dmy, ago, t, bget, getJSON} = CAT, A = window.CATAnalysis;
+CAT.boot('market');
+const COINS = ['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT'], TFS5 = ['15m', '1h', '4h', '1d', '1w'];
+const LIMIT = {'15m': 300, '1h': 300, '4h': 300, '1d': 300, '1w': 160}, TTL = {'15m': 120e3, '1h': 300e3, '4h': 600e3, '1d': 600e3, '1w': 1800e3};
+const TFL = {'15m': '15M', '1h': '1H', '4h': '4H', '1d': '1D', '1w': '1W'};
+let coin = 'BTCUSDT', slTf = '4h', slK = 3;
+const kpi = (label, value, sub, tone, src) => `<div class="kpi"><span>${esc(label)}</span><b class="${tone || ''}">${value}</b><small>${sub}</small>${src ? `<small class="src">${esc(src)}</small>` : ''}</div>`;
+const L = s => { const k = 'x.' + s, v = t(k); return v === k ? s : v; };   // module labels (regime, levels, trend) in the chosen language
+const NA = () => `<span class="mut">${esc(t('mk.na'))}</span>`;
+
+/* ---------- candle cache: closed candles only, one request per coin/timeframe, two at a time ---------- */
+const cache = new Map(), inflight = new Map(); let running = 0; const queue = [];
+const slot = () => new Promise(r => { if (running < 2) { running++; r(); } else queue.push(r); });
+const free = () => { const n = queue.shift(); if (n) n(); else running--; };
+async function candles(sym, tf) {
+  const key = sym + tf, c = cache.get(key);
+  if (c && Date.now() - c.t < TTL[tf]) return c.rows;
+  if (inflight.has(key)) return inflight.get(key);
+  const p = (async () => {
+    await slot();
+    try { const k = await bget(`/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=${LIMIT[tf] + 1}`); const rows = k.slice(0, -1); cache.set(key, {t: Date.now(), rows}); return rows; }
+    finally { free(); inflight.delete(key); }
+  })();
+  inflight.set(key, p); return p;
+}
+
+/* ---------- A. global overview (each value names its source and time; missing values say so) ---------- */
+let TICK = null;
+async function tickers() { if (!TICK || Date.now() - TICK.t > 120e3) TICK = {t: Date.now(), d: await bget('/fapi/v1/ticker/24hr')}; return TICK.d; }
+async function global() {
+  const [tk, cg, fg] = await Promise.allSettled([tickers(), CAT.cgGlobal(), getJSON('https://api.alternative.me/fng/?limit=1', 10000)]);
+  const T = tk.status === 'fulfilled' ? tk.value : null, G = cg.status === 'fulfilled' && cg.value ? cg.value : null, F = fg.status === 'fulfilled' && fg.value && fg.value.data ? fg.value.data[0] : null;
+  const px = s => T && T.find(x => x.symbol === s);
+  const coinTile = (s, name) => { const x = px(s); return x ? kpi(name, fp(+x.lastPrice), `<span class="${cls(+x.priceChangePercent)}">${fpct(+x.priceChangePercent)}</span> 24h`, '', 'Bitget') : kpi(name, NA(), '', '', 'Bitget'); };
+  const oi = T ? T.reduce((a, x) => a + (+x.openInterest || 0) * (+x.lastPrice || 0), 0) : null, vol = T ? T.reduce((a, x) => a + (+x.quoteVolume || 0), 0) : null;
+  const btc = px('BTCUSDT');
+  $('#glob').innerHTML = coinTile('BTCUSDT', 'Bitcoin') + coinTile('ETHUSDT', 'Ethereum') +
+    (G ? kpi(t('mk.mcap'), fusd(G.total_market_cap.usd), `<span class="${cls(G.market_cap_change_percentage_24h_usd)}">${fpct(G.market_cap_change_percentage_24h_usd)}</span> 24h · ${esc(t('mk.vol'))} ${fusd(G.total_volume.usd)}`, '', 'CoinGecko') : kpi(t('mk.mcap'), NA(), esc(t('mk.unavail')), '', 'CoinGecko')) +
+    (G ? kpi(t('mk.dom'), G.market_cap_percentage.btc.toFixed(1) + '%', `ETH ${G.market_cap_percentage.eth.toFixed(1)}%`, '', 'CoinGecko') : kpi(t('mk.dom'), NA(), '', '', 'CoinGecko')) +
+    (F ? kpi('Fear & Greed', `${esc(F.value)} <em>${esc(F.value_classification)}</em>`, esc(t('mk.fng.day')), +F.value < 25 ? 'dn' : +F.value >= 55 ? 'wn' : '', 'alternative.me') : kpi('Fear & Greed', NA(), '', '', 'alternative.me')) +
+    (T ? kpi(t('mk.deriv.k'), fusd(oi), `${esc(t('mk.vol24'))} ${fusd(vol)} · BTC ${esc(t('mk.fund'))} ${btc ? (+btc.fundingRate * 100).toFixed(4) + '%' : '–'}`, '', 'Bitget') : kpi(t('mk.deriv.k'), NA(), '', '', 'Bitget'));
+  const times = [];
+  if (T) times.push(`Bitget ${hhmm(TICK.t)}`); if (G) times.push(`CoinGecko ${hhmm(G.updated_at * 1000)}`); if (F) times.push(`alternative.me ${dmy(+F.timestamp * 1000)}`);
+  $('#globSrc').textContent = t('mk.updated') + ' ' + (times.join(' · ') || '–') + ([T, G, F].some(x => !x) ? ' · ' + t('mk.someNA') : '');
+  return T;
+}
+
+/* ---------- D. regime + C. breadth ---------- */
+async function regimeAndBreadth(T) {
+  let b = null;
+  if (T) {
+    b = A.breadth(T.filter(x => !/^USD|USD$/.test(x.symbol.replace(/USDT$/, ''))));
+    const row = (x, f) => `<tr><td><b>${esc(x.sym.replace(/USDT$/, ''))}</b></td><td class="r num">${fp(x.price)}</td><td class="r num ${f ? '' : cls(x.chg)}">${f ? fusd(x.vol) : fpct(x.chg)}</td></tr>`;
+    $('#breadth').innerHTML = `<div class="kpis sm">${kpi(t('mk.adv'), b.up, `${b.upPct.toFixed(0)}%`, 'up')}${kpi(t('mk.dec'), b.down, `${(100 - b.upPct - b.flat / b.n * 100).toFixed(0)}%`, 'dn')}${kpi(t('mk.coins'), b.n, esc(t('mk.coins.sub')))}</div>
+     <div class="bbar" title="${b.up} / ${b.down}"><i style="width:${b.upPct}%"></i></div>
+     <div class="three"><div><h3 class="ph">${esc(t('mk.gain'))}</h3><table>${b.gainers.map(x => row(x)).join('')}</table></div><div><h3 class="ph">${esc(t('mk.lose'))}</h3><table>${b.losers.map(x => row(x)).join('')}</table></div><div><h3 class="ph">${esc(t('mk.hivol'))}</h3><table>${b.volume.map(x => row(x, 1)).join('')}</table></div></div>`;
+  } else $('#breadth').innerHTML = `<div class="mut">${esc(t('mk.unavail'))}</div>`;
+  try {
+    const R = A.regime(A.cols(await candles('BTCUSDT', '1d')), b ? b.upPct : null);
+    const tone = /bullish/i.test(R.label) ? 'up' : /bearish/i.test(R.label) ? 'dn' : '';
+    $('#regime').innerHTML = `<div class="kpis sm">${kpi(t('mk.regime'), esc(L(R.label)), esc(t('mk.score', {s: (R.score > 0 ? '+' : '') + R.score})), tone)}${kpi(t('mk.volat'), esc(L(R.volatility)), esc(t('mk.volat.sub')), /High/.test(R.volatility) ? 'wn' : '')}</div>
+     <table class="factors">${R.factors.map(f => `<tr><td>${esc(L(f.name))}</td><td class="r num">${esc(f.value)}</td><td class="r">${f.effect > 0 ? '<span class="up">+1</span>' : f.effect < 0 ? '<span class="dn">−1</span>' : '<span class="mut">0</span>'}</td></tr>`).join('')}</table>`;
+  } catch (e) { $('#regime').innerHTML = `<div class="mut">${esc(t('mk.unavail'))}</div>`; }
+}
+
+/* ---------- B. multi-timeframe direction ---------- */
+const RES = {};   // RES[sym][tf] = {tr, st}
+const pill = d => `<span class="pill ${d > 0 ? 'l' : d < 0 ? 's' : ''}">${t(d > 0 ? 'dir.bull' : d < 0 ? 'dir.bear' : 'dir.mixed')}</span>`;
+function paintMatrix() {
+  $('#mtf tbody').innerHTML = COINS.map(s => `<tr data-coin="${s}" class="${s === coin ? 'sel' : ''}"><td><b>${esc(s.replace(/USDT$/, ''))}</b></td>${TFS5.map(tf => { const r = RES[s] && RES[s][tf]; if (!r) return '<td class="mut">…</td>'; if (r.err) return `<td class="mut">${esc(t('mk.na'))}</td>`; return `<td>${pill(r.tr.dir)}<small class="mut num"> RSI ${r.tr.rsi.toFixed(0)}</small></td>`; }).join('')}</tr>`).join('');
+  $('#coinSeg').innerHTML = COINS.map(s => `<button type="button" data-coin="${s}" aria-pressed="${s === coin}">${esc(s.replace(/USDT$/, ''))}</button>`).join('');
+  const f = (v, d = 1) => Number.isFinite(v) ? v.toFixed(d) : '–';
+  $('#mtfDetail tbody').innerHTML = TFS5.map(tf => {
+    const r = RES[coin] && RES[coin][tf]; if (!r) return `<tr><td>${TFL[tf]}</td><td colspan="8" class="mut">…</td></tr>`; if (r.err) return `<tr><td>${TFL[tf]}</td><td colspan="8" class="mut">${esc(t('mk.na'))}</td></tr>`;
+    const x = r.tr, ev = r.st.events[r.st.events.length - 1], sw = r.st.swings.slice(-2).map(s => s.label).join(' · ');
+    return `<tr><td><b>${TFL[tf]}</b></td><td>${pill(x.dir)}${Math.abs(x.stack) === 4 ? ` <small class="mut">${esc(t('mk.fullstack'))}</small>` : ''}</td><td class="r num ${x.rsi >= 70 ? 'wn' : x.rsi <= 30 ? 'wn' : ''}">${f(x.rsi, 0)}</td><td class="r num ${cls(x.macdH)}">${Number.isFinite(x.macdH) ? (x.macdH > 0 ? '▲' : '▼') : '–'}</td><td class="r num">${f(x.adx, 0)}</td><td>${esc(t('mk.str.' + x.strength.replace('/', '')))}</td><td class="r num">${f(x.atrPct, 2)}</td><td>${esc(t('mk.vol.' + x.volume.replace('/', '')))}</td><td><small>${esc(sw || '–')}${ev ? ` · <b class="${ev.dir > 0 ? 'up' : 'dn'}">${ev.type}${ev.dir > 0 ? '↑' : '↓'}</b>` : ''}</small></td></tr>`;
+  }).join('');
+}
+async function loadMatrix() {
+  paintMatrix();
+  await Promise.all(COINS.flatMap(s => TFS5.map(async tf => {
+    try { const rows = await candles(s, tf), d = A.cols(rows); (RES[s] = RES[s] || {})[tf] = {tr: A.trend(d), st: A.structure(d, A.PARAMS.swingK)}; }
+    catch (e) { (RES[s] = RES[s] || {})[tf] = {err: true}; }
+    paintMatrix();
+  })));
+}
+
+/* ---------- structure + liquidity chart and tables ---------- */
+function chart(an) {
+  const d = an.d, N = Math.min(120, d.n), i0 = d.n - N, W = 1000, H = 360, padR = 70;
+  let lo = Infinity, hi = -Infinity; for (let i = i0; i < d.n; i++) { lo = Math.min(lo, d.l[i]); hi = Math.max(hi, d.h[i]); }
+  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const y = v => ((hi - v) / (hi - lo) * H).toFixed(1), cw = (W - padR) / N, x = i => ((i - i0) * cw + cw / 2).toFixed(1), inView = v => v >= lo && v <= hi;
+  let g = '';
+  for (const z of an.fvgs) if (z.i >= i0) g += `<rect x="${x(z.i)}" y="${y(z.top)}" width="${(W - padR - x(z.i)).toFixed(1)}" height="${Math.max(1, y(z.bottom) - y(z.top)).toFixed(1)}" fill="${z.dir > 0 ? 'var(--long)' : 'var(--short)'}" opacity=".12"/>`;
+  for (const z of an.orderBlocks) if (z.i >= i0) g += `<rect x="${x(z.i)}" y="${y(z.top)}" width="${(W - padR - x(z.i)).toFixed(1)}" height="${Math.max(1, y(z.bottom) - y(z.top)).toFixed(1)}" fill="none" stroke="${z.dir > 0 ? 'var(--long)' : 'var(--short)'}" stroke-dasharray="3 3" opacity=".7"/>`;
+  for (const l of an.liquidity) if (inView(l.price)) g += `<line x1="0" x2="${W - padR}" y1="${y(l.price)}" y2="${y(l.price)}" stroke="var(--warn)" stroke-dasharray="6 5" opacity=".55"/><text x="${W - padR + 4}" y="${+y(l.price) + 4}" class="lbl">${esc(l.kind.replace('Previous ', 'P').replace(' high', 'H').replace(' low', 'L').replace('Equal highs', 'EQH').replace('Equal lows', 'EQL').replace('day', 'D').replace('week', 'W'))}</text>`;
+  for (let i = i0; i < d.n; i++) { const up = d.c[i] >= d.o[i], c = up ? 'var(--long)' : 'var(--short)'; g += `<line x1="${x(i)}" x2="${x(i)}" y1="${y(d.h[i])}" y2="${y(d.l[i])}" stroke="${c}"/><rect x="${(+x(i) - cw * 0.32).toFixed(1)}" y="${y(Math.max(d.o[i], d.c[i]))}" width="${(cw * 0.64).toFixed(1)}" height="${Math.max(1, y(Math.min(d.o[i], d.c[i])) - y(Math.max(d.o[i], d.c[i]))).toFixed(1)}" fill="${c}"/>`; }
+  for (const e of an.structure.events) if (e.i >= i0) { const xs = Math.max(i0, e.swingIndex); g += `<line x1="${x(xs)}" x2="${x(e.i)}" y1="${y(e.level)}" y2="${y(e.level)}" stroke="var(--acc)"/><text x="${((+x(xs) + +x(e.i)) / 2).toFixed(1)}" y="${+y(e.level) + (e.dir > 0 ? -5 : 13)}" class="lbl acc" text-anchor="middle">${e.type}</text>`; }
+  for (const s of an.structure.swings) if (s.i >= i0 && s.label.length === 2) g += `<text x="${x(s.i)}" y="${s.type === 'H' ? +y(s.price) - 6 : +y(s.price) + 14}" class="lbl" text-anchor="middle">${s.label}</text>`;
+  g += `<line x1="0" x2="${W - padR}" y1="${y(an.price)}" y2="${y(an.price)}" stroke="var(--ink2)" stroke-width=".6"/><text x="${W - padR + 4}" y="${+y(an.price) + 4}" class="lbl ink">${fp(an.price)}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(coin.replace(/USDT$/, '') + ' ' + TFL[slTf])}">${g}</svg>`;
+}
+async function loadSL() {
+  $('#slChart').innerHTML = `<div class="mut" style="padding:30px">…</div>`;
+  try {
+    const [rows, daily, weekly] = await Promise.all([candles(coin, slTf), candles(coin, '1d'), candles(coin, '1w')]);
+    const an = A.analyze(rows, {k: slK, daily, weekly});
+    $('#slChart').innerHTML = chart(an);
+    const ago2 = ts => ago(Date.now() - ts);
+    const ev = an.structure.events.slice(-6).reverse();
+    $('#slEvents tbody').innerHTML = ev.length ? ev.map(e => `<tr><td><b class="${e.dir > 0 ? 'up' : 'dn'}">${e.type} ${e.dir > 0 ? '↑' : '↓'}</b></td><td class="r num">${fp(e.level)}</td><td class="r mut">${dmy(e.t)}</td></tr>`).join('') : `<tr><td class="mut">${esc(t('mk.none'))}</td></tr>`;
+    const st = s => `<span class="${s === 'untouched' ? 'mut' : s === 'swept' ? 'wn' : 'dn'}">${esc(t('mk.st.' + s))}</span>`;
+    $('#slLiq tbody').innerHTML = an.liquidity.length ? an.liquidity.sort((a, b) => Math.abs(a.distPct) - Math.abs(b.distPct)).map(l => `<tr><td>${esc(L(l.kind))}</td><td class="r num">${fp(l.price)}</td><td class="r num ${cls(l.distPct)}">${fpct(l.distPct)}</td><td>${st(l.status)}</td></tr>`).join('') : `<tr><td class="mut">${esc(t('mk.none'))}</td></tr>`;
+    $('#slFvg tbody').innerHTML = an.fvgs.length ? an.fvgs.slice().reverse().map(g => `<tr><td><b class="${g.dir > 0 ? 'up' : 'dn'}">${t(g.dir > 0 ? 'mk.bull' : 'mk.bear')}</b></td><td class="r num">${fp(g.bottom)} – ${fp(g.top)}</td><td class="r num">${g.sizePct.toFixed(2)}%</td><td class="r num">${Math.round(g.fill * 100)}% ${esc(t('mk.filled'))}</td></tr>`).join('') : `<tr><td class="mut">${esc(t('mk.none'))}</td></tr>`;
+    $('#slOb tbody').innerHTML = an.orderBlocks.length ? an.orderBlocks.slice().reverse().map(z => `<tr><td><b class="${z.dir > 0 ? 'up' : 'dn'}">${t(z.dir > 0 ? 'mk.bull' : 'mk.bear')}</b> <small class="mut">${esc(z.from)}</small></td><td class="r num">${fp(z.bottom)} – ${fp(z.top)}</td><td>${esc(t(z.mitigated ? 'mk.mitig' : 'mk.fresh'))}</td><td class="r mut">${ago2(z.t)}</td></tr>`).join('') : `<tr><td class="mut">${esc(t('mk.none'))}</td></tr>`;
+  } catch (e) { $('#slChart').innerHTML = `<div class="mut" style="padding:30px">${esc(t('mk.unavail'))}</div>`; }
+}
+
+/* ---------- derivatives ---------- */
+function derivs(T) {
+  if (!T) { $('#deriv tbody').innerHTML = `<tr><td colspan="8" class="mut">${esc(t('mk.unavail'))}</td></tr>`; return; }
+  const rows = T.filter(x => !/^USD|USD$/.test(x.symbol.replace(/USDT$/, ''))).sort((a, b) => b.quoteVolume - a.quoteVolume).slice(0, 20);
+  $('#deriv tbody').innerHTML = rows.map(x => {
+    const f = +x.fundingRate, bid = +x.bidPrice, ask = +x.askPrice, sp = bid > 0 && ask > 0 ? (ask - bid) / ((ask + bid) / 2) * 1e4 : null;
+    const read = !Number.isFinite(f) ? '–' : f > 0.0003 ? t('mk.read.longs') : f < -0.0003 ? t('mk.read.shorts') : t('mk.read.bal');
+    return `<tr><td><b>${esc(x.symbol.replace(/USDT$/, ''))}</b></td><td class="r num">${fp(+x.lastPrice)}</td><td class="r num ${cls(+x.priceChangePercent)}">${fpct(+x.priceChangePercent)}</td><td class="r num ${Math.abs(f) > 0.0003 ? 'wn' : ''}">${Number.isFinite(f) ? (f * 100).toFixed(4) + '%' : '–'}</td><td class="r num">${fusd((+x.openInterest || 0) * (+x.lastPrice || 0))}</td><td class="r num">${fusd(+x.quoteVolume)}</td><td class="r num">${sp == null ? '–' : sp.toFixed(1) + ' bps'}</td><td><small>${esc(read)}</small></td></tr>`;
+  }).join('');
+}
+
+function method() {
+  const P = A.PARAMS;
+  $('#method').innerHTML = ['m.1', 'm.2', 'm.3', 'm.4', 'm.5', 'm.6', 'm.7'].map(k => `<li>${esc(t(k, {k: P.swingK, tol: P.equalTolPct, ob: P.obLookback, fvg: P.fvgMinPct, adx: P.adxTrend, adx2: P.adxStrong}))}</li>`).join('');
+}
+
+document.addEventListener('click', e => {
+  const c = e.target.closest('[data-coin]'); if (c && (c.closest('#mtf') || c.closest('#coinSeg'))) { coin = c.dataset.coin; paintMatrix(); loadSL(); return; }
+  const b = e.target.closest('#slTf button'); if (b) { slTf = b.dataset.tf; for (const x of $$('#slTf button')) x.setAttribute('aria-pressed', String(x === b)); loadSL(); }
+});
+$('#slK').onchange = e => { slK = +e.target.value; loadSL(); };
+async function run() { method(); let T = null; try { T = await global(); } catch (e) {} derivs(T); regimeAndBreadth(T); loadMatrix(); loadSL(); }
+run();
+setInterval(() => { if (!document.hidden) run(); }, 5 * 60000);
+}
+</script>
+</body>
+</html>

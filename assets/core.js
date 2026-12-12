@@ -54,6 +54,14 @@ function applyI18n(root = document) { for (const el of root.querySelectorAll('[d
 
 /* ---------- network ---------- */
 // loose: return the JSON body even on an HTTP error (Bitget explains rate limits in the body)
+/* CoinGecko's free API allows only a few calls a minute per IP and answers 429 without CORS headers, so every
+   page shares one cached copy of /global for 5 minutes (localStorage) instead of asking on every load. */
+async function cgGlobal() {
+  const c = store.get('cat-cg-global', null);
+  if (c && Date.now() - c.t < 300000) return c.d;
+  try { const d = (await getJSON('https://api.coingecko.com/api/v3/global', 10000)).data; store.set('cat-cg-global', {t: Date.now(), d}); return d; }
+  catch (e) { if (c && Date.now() - c.t < 3600000) return c.d; throw e; }   // an hour-old copy beats nothing; its own updated_at is shown
+}
 async function getJSON(url, ms = 15000, loose = false) {
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), ms);
   try {
@@ -159,12 +167,7 @@ const RISK = Object.assign({acct: 1000, pct: 1, lev: 5, maxOpenTrades: 3, maxPor
 RISK.pct = Math.min(+RISK.pct || 1, LIMITS.pct); RISK.lev = Math.min(Math.round(+RISK.lev || 5), LIMITS.lev);
 const saveRisk = () => store.set('cat-risk', RISK);
 /* size so that the loss at the stop, fees and slippage included, equals the planned risk */
-function riskCalc(entry, sl, r = RISK, feePct = CFG.feePct) {
-  const want = r.acct * r.pct / 100, stopPct = Math.abs(entry - sl) / entry, costPct = 2 * feePct / 100;
-  let size = want / (stopPct + costPct); const maxSize = r.acct * r.lev, capped = size > maxSize; if (capped) size = maxSize;
-  const lev = Math.max(1, Math.min(r.lev, Math.ceil(size / r.acct))), fees = size * costPct, risk = size * stopPct + fees;
-  return {want, risk, size, qty: size / entry, lev, margin: size / lev, stopPct, profit: size * stopPct * E.CONF.rr - fees, plan: size * stopPct * (E.CONF.partialPct * E.CONF.partial + (1 - E.CONF.partialPct) * E.CONF.rr) - fees, fees, feeR: fees / (size * stopPct), capped, liqWarn: lev > 1 && stopPct > (1 / lev - 0.005) * 0.8};
-}
+const riskCalc = (entry, sl, r = RISK, feePct = CFG.feePct) => E.sizePosition(r, entry, sl, feePct);   // one formula, tested in tests/analysis.mjs
 
 /* ---------- watchlist + paper trades (this browser only) ---------- */
 const watch = new Set(store.get('cat-watch', []));
@@ -253,7 +256,7 @@ async function seedPrices() { try {
 } catch (e) {} }
 async function market() {
   try { const f = await getJSON('https://api.alternative.me/fng/?limit=1'); const v = f.data[0]; const el = $('#fng'); el.textContent = v.value + ' · ' + v.value_classification; el.className = 'num ' + (+v.value >= 55 ? 'up' : +v.value <= 45 ? 'dn' : ''); } catch (e) {}
-  try { const g = (await getJSON('https://api.coingecko.com/api/v3/global')).data; $('#dom').textContent = g.market_cap_percentage.btc.toFixed(1) + '%'; const m = g.market_cap_change_percentage_24h_usd; $('#mcap').textContent = fusd(g.total_market_cap.usd) + ' ' + fpct(m); $('#mcap').className = 'num ' + cls(m); } catch (e) {}
+  try { const g = await cgGlobal(); $('#dom').textContent = g.market_cap_percentage.btc.toFixed(1) + '%'; const m = g.market_cap_change_percentage_24h_usd; $('#mcap').textContent = fusd(g.total_market_cap.usd) + ' ' + fpct(m); $('#mcap').className = 'num ' + cls(m); } catch (e) {}
 }
 
 /* ---------- modal ---------- */
@@ -351,7 +354,7 @@ async function openImage(s) {
 }
 
 /* ---------- page shell ---------- */
-const PAGES = [['index.html', 'nav.setups', 'setups'], ['record.html', 'nav.record', 'record'], ['gems.html', 'nav.gems', 'gems'], ['earn.html', 'nav.earn', 'earn'], ['journal.html', 'nav.journal', 'journal'], ['risk.html', 'nav.risk', 'risk']];
+const PAGES = [['index.html', 'nav.setups', 'setups'], ['market.html', 'nav.market', 'market'], ['record.html', 'nav.record', 'record'], ['gems.html', 'nav.gems', 'gems'], ['earn.html', 'nav.earn', 'earn'], ['journal.html', 'nav.journal', 'journal'], ['risk.html', 'nav.risk', 'risk']];
 function shell(active) {
   const top = $('#top');
   const ICO = {
@@ -387,6 +390,8 @@ function boot(active) {
   probeMarket().then(() => { startWS(); seedPrices(); });
   market();
   setInterval(() => { paintStrip(); for (const f of tickFns) try { f(); } catch (e) {} }, 2000);
+  // never show old prices as live: if no price has arrived for 90 s, the strip says so
+  setInterval(() => { const ts = Object.values(S.priceAt.futures || {}), newest = ts.length ? Math.max(...ts) : 0; if (newest && Date.now() - newest > 90000) setLive(false, 'strip.stale'); else if (newest && $('#liveTxt') && $('#liveTxt').textContent === t('strip.stale')) setLive(true, 'strip.live'); }, 15000);
   setInterval(() => { if (!document.hidden) market(); }, 5 * 60000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if (CFG.gaId && location.protocol === 'https:') { const s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(CFG.gaId); document.head.appendChild(s); window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); }; gtag('js', new Date()); gtag('config', CFG.gaId); }
@@ -394,5 +399,5 @@ function boot(active) {
 
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document, {childList: true, subtree: true});
 
-window.CAT = {CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
+window.CAT = {CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, cgGlobal, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
 })();

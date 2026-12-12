@@ -79,6 +79,20 @@ function adx(h, l, c, p = 14) {
   }
   return r;
 }
+/* position size so that the loss at the stop, round-trip fees and slippage included, equals the planned risk.
+   r = {acct, pct, lev}; feePct = fee + slippage per side in % of notional (the same costPct the backtest uses).
+   Leverage never changes the price risk: it only lowers the margin. If the account cannot carry the size at the
+   leverage cap, the size is capped and the real risk is lower than planned (capped = true). */
+function sizePosition(r, entry, sl, feePct = CONF.costPct) {
+  const want = r.acct * r.pct / 100, stopPct = Math.abs(entry - sl) / entry, costPct = 2 * feePct / 100;
+  let size = want / (stopPct + costPct); const maxSize = r.acct * r.lev, capped = size > maxSize; if (capped) size = maxSize;
+  const lev = Math.max(1, Math.min(r.lev, Math.ceil(size / r.acct))), fees = size * costPct, risk = size * stopPct + fees;
+  const atR = m => size * stopPct * m - fees;   // net result if the whole position exits at m R
+  return {want, risk, size, qty: size / entry, lev, margin: size / lev, stopPct, fees, feeR: fees / (size * stopPct), capped,
+    profit: atR(CONF.rr), plan: atR(CONF.partialPct * CONF.partial + (1 - CONF.partialPct) * CONF.rr), atR,
+    // rough isolated-margin check only: the exact liquidation price needs Bitget's maintenance margin tiers
+    liqWarn: lev > 1 && stopPct > (1 / lev - 0.005) * 0.8};
+}
 const mn = (a, i, j) => { let m = Infinity; for (let k = Math.max(0, i); k <= j; k++) m = Math.min(m, a[k]); return m; };
 const mx = (a, i, j) => { let m = -Infinity; for (let k = Math.max(0, i); k <= j; k++) m = Math.max(m, a[k]); return m; };
 
@@ -518,5 +532,5 @@ function resolveIntrabarRecord(rec, raw, now = Date.now()) {
   return {state, part: !!state.part, plan: state.plan, full: state.full};
 }
 
-return {CONF, TF, TFS, LOAD_TFS, BASE, TREND, STABLE, PATHS, ema, sma, rsi, atr, macdH, adx, prep, mapDir, regime, fngLookup, parseFng, FNG_URL, structure, sweep, retest, sig, execute, simulate, backtest, addStat, costR, makeCtx, universe, scanMarket, applyDerivs, applyNews, parseFF, resolveRecord, resolveIntrabarRecord, pool};
+return {CONF, TF, TFS, LOAD_TFS, BASE, TREND, STABLE, PATHS, ema, sma, rsi, atr, macdH, adx, sizePosition, prep, mapDir, regime, fngLookup, parseFng, FNG_URL, structure, sweep, retest, sig, execute, simulate, backtest, addStat, costR, makeCtx, universe, scanMarket, applyDerivs, applyNews, parseFF, resolveRecord, resolveIntrabarRecord, pool};
 });

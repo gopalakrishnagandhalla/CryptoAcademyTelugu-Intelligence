@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png"><link rel="apple-touch-icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=10">
+<link rel="stylesheet" href="assets/style.css?v=11">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -51,10 +51,10 @@
   </div>
 </div></section></main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=10"></script>
-<script src="assets/engine.js?v=10"></script>
-<script src="assets/i18n.js?v=10"></script>
-<script src="assets/core.js?v=10"></script>
+<script src="assets/bitget.js?v=11"></script>
+<script src="assets/engine.js?v=11"></script>
+<script src="assets/i18n.js?v=11"></script>
+<script src="assets/core.js?v=11"></script>
 <script>
 {
 const {CFG, LIMITS, TF, S, RISK, E, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, t, store, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, watch, toggleWatch, paperOpen, openChart, openImage} = CAT;
@@ -88,8 +88,13 @@ function readRisk() {
 $('#rform').addEventListener('input', e => { if (e.target.id !== 'alerts') readRisk(); }); $('#rform').addEventListener('submit', e => e.preventDefault());
 
 /* status of a setup with the live price: active (entry valid), missed, tp1, tp, be, sl, paused */
+/* entry window: the setup may be taken while its signal candle is the last or second-last closed candle (age 0 or 1,
+   the same rule paper trading uses). Signal candle close = last close at scan time − age candles; the window ends
+   when two more candles have closed. Bitget candles are UTC-aligned, so this is a fixed time. */
+const expAt = s => { const ms = TF[s.tf].ms, base = S.scan ? S.scan.t : Date.now(); return Math.floor(base / ms) * ms - (s.age || 0) * ms + 2 * ms; };
 function live(s) {
   const p = S.price[s.sym]; let status = s.paused ? 'paused' : s.status;
+  if (status === 'active' && Date.now() > expAt(s)) status = 'expired';
   const prog = p ? (p - s.entry) * s.dir / s.R : null;
   if (p && (status === 'active' || status === 'tp1')) {
     if (status === 'active' && prog <= -1) status = 'sl';
@@ -141,7 +146,7 @@ function riskBlock(s, L) {
     <li>${esc(t('plan.5', {tf: TF[s.tf].label}))}</li><li>${esc(t('plan.6'))}</li></ol></details>
   </div>`;
 }
-const STAT = {active: ['st ok', 'c.valid'], missed: ['st', 'c.missed'], tp1: ['st t1', 'c.tp1'], tp: ['st w', 'c.tp'], be: ['st', 'c.be'], sl: ['st x', 'c.sl'], paused: ['st late', 'c.paused']};
+const STAT = {expired: ['st', 'c.expired'], active: ['st ok', 'c.valid'], missed: ['st', 'c.missed'], tp1: ['st t1', 'c.tp1'], tp: ['st w', 'c.tp'], be: ['st', 'c.be'], sl: ['st x', 'c.sl'], paused: ['st late', 'c.paused']};
 function card(s, stats) {
   const L = live(s), bt = btOf(stats, s.tf, s.type), base = s.sym.replace(/USDT$/, ''), starred = watch.has(s.sym), st = STAT[L.status] || STAT.missed;
   const v = BT && BT.combos ? BT.combos[s.tf + '|' + s.type] : null;
@@ -152,7 +157,7 @@ function card(s, stats) {
   <div class="hd"><button type="button" class="star" data-star="${esc(s.sym)}" aria-pressed="${starred}" title="${esc(t(starred ? 'c.unstar' : 'c.star'))}">★</button><span class="sym">${esc(base)}</span><span class="q">/USDT</span><span class="tag ${s.dir > 0 ? 'l' : 's'}">${t(s.dir > 0 ? 'c.long' : 'c.short')}</span><span class="tf">${TF[s.tf].label}</span><span class="${st[0]}">${t(st[1])}</span>
    <div class="sc" title="${esc(t('c.scoreNote'))}"><b>${s.score}</b><small>${t('c.score')}</small></div></div>
   <div class="ty">${esc(s.type)} <span>· ${esc(when)}</span> ${badge}</div>
-  <div class="meta"><span>${t('c.signal')} <b class="num">${dmy(s.t)}</b> (${ago(Date.now() - s.t)})</span><span>${t('c.source')}: ${esc(mkt)}</span></div>
+  <div class="meta"><span>${t('c.signal')} <b class="num">${dmy(s.t)}</b> (${ago(Date.now() - s.t)})</span><span>${t('c.expires')} <b class="num">${dmy(expAt(s))}</b></span><span>${t('c.source')}: ${esc(mkt)}</span></div>
   <div class="spark">${spark(s)}</div>
   <dl class="lv"><div><dt>${t('c.entry')}</dt><dd class="num">${fp(s.entry)}</dd></div><div><dt>${t('c.stop')}</dt><dd class="num dn">${fp(s.sl)}</dd></div><div><dt>${t('c.live')}</dt><dd class="num">${fp(L.p)}</dd></div>
   <div><dt>${t('c.tp1lbl')}</dt><dd class="num up">${fp(s.tp1)}</dd></div><div><dt>${t('c.tp2lbl')}</dt><dd class="num up">${fp(s.tp2)}</dd></div><div><dt>${t('c.validTo')}</dt><dd class="num">${fp(validTo(s))}</dd></div></dl>
@@ -292,7 +297,14 @@ document.addEventListener('click', async e => {
   if (act === 'paper') { const ok = paperOpen(s); if (ok) { b.textContent = t('c.papered'); b.disabled = true; } else { b.textContent = 'Entry unavailable'; b.disabled = true; b.title = 'This setup is no longer valid at the current executable price. Wait for a new scan.'; } return; }
   if (act === 'copy') {
     const k = riskCalc(s.entry, s.sl), v = BT && BT.combos ? BT.combos[s.tf + '|' + s.type] : null;
-    const txt = `${s.sym.replace(/USDT$/, '')}USDT ${S.scan.market === 'futures' ? 'PERP ' : ''}${s.dir > 0 ? 'LONG' : 'SHORT'} · ${s.type} (${TF[s.tf].label})\nEntry: ${fp(s.entry)} (valid up to ${fp(validTo(s))})\nStop loss: ${fp(s.sl)} (${(k.stopPct * 100).toFixed(2)}%)\nTP1: ${fp(s.tp1)} (${+(Math.abs(s.tp1 - s.entry) / Math.abs(s.entry - s.sl)).toFixed(1)}R): close half, stop to entry\nTP2: ${fp(s.tp2)} (3R)\nScore ${s.score}/100 (a ranking, not a win probability)${v ? `\nBacktest out-of-sample: ${v.oos.n} trades, ${fR(v.oos.avgR)} per trade after fees` : ''}\nRisk max 1% of your capital per trade.\n\nEducational only, not financial advice.\n${CFG.brand}`;
+    const st = live(s).status, p1 = +(Math.abs(s.tp1 - s.entry) / Math.abs(s.entry - s.sl)).toFixed(1), base = s.sym.replace(/USDT$/, '');
+    const txt = [`${base} / USDT${S.scan.market === 'futures' ? ' PERP (Bitget USDT-M)' : ''}`, `DIRECTION: ${s.dir > 0 ? 'LONG' : 'SHORT'}`, `TIMEFRAME: ${TF[s.tf].label}`, `STRATEGY: ${s.type}`,
+      `ENTRY: ${fp(s.entry)} (valid up to ${fp(validTo(s))}, until ${dmy(expAt(s))})`, `STOP LOSS: ${fp(s.sl)} (${(k.stopPct * 100).toFixed(2)}% away)`,
+      `TP1: ${fp(s.tp1)} (${p1}R): close ${Math.round(E.CONF.partialPct * 100)}%, move stop to entry`, `TP2: ${fp(s.tp2)} (${E.CONF.rr}R)`,
+      `RISK: 1R = the stop distance, plus fees`, `REWARD: about ${BLEND}R if both targets hit (${E.CONF.rr}R is the final target)`,
+      `SIGNAL TIME: ${dmy(s.t)}`, `CURRENT STATUS: ${t((STAT[st] || STAT.missed)[1])}`, `SCORE: ${s.score}/100 (a ranking, not a win probability)`,
+      ...(v ? [`BACKTEST (out-of-sample): ${v.oos.n} trades, ${fR(v.oos.avgR)} per trade after fees`] : []),
+      '', `Risk at most 1% of your capital per trade. Crypto futures can lose more than you expect.`, `Educational only, not financial advice.`, CFG.brand].join('\n');
     try { await navigator.clipboard.writeText(txt); b.textContent = t('c.copied'); } catch (err) { b.textContent = '✕'; }
     setTimeout(() => { b.textContent = t('c.copy'); }, 1800);
   }
