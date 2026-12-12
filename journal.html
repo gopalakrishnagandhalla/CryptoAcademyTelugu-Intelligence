@@ -9,14 +9,14 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/style.css?v=9">
 </head>
 <body>
 <header class="top" id="top"></header>
 <main>
 <section class="band"><div class="wrap">
   <h1 data-i18n="journal.h1">Trade journal and paper trading</h1>
-  <p class="lede">Paper trades use the selected market's live quote and closed 1-minute candles after entry. If a 1-minute candle touches both an adverse and favourable level, the adverse event is assumed first; tick-level fill order is unavailable. TP1 closes half at 1R (1.5R on trades opened before the switch) and the remaining half follows the breakeven stop to TP2 (3R). Fees/slippage are estimated and funding is not simulated. Portfolio limits apply only to new paper entries. Journal data is stored in this browser only, so keep regular backups.</p>
+  <p class="lede">Practise the setups without real money. Paper trades follow the live Bitget futures price: TP1 closes half at 1R and moves the stop to entry, the rest runs to TP2 at 3R. If one candle touches both the stop and a target, the stop is counted first. Fees and slippage are estimated; funding is not included. Your journal is saved in this browser only, so download a backup now and then.</p>
   <div class="ctrl" style="margin-bottom:16px"><button type="button" id="bkDown">Download backup</button><label class="btn" style="background:var(--panel2);color:var(--ink);border:1px solid var(--line);cursor:pointer">Restore backup<input type="file" id="bkUp" accept=".json,application/json" hidden></label><span class="mut" id="bkMsg" style="font-size:14px"></span></div>
   <h2>Paper trading</h2>
   <div class="stats" id="pstats"></div>
@@ -57,10 +57,10 @@
 </div></section>
 </main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js"></script>
-<script src="assets/engine.js"></script>
-<script src="assets/i18n.js"></script>
-<script src="assets/core.js"></script>
+<script src="assets/bitget.js?v=9"></script>
+<script src="assets/engine.js?v=9"></script>
+<script src="assets/i18n.js?v=9"></script>
+<script src="assets/core.js?v=9"></script>
 <script>
 {
 const {E, TF, S, RISK, $, esc, fp, fR, cls, money, dmy, store, bget, paperBook, watch, toggleWatch, activeMarket, marketPath} = CAT;

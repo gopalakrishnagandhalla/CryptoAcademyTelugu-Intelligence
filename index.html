@@ -9,14 +9,15 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png"><link rel="apple-touch-icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/style.css?v=9">
 </head>
 <body>
 <header class="top" id="top"></header>
 <main><section class="band"><div class="wrap">
   <div class="hero">
     <div><h1 data-i18n="set.h1">Live trading setups at 1 : 3</h1>
-    <p class="lede" style="margin:0" data-i18n="set.lede"></p></div>
+    <p class="lede" style="margin:0" data-i18n="set.lede"></p>
+    <details class="how"><summary data-i18n="set.howT">How it works</summary><p data-i18n="set.how"></p></details></div>
     <div class="ctrl">
       <div class="seg" role="group" aria-label="Timeframe" id="tfSeg"><button type="button" data-tf="" aria-pressed="true" data-i18n="set.all">All</button><button type="button" data-tf="4h" aria-pressed="false">4H</button><button type="button" data-tf="1d" aria-pressed="false">1D</button></div>
       <div class="seg" role="group" aria-label="Direction" id="dirSeg"><button type="button" data-dir="0" aria-pressed="true" data-i18n="set.all">All</button><button type="button" data-dir="1" aria-pressed="false" data-i18n="set.long">Long</button><button type="button" data-dir="-1" aria-pressed="false" data-i18n="set.short">Short</button></div>
@@ -24,15 +25,16 @@
       <button type="button" id="rescan" data-i18n="set.rescan">Rescan</button>
     </div>
   </div>
+  <details class="rset" id="rset"><summary><span data-i18n="set.settings">Account and risk settings</span> <span class="mut" id="rsumShort"></span></summary>
   <form class="rbar" id="rform" autocomplete="off">
     <div><label for="acct" data-i18n="set.acct">Account size (USDT)</label><input id="acct" type="number" min="10" step="10" inputmode="decimal"></div>
     <div><label for="pct" data-i18n="set.pct">Risk per trade (%)</label><input id="pct" type="number" min="0.1" max="5" step="0.1" inputmode="decimal"></div>
     <div><label for="lev" data-i18n="set.lev">Max leverage</label><input id="lev" type="number" min="1" max="20" step="1" inputmode="numeric"></div>
-    <div><label for="maxOpenTrades">Max open paper positions</label><input id="maxOpenTrades" type="number" min="1" max="10" step="1"></div>
-    <div><label for="maxOpenRiskPct">Combined open-risk cap (%)</label><input id="maxOpenRiskPct" type="number" min="0.5" max="10" step="0.5"></div>
-    <div><label for="maxDailyLossPct">Daily realised loss stop (%)</label><input id="maxDailyLossPct" type="number" min="0.5" max="10" step="0.5"></div>
+    <div><label for="maxOpenTrades" data-i18n="set.maxpos">Max open paper positions</label><input id="maxOpenTrades" type="number" min="1" max="10" step="1"></div>
+    <div><label for="maxOpenRiskPct" data-i18n="set.riskcap">Combined open-risk cap (%)</label><input id="maxOpenRiskPct" type="number" min="0.5" max="10" step="0.5"></div>
+    <div><label for="maxDailyLossPct" data-i18n="set.daystop">Daily realised loss stop (%)</label><input id="maxDailyLossPct" type="number" min="0.5" max="10" step="0.5"></div>
     <p id="rsum"></p>
-  </form>
+  </form></details>
   <div class="info" id="info"></div>
   <div id="newsbar"></div>
   <div class="prog"><i id="progBar"></i></div>
@@ -43,10 +45,10 @@
   <details class="res" id="resolvedBox" hidden><summary id="resolvedSum"></summary><div class="grid" id="resolved" style="margin-top:12px"></div></details>
 </div></section></main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js"></script>
-<script src="assets/engine.js"></script>
-<script src="assets/i18n.js"></script>
-<script src="assets/core.js"></script>
+<script src="assets/bitget.js?v=9"></script>
+<script src="assets/engine.js?v=9"></script>
+<script src="assets/i18n.js?v=9"></script>
+<script src="assets/core.js?v=9"></script>
 <script>
 {
 const {CFG, TF, S, RISK, E, $, $$, esc, fp, fR, cls, money, ago, hhmm, dmy, t, store, getScan, getBacktest, btOf, riskCalc, saveRisk, watch, toggleWatch, paperOpen, openChart, openImage} = CAT;
@@ -66,6 +68,7 @@ function readRisk() {
   if (mr > 0) RISK.maxPortfolioRiskPct = Math.min(10, mr);
   if (md > 0) RISK.maxDailyLossPct = Math.min(10, md);
   saveRisk();
+  $('#rsumShort').textContent = '· ' + t('set.riskline', {risk: money(RISK.acct * RISK.pct / 100), reward: money(RISK.acct * RISK.pct / 100 * 3)});
   $('#rsum').innerHTML = esc(t('set.riskline', {risk: money(RISK.acct * RISK.pct / 100), reward: money(RISK.acct * RISK.pct / 100 * 3)})) + (RISK.pct > 2 ? ' <span class="wn">' + esc(t('set.riskhigh')) + '</span>' : '') +
     ` <label style="display:inline-flex;align-items:center;gap:6px;margin-left:6px;cursor:pointer"><input type="checkbox" id="alerts" style="width:18px;min-height:18px" ${alertsOn ? 'checked' : ''}> ${esc(t('set.alerts'))}</label>`;
   $('#alerts').onchange = async e => {
@@ -157,13 +160,24 @@ function render() {
   const act = all.filter(x => isOpen(x.L.status)).sort((a, b) => ((b.s.valid === true) - (a.s.valid === true)) || b.s.score - a.s.score).slice(0, CFG.showMax);
   const res = all.filter(x => !isOpen(x.L.status));
   const open = new Set($$('#cards details.plan[open]').map(d => d.closest('.card').dataset.id));
-  $('#cards').innerHTML = act.length ? act.map(x => card(x.s, sc.stats)).join('') : `<div class="empty" style="grid-column:1/-1">${esc(t('set.empty'))}</div>`;
+  $('#cards').innerHTML = act.length ? act.map(x => card(x.s, sc.stats)).join('') : (tfSel || dirSel || watchOnly) ? `<div class="empty" style="grid-column:1/-1">${esc(t('set.empty'))}</div>` : noTrade(sc);
   for (const d of $$('#cards details.plan')) if (open.has(d.closest('.card').dataset.id)) d.open = true;
   $('#resolvedBox').hidden = !res.length; $('#resolvedSum').textContent = t('set.resolved', {n: res.length});
   $('#resolved').innerHTML = res.map(x => card(x.s, sc.stats)).join('');
   const bl = (sc.blocked || []).filter(b => (!tfSel || b.tf === tfSel) && (!dirSel || b.dir === dirSel));
   $('#blockedBox').hidden = !bl.length; $('#blockedSum').textContent = t('set.blocked', {n: bl.length});
   $('#blocked').innerHTML = bl.map(b => `<tr><td><b>${esc(b.sym.replace(/USDT$/, ''))}</b> <span class="tag ${b.dir > 0 ? 'l' : 's'}">${b.dir > 0 ? 'LONG' : 'SHORT'}</span></td><td>${TF[b.tf].label}</td><td>${esc(b.type)}</td><td>${esc(b.blocked)}</td></tr>`).join('');
+}
+/* no setup on the board: say what the scanner checked and which rule held each trade back */
+function noTrade(sc) {
+  const bl = sc.blocked || [], by = k => bl.filter(b => String(b.blocked).startsWith(k)).length, x = sc.sentiment, b = sc.btc || {};
+  const why = [['Sentiment', 'nt.r.sent'], ['Next timeframe', 'nt.r.htf'], ['BTC daily', 'nt.r.btc']].map(([k, key]) => by(k) ? t(key, {n: by(k)}) : '').filter(Boolean).join(' · ');
+  const li = [t('nt.scanned', {n: sc.universeSize || sc.coins})];
+  li.push(bl.length ? t('nt.blocked', {n: bl.length}) + (why ? ' ' + why : '') : t('nt.none'));
+  if (x && x.used != null) { if (x.used < x.shortMin) li.push(t('nt.fear', {v: x.used})); else if (x.used >= x.longMax) li.push(t('nt.greed', {v: x.used})); }
+  if (b['1d'] < 0) li.push(t('nt.btcdown')); else if (b['1d'] > 0) li.push(t('nt.btcup'));
+  li.push(t('nt.next', {time: hhmm(Math.ceil((Date.now() + 1000) / 144e5) * 144e5)}));
+  return `<div class="nt" style="grid-column:1/-1"><h3>${esc(t('nt.h'))}</h3><ul>${li.map(v => `<li>${esc(v)}</li>`).join('')}</ul><p>${esc(t('nt.why'))}</p></div>`;
 }
 function header(sc) {
   const b = sc.btc || {}, word = v => v > 0 ? `<b class="up">${t('set.btc.up')}</b>` : v < 0 ? `<b class="dn">${t('set.btc.down')}</b>` : `<b class="mut">${t('set.btc.flat')}</b>`;
@@ -214,7 +228,7 @@ document.addEventListener('click', async e => {
   if (act === 'paper') { const ok = paperOpen(s); if (ok) { b.textContent = t('c.papered'); b.disabled = true; } else { b.textContent = 'Entry unavailable'; b.disabled = true; b.title = 'This setup is no longer valid at the current executable price. Wait for a new scan.'; } return; }
   if (act === 'copy') {
     const k = riskCalc(s.entry, s.sl), v = BT && BT.combos ? BT.combos[s.tf + '|' + s.type] : null;
-    const txt = `${s.sym.replace(/USDT$/, '')}USDT ${S.scan.market === 'futures' ? 'PERP ' : ''}${s.dir > 0 ? 'LONG' : 'SHORT'} · ${s.type} (${TF[s.tf].label})\nEntry: ${fp(s.entry)} (valid up to ${fp(validTo(s))})\nStop loss: ${fp(s.sl)} (${(k.stopPct * 100).toFixed(2)}%)\nTP1: ${fp(s.tp1)} (1.5R): close half, stop to entry\nTP2: ${fp(s.tp2)} (3R)\nScore ${s.score}/100 (a ranking, not a win probability)${v ? `\nBacktest out-of-sample: ${v.oos.n} trades, ${fR(v.oos.avgR)} per trade after fees` : ''}\nRisk max 1% of your capital per trade.\n\nEducational only, not financial advice.\n${CFG.brand}`;
+    const txt = `${s.sym.replace(/USDT$/, '')}USDT ${S.scan.market === 'futures' ? 'PERP ' : ''}${s.dir > 0 ? 'LONG' : 'SHORT'} · ${s.type} (${TF[s.tf].label})\nEntry: ${fp(s.entry)} (valid up to ${fp(validTo(s))})\nStop loss: ${fp(s.sl)} (${(k.stopPct * 100).toFixed(2)}%)\nTP1: ${fp(s.tp1)} (${+(Math.abs(s.tp1 - s.entry) / Math.abs(s.entry - s.sl)).toFixed(1)}R): close half, stop to entry\nTP2: ${fp(s.tp2)} (3R)\nScore ${s.score}/100 (a ranking, not a win probability)${v ? `\nBacktest out-of-sample: ${v.oos.n} trades, ${fR(v.oos.avgR)} per trade after fees` : ''}\nRisk max 1% of your capital per trade.\n\nEducational only, not financial advice.\n${CFG.brand}`;
     try { await navigator.clipboard.writeText(txt); b.textContent = t('c.copied'); } catch (err) { b.textContent = '✕'; }
     setTimeout(() => { b.textContent = t('c.copy'); }, 1800);
   }

@@ -6,6 +6,8 @@ const CFG = {
   brand: 'Crypto Academy Telugu',
   // After the GitHub setup, paste your data link here, e.g. 'https://raw.githubusercontent.com/YOUR-NAME/YOUR-REPO/data/'
   dataUrl: 'https://raw.githubusercontent.com/gopalakrishnagandhalla/CryptoAcademyTelugu-Intelligence/data/',
+  // Same files through the GitHub API: always current, but only 60 calls an hour per IP, so used only when the copy above is old
+  dataApi: 'https://api.github.com/repos/gopalakrishnagandhalla/CryptoAcademyTelugu-Intelligence/contents/',
   telegramUrl: 'https://t.me/+ebUcQ1CLZ6g1ZWM1',     // your Telegram channel link, e.g. 'https://t.me/yourchannel'
   youtubeUrl: 'https://www.youtube.com/@CryptoAcademy_Telugu',      // your YouTube channel link
   gaId: '',            // Google Analytics ID, e.g. 'G-XXXXXXX' (leave empty for none)
@@ -59,6 +61,21 @@ async function getJSON(url, ms = 15000, loose = false) {
   } finally { clearTimeout(tm); }
 }
 async function bget(path) { return BG.get(path); }
+/* data branch file: raw.githubusercontent.com can serve a copy up to ~15 minutes old. When it is older than staleMs,
+   ask the GitHub API once; after a refusal (rate limit, shared mobile IPs) leave the API alone for 30 minutes. */
+async function dataJSON(file, staleMs) {
+  let j = null; try { j = await getJSON(CFG.dataUrl + file + '?m=' + Math.floor(Date.now() / 60000)); } catch (e) {}
+  if (CFG.dataApi && staleMs && !(j && Date.now() - j.t < staleMs) && Date.now() > store.get('cat-api-off', 0)) {
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 10000);
+    try {
+      const r = await fetch(CFG.dataApi + file + '?ref=data', {headers: {Accept: 'application/vnd.github.raw'}, signal: ctl.signal});
+      if (r.ok) { const a = await r.json(); if (a && (!j || a.t > j.t)) j = a; }
+      else if (r.status === 403 || r.status === 429) store.set('cat-api-off', Date.now() + 30 * 60000);
+    } catch (e) {} finally { clearTimeout(tm); }
+  }
+  if (!j) throw new Error('data unavailable');
+  return j;
+}
 function cacheGet(k, ttl) { try { const v = JSON.parse(sessionStorage.getItem(k)); if (v && Date.now() - v.t < ttl) return v.d; } catch (e) {} return null; }
 function cacheSet(k, d) { try { sessionStorage.setItem(k, JSON.stringify({t: Date.now(), d})); } catch (e) {} }
 
@@ -76,7 +93,7 @@ const probeMarket = () => Promise.resolve(reach);
 const feedMarket = () => 'futures';
 async function serverLatest() {
   if (!CFG.dataUrl) return null;
-  try { const j = await getJSON(CFG.dataUrl + 'latest.json?m=' + Math.floor(Date.now() / 60000)); if (j && j.setups) { lastServer = j; if (Date.now() - j.t < 25 * 60000) { j.source = 'server'; S.market = j.market || S.market; return j; } } } catch (e) {}
+  try { const j = await dataJSON('latest.json', 7 * 60000); if (j && j.setups) { lastServer = j; if (Date.now() - j.t < 25 * 60000) { j.source = 'server'; S.market = j.market || S.market; return j; } } } catch (e) {}
   return null;
 }
 async function getBacktest() {
@@ -131,7 +148,7 @@ async function getScan(onProg, force, onStale) {
   adoptPrices(sc);
   cacheSet('cat-scan-v6', sc); S.scan = sc; startWS(); return sc;
 }
-async function getHistory() { if (!CFG.dataUrl) return null; try { return await getJSON(CFG.dataUrl + 'history.json?m=' + Math.floor(Date.now() / 60000)); } catch (e) { return null; } }
+async function getHistory() { if (!CFG.dataUrl) return null; try { return await dataJSON('history.json', 10 * 60000); } catch (e) { return null; } }
 const btOf = (stats, tf, type) => { const b = stats[tf + '|' + type]; return b && b.w + b.l ? {wr: b.w / (b.w + b.l), n: b.w + b.l, avg: b.n ? b.net / b.n : 0, b} : null; };
 
 /* ---------- risk ---------- */
@@ -195,11 +212,11 @@ function startWS() {
     feed = window.CATBitget.stream(WebSocket, syms, x => {
       S.marketPrices.futures[x.symbol] = x.price; S.priceAt.futures[x.symbol] = Date.now(); S.price[x.symbol] = x.price;
       if (x.chg != null && isFinite(x.chg)) S.chg[x.symbol] = x.chg;
-    }, on => { if (on) { clearInterval(pollT); pollT = null; setLive(true, 'strip.live'); } else { setLive(false, 'strip.reconnect'); poll(); } });
+    }, on => { if (on) { clearInterval(pollT); pollT = null; setLive(true, 'strip.live'); } else poll(); });
   } catch (e) { poll(); }
 }
 function poll() {
-  if (pollT) return; setLive(false, 'strip.polling');
+  if (pollT) return;
   const go = async () => { try {
     const syms = new Set(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', ...((S.scan && S.scan.syms) || [])]);
     const market = feedMarket(), path = marketPath('tickerPrice', market);
@@ -207,7 +224,7 @@ function poll() {
     const r = await bget(url);
     const rows = Array.isArray(r) ? r : [r];
     for (const x of rows) if (syms.has(x.symbol) && Number.isFinite(+x.price)) { S.marketPrices[market][x.symbol] = +x.price; S.priceAt[market][x.symbol] = Date.now(); if (feedMarket() === market) S.price[x.symbol] = +x.price; }
-    setLive(true, 'strip.polling');
+    setLive(true, 'strip.live');
   } catch (e) { setLive(false, 'strip.reconnect'); } };
   go(); pollT = setInterval(go, 20000);
 }
@@ -227,6 +244,8 @@ async function seedPrices() { try {
     if (x.priceChangePercent != null) S.chg[x.symbol] = +x.priceChangePercent;
   }
   paintStrip();
+  // prices arrived over REST: they are live even while the socket is still connecting
+  if ($('#liveTxt') && $('#liveTxt').textContent === t('strip.connecting')) setLive(true, 'strip.live');
 } catch (e) {} }
 async function market() {
   try { const f = await getJSON('https://api.alternative.me/fng/?limit=1'); const v = f.data[0]; const el = $('#fng'); el.textContent = v.value + ' · ' + v.value_classification; el.className = 'num ' + (+v.value >= 55 ? 'up' : +v.value <= 45 ? 'dn' : ''); } catch (e) {}

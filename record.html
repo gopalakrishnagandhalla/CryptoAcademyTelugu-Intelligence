@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/style.css?v=9">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -38,15 +38,15 @@
 </div></section>
 </main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js"></script>
-<script src="assets/engine.js"></script>
-<script src="assets/i18n.js"></script>
-<script src="assets/core.js"></script>
+<script src="assets/bitget.js?v=9"></script>
+<script src="assets/engine.js?v=9"></script>
+<script src="assets/i18n.js?v=9"></script>
+<script src="assets/core.js?v=9"></script>
 <script>
 {
 const {CFG, TF, TFS, BASE, $, $$, esc, fp, fR, cls, dmy, hhmm, getScan, getHistory, getBacktest, btOf} = CAT;
 CAT.boot('record');
-let H = null, days = 30, sys = 'v3';
+let H = null, days = 30, sys = 'v3', BTD = null;
 // switch to Bitget futures + the backtested breakout strategy (commit 4c4a5ac)
 const V3_START = 1797067139000, inSys = r => sys === 'all' || (sys === 'v3' ? r.rec >= V3_START : r.rec < V3_START);
 const pct = x => x == null ? '–' : Math.round(x * 100) + '%';
@@ -77,7 +77,9 @@ function renderLive() {
   const open = recs.filter(r => r.status === 'open' || r.status === 'tp1'), m = metrics(closed);
   const full = closed.filter(r => r.rFull != null), fullTot = full.reduce((a, r) => a + r.rFull, 0);
   const pts = []; let c = 0; for (const r of closed) { c += r.r; pts.push([r.closedAt, c]); }
-  el.innerHTML = `<div class="stats">
+  const v = BTD && (BTD.validOnly || BTD.all);
+  const startNote = sys === 'v3' && !closed.length ? `<div class="nt" style="margin-bottom:16px"><h3>The new system went live on 12 Dec 2026</h3><ul><li>${open.length ? `${open.length} published trade${open.length > 1 ? 's are' : ' is'} still open; results appear here the moment they close.` : 'No trade has been published yet: the rules wait for clean conditions.'}</li>${v && v.n ? `<li>Until then, the 12-month walk-forward backtest below is the evidence: ${v.n} trades, ${fR(v.avgR)} per trade after fees and slippage.</li>` : ''}<li>Nothing is edited or removed, losses included.</li></ul><p><a href="#deep">See the backtest ↓</a></p></div>` : '';
+  el.innerHTML = startNote + `<div class="stats">
    <div><span>Published</span><b>${recs.length}</b></div><div><span>Closed</span><b>${closed.length}</b></div>
    <div><span>Win (TP2) · BE · loss</span><b style="font-size:18px">${closed.length ? `${pct(closed.filter(r => r.status === 'win').length / closed.length)} · ${pct(closed.filter(r => r.status === 'be').length / closed.length)} · ${pct(closed.filter(r => r.status === 'loss').length / closed.length)}` : '–'}</b></div>
    <div><span>Total (plan)</span><b class="${cls(m.tot)}">${fR(m.tot)}</b></div><div><span>Per trade</span><b class="${cls(m.tot)}">${closed.length ? fR(m.tot / closed.length) : '–'}</b></div>
@@ -117,7 +119,7 @@ function renderBT(sc) {
 for (const b of $$('#system button')) b.onclick = () => { sys = b.dataset.s; for (const x of $$('#system button')) x.setAttribute('aria-pressed', String(x === b)); renderLive(); };
 for (const b of $$('#period button')) b.onclick = () => { days = +b.dataset.d; for (const x of $$('#period button')) x.setAttribute('aria-pressed', String(x === b)); renderLive(); };
 async function run(force) {
-  [H] = await Promise.all([getHistory(), getBacktest().then(renderDeep)]); renderLive();
+  [H] = await Promise.all([getHistory(), getBacktest().then(b => { BTD = b; renderDeep(b); })]); renderLive();
   const st = $('#scanStatus'), bar = $('#progBar');
   try { const sc = await getScan((d, n) => { bar.style.width = (100 * d / n) + '%'; st.textContent = `Replaying ${d} of ${n} coins…`; }, force); renderBT(sc); st.textContent = `Based on ${sc.coins} coins, scanned at ${hhmm(sc.t)}.`; }
   catch (e) { st.textContent = 'Could not reach Bitget futures data. Check your internet and try again.'; }

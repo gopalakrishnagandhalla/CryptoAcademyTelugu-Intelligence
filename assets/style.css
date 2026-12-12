@@ -230,3 +230,13 @@ details.res{margin-top:24px}details.res>summary{cursor:pointer;color:var(--ink2)
 .on{color:var(--long);font-weight:600}.off{color:var(--mute)}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* setups page: collapsible settings and how-it-works, no-trade explainer */
+.how{margin-top:10px}.how summary,.rset>summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:14.5px;list-style:none}
+.how summary::before,.rset>summary::before{content:'▸ ';display:inline-block;transition:transform .15s}.how[open] summary::before,.rset[open]>summary::before{transform:rotate(90deg)}
+.how p{margin:8px 0 0;color:var(--ink2);font-size:15px;max-width:760px}
+.rset{margin:4px 0 16px}.rset>summary{padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(14,21,29,.6)}
+.rset>summary .mut{font-weight:500;color:var(--ink2)}.rset[open]>summary{margin-bottom:12px}
+.nt{background:linear-gradient(180deg,rgba(19,28,38,.9),rgba(14,21,29,.9));border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:var(--r);padding:20px 22px}
+.nt h3{margin:0 0 10px;font-size:18px}.nt ul{margin:0 0 10px;padding-left:20px;color:var(--ink2);line-height:1.7}.nt p{margin:0;color:var(--mute);font-size:14px}
+@media(max-width:700px){.nav{flex-wrap:wrap;overflow:visible;justify-content:center}.nav a{padding:7px 10px}.nt{padding:16px}}
