@@ -4,7 +4,9 @@
    Execution model: a setup is decided on a closed candle and entered at the NEXT candle's open.
    Strategy (chosen by an in-sample / out-of-sample backtest on Bitget futures data, see SETUP-GUIDE):
    trend breakout only. Close beyond the 30-candle high (low), on the right side of the 200 EMA,
-   with the next timeframe up and the BTC daily trend (200 EMA) pointing the same way.
+   with the next timeframe up and the BTC daily trend (200 EMA) pointing the same way,
+   and market sentiment (Crypto Fear & Greed index) not stretched: no long breakouts once the
+   index is 55+ (greed), no short breakdowns below 20 (extreme fear, late shorts get squeezed).
    Stop 2 × ATR. Trade plan: half closed at 1R with the stop moved to entry, the rest at 3R.
    15M / 1H / 1W and the old pullback / reversal rules lost money after costs, so they are not traded. */
 (function (root, factory) {
@@ -22,6 +24,8 @@ const CONF = {
   partialPct: 0.5,    // share of the position closed at the partial level
   stopAtr: 2,         // stop distance in ATR(14)
   brkLen: 30,         // breakout of the highest high / lowest low of this many candles
+  fngLongMax: 55,     // longs only while Fear & Greed is below this (previous day's value)
+  fngShortMin: 20,    // shorts only while Fear & Greed is at least this
   costPct: 0.1,       // assumed fee + slippage per side, % of notional (Bitget taker 0.06% + slippage)
   minQuoteVolumeUsd: 2000000,  // Bitget 24h volume is lower than Binance; the spread check still applies
   maxSpreadBps: 25,
@@ -151,6 +155,8 @@ function sig(d, i, ctx) {
   /* filters that block */
   if (ctx.hd != null && ctx.htf && ctx.hd !== s.dir) return block('Next timeframe up is not ' + (s.dir > 0 ? 'bullish' : 'bearish'));
   if (ctx.reg != null && ctx.reg !== s.dir) return block('BTC daily trend (200 EMA) is ' + (ctx.reg > 0 ? 'up' : ctx.reg < 0 ? 'down' : 'unclear'));
+  if (ctx.fng != null && s.dir > 0 && ctx.fng >= CONF.fngLongMax) return block(`Sentiment: Fear & Greed ${ctx.fng} (greed), long breakouts fail here`);
+  if (ctx.fng != null && s.dir < 0 && ctx.fng < CONF.fngShortMin) return block(`Sentiment: Fear & Greed ${ctx.fng} (extreme fear), late shorts get squeezed`);
   const tp1 = c + s.dir * CONF.partial * R, tp2 = c + s.dir * CONF.rr * R;
   /* nearest older swing level before the target: shown as a warning only */
   let wall = null;
@@ -167,6 +173,7 @@ function sig(d, i, ctx) {
   why.push(s.dir > 0 ? 'Uptrend: price above the 200 EMA' : 'Downtrend: price below the 200 EMA');
   if (ctx.htf && ctx.hd === s.dir) { score += 10; why.push('Next timeframe up agrees'); }
   if (ctx.reg === s.dir) why.push('BTC daily trend agrees');
+  if (ctx.fng != null) why.push(`Sentiment OK: Fear & Greed ${ctx.fng}`);
   if (ctx.hd2 != null && ctx.hd2 === s.dir && ctx.hd === s.dir) { score += 5; why.push('Two timeframes up agree'); }
   if (!ctx.isBTC && ctx.bd === s.dir) { score += 5; why.push('BTC trend on this timeframe agrees'); }
   if (S.st === s.dir) { score += 5; why.push(s.dir > 0 ? 'Structure: higher highs and higher lows' : 'Structure: lower highs and lower lows'); }
@@ -179,7 +186,7 @@ function sig(d, i, ctx) {
     i, dir: s.dir, type: s.type, entry: c, sl: s.sl, R, tp1, tp2, score, why, warn, wall, lvl: s.lvl,
     atr: a, adx: ax, stopAtrMult: +(R / a).toFixed(3),
     stopMethod: CONF.stopAtr + ' × ATR(14) from the entry',
-    conf: {st: S.st, hd: ctx.hd, hd2: ctx.hd2, reg: ctx.reg}, t: d.ct[i]
+    conf: {st: S.st, hd: ctx.hd, hd2: ctx.hd2, reg: ctx.reg, fng: ctx.fng}, t: d.ct[i]
   };
 }
 
@@ -260,11 +267,22 @@ function regime(d, B) {
   }
   return out;
 }
-function makeCtx(D, BTC, tf, isBTC, filters, explain) {
+/* Fear & Greed history [[dayStartMs, value], ...] -> value known at time t (the previous UTC day's reading) */
+function fngLookup(rows) {
+  if (!rows || !rows.length) return null;
+  const m = new Map(rows.map(r => [+r[0], +r[1]]));
+  return t => { const day = Math.floor(t / 864e5) * 864e5; for (let k = 1; k <= 3; k++) { const v = m.get(day - k * 864e5); if (v != null) return v; } return null; };
+}
+/* alternative.me response -> [[dayStartMs, value], ...] oldest first */
+const FNG_URL = 'https://api.alternative.me/fng/?limit=1200&format=json';
+function parseFng(j) {
+  return ((j && j.data) || []).map(x => [+x.timestamp * 1000, +x.value]).filter(r => isFinite(r[0]) && isFinite(r[1])).sort((a, b) => a[0] - b[0]);
+}
+function makeCtx(D, BTC, tf, isBTC, filters, explain, fngAt) {
   const cfg = TF[tf], d = D[tf], up = cfg.htf, up2 = up ? TF[up].htf : null;
   const hd = mapDir(d, up ? D[up] : null, false), hd2 = up2 ? mapDir(d, D[up2], false) : null, bd = isBTC || !BTC ? null : mapDir(d, BTC[tf], true);
   const B1 = (BTC || D)['1d'], reg = tf === '1w' ? null : regime(d, B1);
-  return i => ({hd: hd[i], hd2: hd2 ? hd2[i] : null, bd: bd ? bd[i] : 0, reg: reg ? reg[i] : null, htf: !!up, isBTC, f: filters, explain});
+  return i => ({hd: hd[i], hd2: hd2 ? hd2[i] : null, bd: bd ? bd[i] : 0, reg: reg ? reg[i] : null, fng: fngAt ? fngAt(d.ct[i] + 1) : null, htf: !!up, isBTC, f: filters, explain});
 }
 function universe(tick, opts = {}) {
   const now = Date.now();
@@ -287,6 +305,7 @@ function universe(tick, opts = {}) {
 async function scanMarket(get, opts = {}) {
   const market = opts.market || CONF.market, P = PATHS[market], onProg = opts.onProg || (() => {});
   const filters = Object.assign({}, CONF.filters, opts.filters || {});
+  const fngAt = fngLookup(opts.fng);   // without it the sentiment filter is skipped (and the scan says so)
   const minQuoteVolumeUsd = opts.minQuoteVolumeUsd ?? CONF.minQuoteVolumeUsd;
   const excludedSymbols = opts.excludedSymbols || CONF.excludedSymbols;
   const maxSpreadBps = opts.maxSpreadBps ?? CONF.maxSpreadBps;
@@ -325,7 +344,7 @@ async function scanMarket(get, opts = {}) {
       const D = sym === 'BTCUSDT' ? BTC : await loadCoin(sym), isBTC = sym === 'BTCUSDT';
       if (opts.keepData) data[sym] = D;
       for (const tf of TFS) {
-        const d = D[tf], cfg = TF[tf], ctxAt = makeCtx(D, BTC, tf, isBTC, filters, false), ctxX = makeCtx(D, BTC, tf, isBTC, filters, true);
+        const d = D[tf], cfg = TF[tf], ctxAt = makeCtx(D, BTC, tf, isBTC, filters, false, fngAt), ctxX = makeCtx(D, BTC, tf, isBTC, filters, true, fngAt);
         for (const tr of backtest(d, ctxAt, cfg, {maxCostR})) { addStat(stats, tf + '|' + tr.type, tr); addStat(coinStats, sym + '|' + tf + '|' + tr.type, tr); }
         for (let i = d.n - 2; i >= Math.max(d.start, d.n - 4); i--) {
           const s = sig(d, i, ctxX(i)); if (!s) continue;
@@ -378,6 +397,7 @@ async function scanMarket(get, opts = {}) {
   }
   return {
     t: Date.now(), market, syms, setups, blocked, stats, coins: ok, btc, prices, chg, filters,
+    sentiment: opts.fng && opts.fng.length ? {fng: +opts.fng[opts.fng.length - 1][1], at: +opts.fng[opts.fng.length - 1][0], used: fngAt(Date.now()), longMax: CONF.fngLongMax, shortMin: CONF.fngShortMin} : null,
     marketRegime, maxCostR,
     liquidity: {verified: liquidityVerified, requireLiveBook, minQuoteVolumeUsd, maxSpreadBps, excludedSymbols: [...excludedSymbols]},
     data: opts.keepData ? data : undefined
@@ -494,5 +514,5 @@ function resolveIntrabarRecord(rec, raw, now = Date.now()) {
   return {state, part: !!state.part, plan: state.plan, full: state.full};
 }
 
-return {CONF, TF, TFS, LOAD_TFS, BASE, TREND, STABLE, PATHS, ema, sma, rsi, atr, macdH, adx, prep, mapDir, regime, structure, sweep, retest, sig, execute, simulate, backtest, addStat, costR, makeCtx, universe, scanMarket, applyDerivs, applyNews, parseFF, resolveRecord, resolveIntrabarRecord, pool};
+return {CONF, TF, TFS, LOAD_TFS, BASE, TREND, STABLE, PATHS, ema, sma, rsi, atr, macdH, adx, prep, mapDir, regime, fngLookup, parseFng, FNG_URL, structure, sweep, retest, sig, execute, simulate, backtest, addStat, costR, makeCtx, universe, scanMarket, applyDerivs, applyNews, parseFF, resolveRecord, resolveIntrabarRecord, pool};
 });

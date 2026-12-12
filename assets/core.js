@@ -120,7 +120,8 @@ async function getScan(onProg, force, onStale) {
     const bt = await getBacktest();
     const market = await probeMarket();
     S.market = market;
-    sc = await E.scanMarket(bget, {market, onProg, filters: bt?.filters?.enabled, validation: bt});
+    let fng = null; try { fng = E.parseFng(await getJSON(E.FNG_URL, 8000)); } catch (e) {}
+    sc = await E.scanMarket(bget, {market, onProg, fng, filters: bt?.filters?.enabled, validation: bt});
     delete sc.data; sc.source = 'local';
     if (market === 'futures') { try { await E.applyDerivs(sc, bget); } catch (e) { sc.derivs = false; } }
     else sc.derivs = false;

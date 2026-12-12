@@ -7,7 +7,7 @@ import {createRequire} from 'node:module';
 import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {get, pace, pickMarket} from './exchange.mjs';
+import {get, getJSON, pace, pickMarket} from './exchange.mjs';
 
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -95,8 +95,10 @@ async function main() {
   const bd = BTC['1d'], regimeAt = t => { let lo = 0, hi = bd.n - 1, j = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (bd.ct[m] <= t) { j = m; lo = m + 1; } else hi = m - 1; } if (j < 0 || isNaN(bd.es[j])) return 'sideways'; return bd.c[j] > bd.es[j] && bd.em[j] > bd.es[j] ? 'bull' : bd.c[j] < bd.es[j] && bd.em[j] < bd.es[j] ? 'bear' : 'sideways'; };
 
   /* trend context (next timeframe up, BTC, BTC daily regime) once per coin/timeframe */
+  let fngAt = null;
+  try { fngAt = E.fngLookup(E.parseFng(await getJSON('https://api.alternative.me/fng/?limit=0&format=json'))); } catch (e) { log('fear & greed unavailable: sentiment filter not tested', e.message); }
   const CTX = {};
-  for (const [sym, D] of Object.entries(DATA)) for (const tf of E.TFS) CTX[sym + tf] = E.makeCtx(D, BTC, tf, sym === 'BTCUSDT', E.CONF.filters, false);
+  for (const [sym, D] of Object.entries(DATA)) for (const tf of E.TFS) CTX[sym + tf] = E.makeCtx(D, BTC, tf, sym === 'BTCUSDT', E.CONF.filters, false, fngAt);
   /* window start per timeframe (trades before it are warm-up and ignored) and the walk-forward cut */
   const now = Date.now(), win = {}, cut = {};
   for (const tf of E.TFS) { const d = BTC[tf], first = d.t[Math.min(d.n - 1, d.start)]; win[tf] = SPAN[tf] ? Math.max(first, now - SPAN[tf]) : first; cut[tf] = win[tf] + (now - win[tf]) * (1 - BT.oosShare); }

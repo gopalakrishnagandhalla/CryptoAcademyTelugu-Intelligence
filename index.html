@@ -168,7 +168,8 @@ function render() {
 function header(sc) {
   const b = sc.btc || {}, word = v => v > 0 ? `<b class="up">${t('set.btc.up')}</b>` : v < 0 ? `<b class="dn">${t('set.btc.down')}</b>` : `<b class="mut">${t('set.btc.flat')}</b>`;
   const top = sc.setups.filter(s => live(s).status === 'active').sort((a, c) => ((c.valid === true) - (a.valid === true)) || c.score - a.score)[0];
-  $('#info').innerHTML = `<span class="chip">${t('set.btc')}: 4H ${word(b['4h'])} · 1D ${word(b['1d'])}</span><span class="chip">${t('c.source')}: ${esc(sc.market === 'futures' ? t('set.market.futures') : t('set.market.spot'))}</span>` + (top ? `<button type="button" id="potd">${t('set.potd')}</button>` : '');
+  const sentChip = x => { if (!x || x.used == null) return `${t('set.sent')}: ${t('set.sent.na')}`; const v = x.used; return `${t('set.sent')}: F&amp;G <b class="num">${v}</b> · <span class="${v < x.longMax ? 'up' : 'dn'}">${t(v < x.longMax ? 'set.sent.long' : 'set.sent.nolong')}</span> · <span class="${v >= x.shortMin ? 'up' : 'dn'}">${t(v >= x.shortMin ? 'set.sent.short' : 'set.sent.noshort')}</span>`; };
+  $('#info').innerHTML = `<span class="chip">${t('set.btc')}: 4H ${word(b['4h'])} · 1D ${word(b['1d'])}</span><span class="chip">${sentChip(sc.sentiment)}</span><span class="chip">${t('c.source')}: ${esc(sc.market === 'futures' ? t('set.market.futures') : t('set.market.spot'))}</span>` + (top ? `<button type="button" id="potd">${t('set.potd')}</button>` : '');
   if (top) $('#potd').onclick = () => openImage(top);
   const ev = (sc.events || []).find(e => e.time > Date.now() - 36e5 && e.time < Date.now() + 864e5);
   $('#newsbar').innerHTML = ev ? `<div class="newsbar">${esc(t('set.news', {title: ev.title, time: dmy(ev.time)}))}</div>` : '';

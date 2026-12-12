@@ -106,4 +106,11 @@ assert.ok(Math.abs(s.tp1 - (s.entry + s.R)) < 1e-9 && Math.abs(s.tp2 - (s.entry 
 assert.match(E.sig(d, last, {...up, reg: -1}).blocked, /BTC daily trend/);
 assert.match(E.sig(d, last, {...up, hd: -1}).blocked, /Next timeframe up/);
 assert.equal(E.sig(d, last - 5, up), null, 'no signal inside the range');
+// Sentiment: no longs at Fear & Greed 55+, no shorts below 20; unknown sentiment does not block.
+assert.match(E.sig(d, last, {...up, fng: 60}).blocked, /greed/);
+assert.equal(E.sig(d, last, {...up, fng: 40}).type, 'Breakout');
+assert.equal(E.sig(d, last, {...up, fng: null}).type, 'Breakout');
+const fngAt = E.fngLookup(E.parseFng({data: [{timestamp: '86400', value: '10'}, {timestamp: '172800', value: '70'}]}));
+assert.equal(fngAt(172800000 + 5000), 10, 'uses the previous day, known before the signal');
+assert.equal(fngAt(259200000 + 5000), 70);
 console.log('Engine smoke tests passed.');

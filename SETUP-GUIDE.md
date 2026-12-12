@@ -21,6 +21,11 @@ Mottham time: 30–45 minutes. Okkasari setup chesthe chalu.
   | Paatha rules (anni TFs) | 3,903 | 42% | ~58% | -0.11R |
   | Kotha rule, in-sample | 637 | 60% | 39% | +0.08R |
   | Kotha rule, out-of-sample | 575 | 56% | 44% | +0.08R |
+  | Kotha rule + sentiment, in-sample | 293 | 66% | 33% | +0.22R |
+  | Kotha rule + sentiment, out-of-sample | 325 | **63%** | 37% | **+0.31R** |
+
+- **Market sentiment filter (Crypto Fear & Greed index, 2018 nundi history):** F&G 55+ (greed) unte long breakouts ivvadu. F&G 20 kante thakkuva (extreme fear) unte shorts ivvadu (late shorts squeeze avtayi). Website lo "Sentiment" chip lo ippudu longs/shorts allowed aa kanipistundi.
+- Bitget funding / long-short ratio ki 4 months / 4 days history matrame undi. Avi test cheyyalem kabatti filter kaadu: funding crowded unte warning + score thaggutundi.
 
   Idi guarantee kaadu. Bear/bull market maarithe numbers maaruthayi. Max 1% risk per trade.
 - Bitget lo levani paatha record coins (stocks lantivi) track record lo **Void** ga untayi (stats lo count avvavu).

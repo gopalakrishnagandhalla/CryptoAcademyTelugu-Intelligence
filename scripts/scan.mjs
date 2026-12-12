@@ -38,6 +38,7 @@ function setupText(r, s, v, market) {
     (r.costR != null ? `\nEstimated round-trip cost: ${r.costR}R` : '') +
     (r.spreadBps != null ? ` · Live spread: ${r.spreadBps} bps` : '') +
     (r.marketRegime ? `\nBTC daily regime: ${r.marketRegime}` : '') +
+    (s.conf?.fng != null ? `\nMarket sentiment: Fear & Greed ${s.conf.fng}` : '') +
     (v ? `\nBacktest, out-of-sample: ${v.oos.n} trades, ${(v.oos.avgR >= 0 ? '+' : '') + v.oos.avgR}R per trade after estimated fees/slippage` : '') +
     (warn.length ? '\n⚠️ ' + warn.map(esc).join('\n⚠️ ') : '') +
     `\n\nData: Bitget USDT-M futures (last price). Set the stop trigger to Last Price. Risk max 1% of capital per trade. Educational only, not financial advice.` + (CFG.siteUrl ? `\n<a href="${esc(CFG.siteUrl)}">${esc(CFG.brand)}</a>` : `\n${esc(CFG.brand)}`);
@@ -49,8 +50,11 @@ async function main() {
   const pm = await pickMarket(CFG.market || 'futures'); if (pm.note) log(pm.note);
   const bt = readJSON(join(PREV, 'backtest.json'), null);
   log(`scanning ${pm.market}…`, bt ? `deep backtest from ${new Date(bt.t).toISOString().slice(0, 10)}` : 'no deep backtest yet');
+  let fng = null;
+  try { fng = E.parseFng(await getJSON(E.FNG_URL)); log(`fear & greed: ${fng.length} days, latest ${fng[fng.length - 1]?.[1]}`); }
+  catch (e) { log('fear & greed unavailable, sentiment filter skipped this run:', e.message); }
   const scan = await E.scanMarket(get, {
-    market: pm.market, keepData: true, concurrency: 6,
+    market: pm.market, fng, keepData: true, concurrency: 6,
     filters: bt?.filters?.enabled, validation: bt, maxCostR: bt?.maxCostR ?? null,
     minQuoteVolumeUsd: CFG.universe?.minQuoteVolumeUsd,
     excludedSymbols: CFG.universe?.excludedSymbols,
@@ -146,7 +150,7 @@ async function main() {
   } else log('telegram: no token / chat id set');
 
   /* ---- write ---- */
-  const latest = {t: now, market: scan.market, note: pm.note, coins: scan.coins, syms: scan.syms, setups: scan.setups, blocked: scan.blocked.slice(0, 40), stats: scan.stats, btc: scan.btc, marketRegime: scan.marketRegime, liquidity: scan.liquidity, maxCostR: scan.maxCostR, derivs: scan.derivs, filters: scan.filters, validated: bt ? Object.keys(bt.combos).filter(k => bt.combos[k].on) : null, events,
+  const latest = {t: now, market: scan.market, note: pm.note, coins: scan.coins, syms: scan.syms, setups: scan.setups, blocked: scan.blocked.slice(0, 40), stats: scan.stats, btc: scan.btc, marketRegime: scan.marketRegime, liquidity: scan.liquidity, maxCostR: scan.maxCostR, derivs: scan.derivs, filters: scan.filters, sentiment: scan.sentiment, validated: bt ? Object.keys(bt.combos).filter(k => bt.combos[k].on) : null, events,
     chg: Object.fromEntries(scan.syms.map(s => [s, scan.chg[s]])), prices: Object.fromEntries(scan.syms.map(s => [s, scan.prices[s]]))};
   writeFileSync(join(OUT, 'latest.json'), JSON.stringify(latest));
   hist.t = now; writeFileSync(join(OUT, 'history.json'), JSON.stringify(hist));
