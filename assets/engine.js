@@ -303,7 +303,8 @@ function universe(tick, opts = {}) {
 
 /* ---------- full market scan ----------
    get(path): JSON for a futures path (/fapi/...), answered from Bitget USDT-M futures by assets/bitget.js.
-   opts: {market, coins, filters, validation, keepData, onProg, concurrency} */
+   opts: {market, coins, extraSyms, filters, validation, keepData, onProg, concurrency}
+   coins: how many of the most traded contracts to scan; extraSyms: always scanned too (open setups) */
 async function scanMarket(get, opts = {}) {
   const market = opts.market || CONF.market, P = PATHS[market], onProg = opts.onProg || (() => {});
   const filters = Object.assign({}, CONF.filters, opts.filters || {});
@@ -327,6 +328,7 @@ async function scanMarket(get, opts = {}) {
   let syms = universe(tick, {minQuoteVolumeUsd, excludedSymbols})
     .sort((a, b) => +b.quoteVolume - +a.quoteVolume)
     .slice(0, opts.coins || CONF.coins).map(t => t.symbol);
+  for (const s of opts.extraSyms || []) if (tickBySymbol.has(s) && !syms.includes(s)) syms.push(s);
   syms = ['BTCUSDT', ...syms.filter(s => s !== 'BTCUSDT')];
   const loadCoin = async sym => { const D = {}; for (const tf of LOAD_TFS) D[tf] = prep(await get(`${P.kl}?symbol=${sym}&interval=${tf}&limit=${TF[tf].limit}`), TF[tf]); return D; };
   const BTC = await loadCoin('BTCUSDT');

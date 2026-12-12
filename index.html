@@ -192,7 +192,7 @@ async function run(force) {
       st.textContent = note;
     });
     header(sc); render(); notifyNew(sc);
-    st.textContent = t(sc.source === 'server' ? 'set.src.server' : 'set.src.local', {n: sc.coins, time: hhmm(sc.t)});
+    st.textContent = t(sc.source === 'server' ? 'set.src.server' : 'set.src.local', {n: sc.universeSize || sc.coins, time: hhmm(sc.t), full: sc.fullScanAt ? hhmm(sc.fullScanAt) : hhmm(sc.t)});
   } catch (e) {
     st.innerHTML = esc(t('set.fail')) + ` <button id="retry" type="button">${esc(t('set.retry'))}</button>`;
     $('#retry').onclick = () => run(true);

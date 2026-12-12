@@ -16,7 +16,7 @@ jobs:
   scan:
     # Set the repository variable RUNNER to "self-hosted" once your own server is connected (see SETUP-GUIDE, Part 2)
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Get last results (data branch)

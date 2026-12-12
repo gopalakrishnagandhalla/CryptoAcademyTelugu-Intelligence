@@ -53,14 +53,22 @@ async function main() {
   let fng = null;
   try { fng = E.parseFng(await getJSON(E.FNG_URL)); log(`fear & greed: ${fng.length} days, latest ${fng[fng.length - 1]?.[1]}`); }
   catch (e) { log('fear & greed unavailable, sentiment filter skipped this run:', e.message); }
+  /* Setups are decided on closed 4H / 1D candles, so the wide universe is scanned once after every 4H close;
+     the runs in between scan the most traded coins plus every coin that has a setup on the board. */
+  const U = CFG.universe || {}, prevLatest = readJSON(join(PREV, 'latest.json'), null);
+  const last4h = Math.floor(now / 144e5) * 144e5;
+  const full = process.env.CAT_FULL === '1' || !prevLatest?.fullScanAt || prevLatest.fullScanAt < last4h;
+  const extraSyms = full ? [] : [...new Set((prevLatest?.setups || []).filter(s => ['active', 'tp1'].includes(s.status)).map(s => s.sym))];
+  log(full ? `full scan: up to ${U.fullCoins || 300} coins` : `quick scan: top ${U.quickCoins || 40} + ${extraSyms.length} coins with setups`);
   const scan = await E.scanMarket(get, {
-    market: pm.market, fng, keepData: true, concurrency: 6,
+    market: pm.market, fng, keepData: false, concurrency: full ? 8 : 6,
+    coins: full ? (U.fullCoins || 300) : (U.quickCoins || 40), extraSyms,
     filters: bt?.filters?.enabled, validation: bt, maxCostR: bt?.maxCostR ?? null,
-    minQuoteVolumeUsd: CFG.universe?.minQuoteVolumeUsd,
+    minQuoteVolumeUsd: full ? (U.fullMinQuoteVolumeUsd ?? U.minQuoteVolumeUsd) : U.minQuoteVolumeUsd,
     excludedSymbols: CFG.universe?.excludedSymbols,
     maxSpreadBps: CFG.liquidity?.maxSpreadBps,
     requireLiveBook: CFG.liquidity?.requireLiveBook,
-    onProg: (d, n) => { if (d % 10 === 0) log(`coins ${d}/${n}`); }
+    onProg: (d, n) => { if (d % 25 === 0) log(`coins ${d}/${n}`); }
   });
   log(`scanned ${scan.coins} coins: ${scan.setups.length} setups, ${scan.blocked.length} blocked by filters`);
   const livePrices = {};
@@ -150,7 +158,7 @@ async function main() {
   } else log('telegram: no token / chat id set');
 
   /* ---- write ---- */
-  const latest = {t: now, market: scan.market, note: pm.note, coins: scan.coins, syms: scan.syms, setups: scan.setups, blocked: scan.blocked.slice(0, 40), stats: scan.stats, btc: scan.btc, marketRegime: scan.marketRegime, liquidity: scan.liquidity, maxCostR: scan.maxCostR, derivs: scan.derivs, filters: scan.filters, sentiment: scan.sentiment, validated: bt ? Object.keys(bt.combos).filter(k => bt.combos[k].on) : null, events,
+  const latest = {t: now, fullScanAt: full ? now : prevLatest?.fullScanAt ?? null, universeSize: full ? scan.coins : prevLatest?.universeSize ?? scan.coins, scanKind: full ? 'full' : 'quick', market: scan.market, note: pm.note, coins: scan.coins, syms: scan.syms, setups: scan.setups, blocked: scan.blocked.slice(0, 40), stats: scan.stats, btc: scan.btc, marketRegime: scan.marketRegime, liquidity: scan.liquidity, maxCostR: scan.maxCostR, derivs: scan.derivs, filters: scan.filters, sentiment: scan.sentiment, validated: bt ? Object.keys(bt.combos).filter(k => bt.combos[k].on) : null, events,
     chg: Object.fromEntries(scan.syms.map(s => [s, scan.chg[s]])), prices: Object.fromEntries(scan.syms.map(s => [s, scan.prices[s]]))};
   writeFileSync(join(OUT, 'latest.json'), JSON.stringify(latest));
   hist.t = now; writeFileSync(join(OUT, 'history.json'), JSON.stringify(hist));
