@@ -354,7 +354,7 @@ async function openImage(s) {
 }
 
 /* ---------- page shell ---------- */
-const PAGES = [['index.html', 'nav.setups', 'setups'], ['market.html', 'nav.market', 'market'], ['record.html', 'nav.record', 'record'], ['gems.html', 'nav.gems', 'gems'], ['earn.html', 'nav.earn', 'earn'], ['journal.html', 'nav.journal', 'journal'], ['risk.html', 'nav.risk', 'risk']];
+const PAGES = [['index.html', 'nav.setups', 'setups'], ['market.html', 'nav.market', 'market'], ['record.html', 'nav.record', 'record'], ['lab.html', 'nav.lab', 'lab'], ['gems.html', 'nav.gems', 'gems'], ['earn.html', 'nav.earn', 'earn'], ['journal.html', 'nav.journal', 'journal'], ['risk.html', 'nav.risk', 'risk']];
 function shell(active) {
   const top = $('#top');
   const ICO = {

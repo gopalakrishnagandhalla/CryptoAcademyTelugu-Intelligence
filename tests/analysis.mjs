@@ -135,4 +135,43 @@ test('the browser and the backtest use the same per-side cost', () => {
   assert.equal(E.sizePosition({acct: 1000, pct: 1, lev: 5}, 100, 98).fees, E.sizePosition({acct: 1000, pct: 1, lev: 5}, 100, 98, E.CONF.costPct).fees);
 });
 
+/* ---------- trade statistics shared by the backtest, the Lab page and the journal ---------- */
+test('backtest statistics match a hand calculation', () => {
+  const tr = [{xt: 1, res: 'W', net: 3, pres: 'win', pnet: 1}, {xt: 2, res: 'L', net: -1, pres: 'loss', pnet: -1},
+    {xt: 3, res: 'W', net: 3, pres: 'win', pnet: 2}, {xt: 4, res: 'L', net: -1.04, pres: 'loss', pnet: -1.04}];
+  const s = A.btStats(tr);
+  assert.equal(s.n, 4); near(s.avgR, 0.24, 1e-9, 'avg'); near(s.totalR, 0.96, 1e-9, 'total'); near(s.pf, 1.47, 1e-9, 'pf 3 / 2.04');
+  near(s.maxDD, 1.04, 1e-9, 'peak 2 → 0.96'); assert.equal(s.maxLossRun, 1); near(s.hit3R, 0.5, 1e-9, 'hit rate'); near(s.planLoss, 0.5, 1e-9, 'plan loss');
+  assert.deepEqual(A.btStats([]), {n: 0});
+  const eq = A.equityCurve(tr); assert.deepEqual(eq.map(x => x[1]), [1, 0, 2, 0.96]); near(eq[3][2], -1.04, 1e-9, 'drawdown series');
+});
+test('journal statistics: expectancy, profit factor, drawdown, streak and break-even win rate', () => {
+  const s = A.rStats([{r: 2, t: 1}, {r: -1, t: 2}, {r: -1, t: 3}, {r: 0.5, t: 4}]);
+  near(s.winRate, 0.5, 1e-12, 'win rate'); near(s.avgWin, 1.25, 1e-12, 'avg win'); near(s.avgLoss, 1, 1e-12, 'avg loss');
+  near(s.expectancy, 0.125, 1e-12, 'expectancy'); near(s.pf, 1.25, 1e-12, 'pf'); near(s.maxDD, 2, 1e-12, 'dd'); assert.equal(s.maxLossRun, 2);
+  near(s.breakEvenWinRate, 1 / 2.25, 1e-12, 'break-even');
+  assert.equal(A.rStats([{r: 1, t: 1}]).pf, Infinity);
+});
+
+/* ---------- research strategies use the live execution path and never look ahead ---------- */
+const {strategies} = await import('../scripts/research.mjs');
+test('research rules return valid trades on real data, with the stop on the loss side and targets at 1R / 3R', () => {
+  const rows = fx('btcusdt-4h.json').map(r => [...r, r[0] + 144e5 - 1]), d = E.prep(rows, E.TF['4h']);
+  const ctx = () => ({hd: null, hd2: null, bd: 0, reg: null, fng: null, htf: false, isBTC: true, f: E.CONF.filters, explain: false});
+  for (const st of strategies(E)) {
+    const tr = E.backtest(d, ctx, E.TF['4h'], {sig: st.sig});
+    for (const t of tr) { assert.ok(Number.isFinite(t.pnet) && Number.isFinite(t.cost) && t.cost > 0, st.id); assert.ok(t.xt >= t.t, st.id); }
+    for (let i = d.start; i < d.n; i++) {
+      const s = st.sig(d, i, ctx()); if (!s) continue;
+      assert.ok((s.entry - s.sl) * s.dir > 0, st.id + ' stop side'); near(s.tp2, s.entry + s.dir * 3 * s.R, 1e-9, st.id + ' tp2'); near(s.tp1, s.entry + s.dir * s.R, 1e-9, st.id + ' tp1');
+    }
+  }
+  // no look-ahead: the sweep rule gives the same answer on a prefix of the data
+  const sw = strategies(E).find(x => x.id === 'sweep-reversal'), cut = 330, dp = E.prep(rows.slice(0, cut), E.TF['4h']);
+  for (let i = dp.start; i < cut - 1; i++) {
+    const a = sw.sig(d, i, ctx()), b = sw.sig(dp, i, ctx());
+    assert.equal(!!a, !!b, 'sweep at ' + i); if (a) near(a.sl, b.sl, 1e-9, 'sweep stop at ' + i);
+  }
+});
+
 console.log(`Analysis tests passed: ${n}`);

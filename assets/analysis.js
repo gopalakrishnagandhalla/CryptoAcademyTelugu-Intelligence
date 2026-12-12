@@ -233,5 +233,45 @@ function levelStatusAfter(d, x) {
   return from < 0 ? {status: 'untouched', at: null} : levelStatus(d, x.price, x.side, from);
 }
 
-return {PARAMS, cols, swings, structure, fvgs, orderBlocks, equalLevels, periodLevels, levelStatus, trend, regime, breadth, analyze};
+/* ---------- trade statistics (one formula for the daily backtest, the Lab page and their tests) ----------
+   tr: [{xt exit time, res 'W'|'L'|'E' (all at 3R), net, pres 'win'|'be'|'loss'|'exp' (half at 1R plan), pnet}]
+   avgR / totalR / pf / maxDD use the plan result after costs; hit3R uses wins / (wins + losses) of the all-at-3R
+   version, with a Wilson 95% interval; avgRci is a normal 95% interval on the mean. */
+function btStats(tr) {
+  const n = tr.length; if (!n) return {n: 0};
+  let w = 0, l = 0, pw = 0, be = 0, pl = 0, sum = 0, sumF = 0, sq = 0, gp = 0, gl = 0, run = 0, worst = 0, cum = 0, peak = 0, dd = 0;
+  for (const t of [...tr].sort((a, b) => a.xt - b.xt)) {
+    if (t.res === 'W') w++; else if (t.res === 'L') l++;
+    if (t.pres === 'win') pw++; else if (t.pres === 'be') be++; else if (t.pres === 'loss') pl++;
+    sum += t.pnet; sumF += t.net; sq += t.pnet * t.pnet; if (t.pnet > 0) gp += t.pnet; else gl -= t.pnet;
+    run = t.pres === 'loss' ? run + 1 : 0; worst = Math.max(worst, run);
+    cum += t.pnet; peak = Math.max(peak, cum); dd = Math.max(dd, peak - cum);
+  }
+  const avg = sum / n, sd = Math.sqrt(Math.max(0, sq / n - avg * avg)), ci = 1.96 * sd / Math.sqrt(n);
+  const p = w + l ? w / (w + l) : 0, z = 1.96, m = w + l, wil = m ? [(p + z * z / (2 * m) - z * Math.sqrt(p * (1 - p) / m + z * z / (4 * m * m))) / (1 + z * z / m), (p + z * z / (2 * m) + z * Math.sqrt(p * (1 - p) / m + z * z / (4 * m * m))) / (1 + z * z / m)] : [0, 0];
+  const f2 = x => +x.toFixed(2), f3 = x => +x.toFixed(3);
+  return {n, hit3R: f3(p), hit3Rci: wil.map(f3), planWin: f3(pw / n), planBE: f3(be / n), planLoss: f3(pl / n), avgR: f3(avg), avgRci: [f3(avg - ci), f3(avg + ci)], avgFullR: f3(sumF / n), totalR: f2(sum), pf: gl ? f2(gp / gl) : null, maxDD: f2(dd), maxLossRun: worst};
+}
+/* equity and drawdown series (cumulative plan R in exit order) */
+function equityCurve(tr) {
+  let cum = 0, peak = 0; const out = [];
+  for (const t of [...tr].sort((a, b) => a.xt - b.xt)) { cum += t.pnet; peak = Math.max(peak, cum); out.push([t.xt, +cum.toFixed(3), +(cum - peak).toFixed(3)]); }
+  return out;
+}
+/* journal statistics on net R: rows [{r, t}] (t = trade time, used for ordering) */
+function rStats(rows) {
+  const n = rows.length; if (!n) return {n: 0};
+  let wins = 0, losses = 0, sw = 0, sl = 0, sum = 0, cum = 0, peak = 0, dd = 0, run = 0, worst = 0;
+  for (const x of [...rows].sort((a, b) => (a.t || 0) - (b.t || 0))) {
+    const r = +x.r || 0; sum += r;
+    if (r > 0) { wins++; sw += r; run = 0; } else if (r < 0) { losses++; sl -= r; run++; worst = Math.max(worst, run); } else run = 0;
+    cum += r; peak = Math.max(peak, cum); dd = Math.max(dd, peak - cum);
+  }
+  const winRate = wins / n, avgWin = wins ? sw / wins : 0, avgLoss = losses ? sl / losses : 0;
+  return {n, wins, losses, winRate, avgWin, avgLoss, expectancy: sum / n, totalR: sum, pf: sl ? sw / sl : (sw > 0 ? Infinity : null), maxDD: dd, maxLossRun: worst,
+    // win rate needed to break even with these average win / loss sizes
+    breakEvenWinRate: avgWin + avgLoss > 0 ? avgLoss / (avgWin + avgLoss) : null};
+}
+
+return {PARAMS, btStats, equityCurve, rStats, cols, swings, structure, fvgs, orderBlocks, equalLevels, periodLevels, levelStatus, trend, regime, breadth, analyze};
 });

@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=11">
+<link rel="stylesheet" href="assets/style.css?v=12">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -40,7 +40,10 @@
     <div><label for="jRisk">Initial risk (USDT)</label><input id="jRisk" type="number" min="0" step="any" inputmode="decimal" placeholder="10"></div>
     <div><label for="jFees">Total fees (USDT)</label><input id="jFees" type="number" min="0" step="any" inputmode="decimal" value="0"></div>
     <div><label for="jFunding">Funding paid (USDT)</label><input id="jFunding" type="number" step="any" inputmode="decimal" value="0"></div>
-    <div style="grid-column:1/-1"><label for="jNote">Notes: why you entered, how you felt</label><input id="jNote"></div>
+    <div style="grid-column:1/-1"><label for="jNote">Notes: why you entered, how you felt</label><input id="jNote" maxlength="500"></div>
+    <div><label for="jPlan" data-i18n="j.plan">Followed your plan?</label><select id="jPlan"><option value="" data-i18n="j.notSaid">Not recorded</option><option value="yes" data-i18n="j.yes">Yes</option><option value="no" data-i18n="j.no">No</option></select></div>
+    <div><label for="jEmo" data-i18n="j.emo">Main emotion</label><select id="jEmo"><option value="" data-i18n="j.notSaid">Not recorded</option></select></div>
+    <fieldset class="jmist" style="grid-column:1/-1"><legend data-i18n="j.mist">Mistakes in this trade (tick any)</legend><div id="jMist"></div></fieldset>
     <div><button class="btn" type="submit" style="width:100%">Add trade</button></div>
   </form>
   <p id="jformMsg" class="mut" role="status" aria-live="polite" style="font-size:13px;min-height:20px"></p>
@@ -57,14 +60,20 @@
 </div></section>
 </main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=11"></script>
-<script src="assets/engine.js?v=11"></script>
-<script src="assets/i18n.js?v=11"></script>
-<script src="assets/core.js?v=11"></script>
+<script src="assets/bitget.js?v=12"></script>
+<script src="assets/engine.js?v=12"></script>
+<script src="assets/analysis.js?v=12"></script>
+<script src="assets/i18n.js?v=12"></script>
+<script src="assets/core.js?v=12"></script>
 <script>
 {
-const {E, TF, S, RISK, $, esc, fp, fR, cls, money, dmy, store, bget, paperBook, watch, toggleWatch, activeMarket, marketPath} = CAT;
+const {E, TF, S, RISK, $, esc, fp, fR, cls, money, dmy, store, bget, paperBook, watch, toggleWatch, activeMarket, marketPath, t} = CAT, A = window.CATAnalysis;
 CAT.boot('journal');
+/* behaviour tags: stored as these ids, shown in the chosen language; older trades without tags count as "not recorded" */
+const MISTAKES = ['early', 'chased', 'nostop', 'movedstop', 'oversize', 'exitearly', 'revenge', 'fomo', 'ignored', 'overtrade'];
+const EMOTIONS = ['calm', 'confident', 'anxious', 'greedy', 'fearful', 'frustrated', 'bored'];
+$('#jMist').innerHTML = MISTAKES.map(m => `<label class="chk"><input type="checkbox" value="${m}"> <span>${esc(t('j.m.' + m))}</span></label>`).join('');
+$('#jEmo').insertAdjacentHTML('beforeend', EMOTIONS.map(m => `<option value="${m}">${esc(t('j.e.' + m))}</option>`).join(''));
 
 const statusText = x => ({
   open: x.tp1Hit ? 'TP1 booked · runner open' : 'Open',
@@ -114,7 +123,8 @@ function renderPaper() {
      <div><span>Open positions</span><b>${openTrades.length} / ${RISK.maxOpenTrades}</b></div>
      <div><span>Equity · estimated</span><b>${money(equity)}</b></div>
      <div><span>Closed trades</span><b>${closed.length}</b></div>
-     <div><span>Positive net trades</span><b>${closed.length ? Math.round(wins / closed.length * 100) + '%' : '–'}</b></div>`;
+     <div><span>Positive net trades</span><b>${closed.length ? Math.round(wins / closed.length * 100) + '%' : '–'}</b></div>
+     ${(() => { const s = A.rStats(closed.filter(x => Number.isFinite(+(x.netR ?? x.r))).map(x => ({r: +(x.netR ?? x.r), t: x.closedAt || x.opened}))); return s.n ? `<div><span>${esc(t('j.pExp'))}</span><b class="${cls(s.expectancy)}">${fR(s.expectancy)}</b></div><div><span>${esc(t('j.pPf'))}</span><b>${s.pf === Infinity ? '∞' : s.pf == null ? '–' : s.pf.toFixed(2)}</b></div><div><span>${esc(t('j.pDd'))}</span><b class="dn">${s.maxDD.toFixed(2)}R</b></div>` : ''; })()}`;
   $('#ptable tbody').innerHTML = b.trades.map((x, i) => {
     const p = priceFor(x), liveNet = p && x.status === 'open' && x.R > 0 ? paperNetRAt(x, p) * grossRiskUsd(x) : null;
     const value = x.status === 'open' ? liveNet : (x.pnl ?? null);
@@ -223,6 +233,7 @@ function groupRows(rows, key) {
   return Object.entries(groups).map(([name,g]) => ({name,...g,avgR:g.sumR/g.n}))
     .sort((a,b) => b.avgR-a.avgR);
 }
+const tagLine = x => { const p = []; if (x.plan === false) p.push(t('j.planNo')); if (x.emotion) p.push(t('j.e.' + x.emotion)); if (Array.isArray(x.mistakes)) for (const m of x.mistakes) if (MISTAKES.includes(m)) p.push(t('j.m.' + m)); return p.length ? `<br><small class="wn">${esc(p.join(' · '))}</small>` : ''; };
 function renderJ() {
   const js = J(), totalR = js.reduce((a,x) => a + netROf(x), 0);
   const wins = js.filter(x => netROf(x) > 0).length;
@@ -237,15 +248,19 @@ function renderJ() {
   const netUsd=knownPnl.reduce((a,x)=>a+x,0);
   const byType=groupRows(js,x=>x.type||'Other'), byTf=groupRows(js,x=>x.tf||'Unknown');
   const best=byType.find(x=>x.n>=3);
+  const RS=A.rStats(js.map(x=>({r:netROf(x),t:+x.date||0})));
   $('#jstats').innerHTML =
     `<div><span>Trades</span><b>${js.length}</b></div>
      <div><span>Net win rate</span><b>${pct(wins,js.length)}</b></div>
      <div><span>Net R</span><b class="${cls(totalR)}">${fR(totalR)}</b></div>
      <div><span>Expectancy / trade</span><b class="${cls(js.length?totalR/js.length:0)}">${js.length?fR(totalR/js.length):'–'}</b></div>
      <div><span>Profit factor · R</span><b>${pf}</b></div>
-     <div><span>Max drawdown · R</span><b class="dn">${fR(maxDD)}</b></div>
+     <div><span>Max drawdown · R</span><b class="dn">${maxDD ? fR(-maxDD) : "0R"}</b></div>
      <div><span>Recorded net P&amp;L</span><b class="${cls(netUsd)}">${knownPnl.length?money(netUsd):'–'}</b></div>
-     <div><span>Best setup · 3+ trades</span><b style="font-size:15px">${best?esc(best.name)+' '+fR(best.avgR):'–'}</b></div>`;
+     <div><span>Best setup · 3+ trades</span><b style="font-size:15px">${best?esc(best.name)+' '+fR(best.avgR):'–'}</b></div>
+     <div><span>${esc(t('j.avgWL'))}</span><b>${RS.n?fR(RS.avgWin)+' / −'+RS.avgLoss.toFixed(2)+'R':'–'}</b></div>
+     <div><span>${esc(t('j.beWin'))}</span><b>${RS.n&&RS.breakEvenWinRate!=null?Math.round(RS.breakEvenWinRate*100)+'%':'–'}</b></div>
+     <div><span>${esc(t('j.streak'))}</span><b class="${RS.maxLossRun>=4?'dn':''}">${RS.n?RS.maxLossRun:'–'}</b></div>`;
 
   const points = equity.length ? equity : [0];
   const min=Math.min(0,...points), max=Math.max(0,...points), span=max-min||1;
@@ -262,6 +277,7 @@ function renderJ() {
        </svg>
      </div>
      <div class="scroll" style="margin-bottom:12px"><table><thead><tr><th colspan="5">Strategy performance · net R</th></tr><tr><th>Setup</th><th class="r">Trades</th><th class="r">Win rate</th><th class="r">Avg R</th><th class="r">Total R</th></tr></thead><tbody>${typeRows||'<tr><td colspan="5" class="mut">No strategy data yet.</td></tr>'}</tbody></table></div>
+     ${behaviour(js)}
      <div class="scroll" style="margin-bottom:18px"><table><thead><tr><th colspan="5">Timeframe performance · net R</th></tr><tr><th>Timeframe</th><th class="r">Trades</th><th class="r">Win rate</th><th class="r">Avg R</th><th class="r">Total R</th></tr></thead><tbody>${tfRows||'<tr><td colspan="5" class="mut">No timeframe data yet.</td></tr>'}</tbody></table></div>`;
 
   $('#jtable tbody').innerHTML = js.map((x,i) => {
@@ -274,10 +290,27 @@ function renderJ() {
       <td class="r num ${cls(grossROf(x))}">${fR(grossROf(x))}</td>
       <td class="r num ${cls(netROf(x))}">${fR(netROf(x))}</td>
       <td class="r num ${cls(pnl??0)}">${pnl==null?'–':money(pnl)}</td>
-      <td class="r num">${money(costs)}</td><td>${esc(x.note)}</td>
+      <td class="r num">${money(costs)}</td><td>${esc(x.note)}${tagLine(x)}</td>
       <td><button type="button" data-jdel="${i}" style="min-height:34px;font-size:13px" aria-label="Delete trade">✕</button></td>
     </tr>`;
   }).join('') || '<tr><td colspan="13" class="mut">No trades logged yet.</td></tr>';
+}
+/* behaviour analytics: what each mistake, emotion and plan choice cost in net R */
+function behaviour(js) {
+  const tag = js.filter(x => x.plan != null || x.emotion || (Array.isArray(x.mistakes) && x.mistakes.length));
+  if (!js.length) return '';
+  const row = (name, list) => { const s = A.rStats(list.map(x => ({r: netROf(x), t: +x.date || 0}))); return `<tr><td>${name}</td><td class="r num">${s.n}</td><td class="r num">${s.n ? Math.round(s.winRate * 100) + '%' : '–'}</td><td class="r num ${cls(s.expectancy || 0)}">${s.n ? fR(s.expectancy) : '–'}</td><td class="r num ${cls(s.totalR || 0)}">${s.n ? fR(s.totalR) : '–'}</td></tr>`; };
+  const head = title => `<thead><tr><th colspan="5">${esc(title)}</th></tr><tr><th></th><th class="r">${esc(t('j.trades'))}</th><th class="r">${esc(t('j.winRate'))}</th><th class="r">${esc(t('j.expect'))}</th><th class="r">${esc(t('j.total'))}</th></tr></thead>`;
+  const mist = MISTAKES.map(m => [m, js.filter(x => Array.isArray(x.mistakes) && x.mistakes.includes(m))]).filter(([, l]) => l.length).sort((a, b) => a[1].reduce((s, x) => s + netROf(x), 0) - b[1].reduce((s, x) => s + netROf(x), 0));
+  const clean = js.filter(x => Array.isArray(x.mistakes) && !x.mistakes.length && x.plan === true);
+  const emo = EMOTIONS.map(m => [m, js.filter(x => x.emotion === m)]).filter(([, l]) => l.length);
+  return `<p class="mut" style="font-size:13px;margin:0 0 8px">${esc(t('j.behNote', {n: tag.length, all: js.length}))}</p>
+   <div class="earn" style="margin-bottom:12px">
+    <div class="scroll"><table>${head(t('j.planT'))}<tbody>${row(esc(t('j.planYes')), js.filter(x => x.plan === true))}${row(esc(t('j.planNo')), js.filter(x => x.plan === false))}${row(esc(t('j.notSaid')), js.filter(x => x.plan == null))}</tbody></table></div>
+    <div class="scroll"><table>${head(t('j.mistT'))}<tbody>${row('<b>' + esc(t('j.clean')) + '</b>', clean)}${mist.map(([m, l]) => row(esc(t('j.m.' + m)), l)).join('') || `<tr><td colspan="5" class="mut">${esc(t('j.noMist'))}</td></tr>`}</tbody></table></div>
+    <div class="scroll"><table>${head(t('j.emoT'))}<tbody>${emo.map(([m, l]) => row(esc(t('j.e.' + m)), l)).join('') || `<tr><td colspan="5" class="mut">${esc(t('j.noEmo'))}</td></tr>`}</tbody></table></div>
+    <div class="scroll"><table>${head(t('j.sideT'))}<tbody>${row('LONG', js.filter(x => x.dir > 0))}${row('SHORT', js.filter(x => x.dir < 0))}</tbody></table></div>
+   </div>`;
 }
 const now = new Date(); now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
 $('#jDate').value = now.toISOString().slice(0,16);
@@ -303,10 +336,14 @@ $('#jform').addEventListener('submit', e => {
     entry,stop,exit,risk,feesUsd:fees,fundingUsd:funding,grossR:+grossR.toFixed(4),
     grossPnlUsd:grossUsd==null?null:+grossUsd.toFixed(4),
     netPnlUsd:netUsd==null?null:+netUsd.toFixed(4),netR:+netR.toFixed(4),r:+netR.toFixed(4),
-    note:$('#jNote').value.trim()
+    note:$('#jNote').value.trim().slice(0,500),
+    plan:$('#jPlan').value==='yes'?true:$('#jPlan').value==='no'?false:null,
+    emotion:EMOTIONS.includes($('#jEmo').value)?$('#jEmo').value:null,
+    mistakes:[...document.querySelectorAll('#jMist input:checked')].map(i=>i.value).filter(v=>MISTAKES.includes(v))
   };
   const js=J();js.unshift(rec);store.set('cat-journal',js);
   for(const id of ['jCoin','jEntry','jStop','jExit','jNote']) $('#'+id).value='';
+  $('#jPlan').value='';$('#jEmo').value='';for(const i of document.querySelectorAll('#jMist input'))i.checked=false;
   $('#jFees').value='0';$('#jFunding').value='0';
   setJMsg('Trade saved. Metrics now use net R after entered fees and funding.');renderJ();
 });
@@ -315,8 +352,8 @@ $('#jtable').addEventListener('click', e => {
   const js=J();js.splice(+b.dataset.jdel,1);store.set('cat-journal',js);renderJ();
 });
 $('#jcsv').onclick = () => {
-  const rows=[['date','market','coin','direction','setup','timeframe','entry','stop','exit','risk_usdt','fees_usdt','funding_paid_usdt','gross_r','net_r','gross_pnl_usdt','net_pnl_usdt','notes'],
-    ...J().map(x=>[new Date(x.date).toISOString(),x.market||'not_set',x.coin,x.dir>0?'long':'short',x.type,x.tf,x.entry,x.stop,x.exit,x.risk,x.feesUsd,x.fundingUsd,grossROf(x),netROf(x),x.grossPnlUsd,pnlOf(x),x.note])];
+  const rows=[['date','market','coin','direction','setup','timeframe','entry','stop','exit','risk_usdt','fees_usdt','funding_paid_usdt','gross_r','net_r','gross_pnl_usdt','net_pnl_usdt','notes','followed_plan','emotion','mistakes'],
+    ...J().map(x=>[new Date(x.date).toISOString(),x.market||'not_set',x.coin,x.dir>0?'long':'short',x.type,x.tf,x.entry,x.stop,x.exit,x.risk,x.feesUsd,x.fundingUsd,grossROf(x),netROf(x),x.grossPnlUsd,pnlOf(x),x.note,x.plan==null?'':x.plan?'yes':'no',x.emotion||'',Array.isArray(x.mistakes)?x.mistakes.join(';'):''])];
   const csv=rows.map(r=>r.map(v=>{
     let s=String(v??'');
     // Defend CSV consumers from formula injection in free-text fields.

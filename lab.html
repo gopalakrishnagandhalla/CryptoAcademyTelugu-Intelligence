@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Backtesting Lab · Crypto Academy Telugu Intelligence</title>
+<meta name="description" content="Explore the daily walk-forward backtest of the Bitget futures setup rules: filter by timeframe, side, coin, market regime and in-sample or out-of-sample, with fees, slippage and funding included. Research rules are tested the same way. Educational only.">
+<link rel="canonical" href="https://gopalakrishnagandhalla.github.io/CryptoAcademyTelugu-Intelligence/lab.html">
+<meta property="og:title" content="Backtesting Lab · Crypto Academy Telugu Intelligence"><meta property="og:description" content="Every simulated trade of the daily walk-forward backtest, with filters, equity, drawdown and robustness checks."><meta property="og:type" content="website"><meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#070b10">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=12">
+</head>
+<body>
+<header class="top" id="top"></header>
+<main><section class="band"><div class="wrap">
+  <h1 data-i18n="lab.h1">Backtesting lab</h1>
+  <p class="lede" data-i18n="lab.lede"></p>
+  <div class="pnl note" id="assume"><div class="mut">…</div></div>
+
+  <div class="ctrl labf" id="filters" style="margin:18px 0 6px">
+   <div class="seg" role="group" aria-label="Timeframe" data-f="tf"><button type="button" data-v="" aria-pressed="true" data-i18n="lab.all">All</button><button type="button" data-v="4h" aria-pressed="false">4H</button><button type="button" data-v="1d" aria-pressed="false">1D</button></div>
+   <div class="seg" role="group" aria-label="Side" data-f="dir"><button type="button" data-v="" aria-pressed="true" data-i18n="lab.all">All</button><button type="button" data-v="1" aria-pressed="false" data-i18n="lab.long">Long</button><button type="button" data-v="-1" aria-pressed="false" data-i18n="lab.short">Short</button></div>
+   <div class="seg" role="group" aria-label="Regime" data-f="regime"><button type="button" data-v="" aria-pressed="true" data-i18n="lab.anyReg">Any regime</button><button type="button" data-v="bull" aria-pressed="false" data-i18n="lab.bull">Bull</button><button type="button" data-v="bear" aria-pressed="false" data-i18n="lab.bear">Bear</button><button type="button" data-v="sideways" aria-pressed="false" data-i18n="lab.side">Sideways</button></div>
+   <div class="seg" role="group" aria-label="Sample" data-f="oos"><button type="button" data-v="" aria-pressed="true" data-i18n="lab.whole">Whole test</button><button type="button" data-v="0" aria-pressed="false" data-i18n="lab.is">In-sample</button><button type="button" data-v="1" aria-pressed="false" data-i18n="lab.oos">Out-of-sample</button></div>
+   <div class="seg" role="group" aria-label="Rules" data-f="valid"><button type="button" data-v="1" aria-pressed="true" data-i18n="lab.validOnly">Validated rules</button><button type="button" data-v="" aria-pressed="false" data-i18n="lab.allRules">All rules</button></div>
+   <label class="mut" style="display:inline-flex;gap:8px;align-items:center;font-size:14px"><span data-i18n="lab.coin">Coin</span> <select id="fCoin"><option value="" data-i18n="lab.allCoins">All coins</option></select></label>
+  </div>
+  <p class="mut src" id="fNote"></p>
+
+  <div class="kpis g6" id="kpi"></div>
+
+  <div class="dash2" style="margin-top:18px">
+   <section class="pnl"><h2 data-i18n="lab.eq">Equity and drawdown</h2><p class="mut" data-i18n="lab.eq.p"></p><div class="chartbox" id="eqChart"></div></section>
+   <section class="pnl"><h2 data-i18n="lab.month">Month by month</h2><p class="mut" data-i18n="lab.month.p"></p><div class="chartbox" id="moChart"></div></section>
+  </div>
+
+  <div class="earn" style="margin-top:18px">
+   <section class="pnl"><h2 data-i18n="lab.byTf">By timeframe</h2><div class="scroll"><table class="bt" id="tTf"></table></div></section>
+   <section class="pnl"><h2 data-i18n="lab.bySide">By side</h2><div class="scroll"><table class="bt" id="tSide"></table></div></section>
+   <section class="pnl"><h2 data-i18n="lab.byReg">By BTC regime</h2><p class="mut" data-i18n="lab.byReg.p"></p><div class="scroll"><table class="bt" id="tReg"></table></div></section>
+   <section class="pnl"><h2 data-i18n="lab.wf">Walk-forward check per rule</h2><p class="mut" data-i18n="lab.wf.p"></p><div class="scroll"><table class="bt" id="tWf"></table></div></section>
+  </div>
+
+  <section class="pnl" style="margin-top:18px"><h2 data-i18n="lab.byCoin">By coin</h2><p class="mut" data-i18n="lab.byCoin.p"></p>
+   <div class="scroll"><table class="bt" id="tCoin"></table></div></section>
+
+  <div class="dash2" style="margin-top:18px">
+   <section class="pnl"><h2 data-i18n="lab.spread">Spread stress test</h2><p class="mut" data-i18n="lab.spread.p"></p><div class="scroll"><table class="bt" id="tSpread"></table></div></section>
+   <section class="pnl"><h2 data-i18n="lab.cap">Cost cap test</h2><p class="mut" data-i18n="lab.cap.p"></p><div class="scroll"><table class="bt" id="tCap"></table></div></section>
+  </div>
+
+  <section class="pnl" style="margin-top:18px"><h2 data-i18n="lab.research">Research rules</h2><p class="mut" data-i18n="lab.research.p"></p>
+   <div id="research"></div></section>
+
+  <section class="pnl note" style="margin-top:18px"><h2 data-i18n="lab.read">How to read this</h2><ul class="method" id="readme"></ul></section>
+</div></section></main>
+<footer id="foot"></footer>
+<script src="assets/bitget.js?v=12"></script>
+<script src="assets/engine.js?v=12"></script>
+<script src="assets/analysis.js?v=12"></script>
+<script src="assets/i18n.js?v=12"></script>
+<script src="assets/core.js?v=12"></script>
+<script>
+{
+const {E, $, $$, esc, fR, fpct, dmy, t, getJSON} = CAT, A = window.CATAnalysis;
+CAT.boot('lab');
+const F = {tf: '', dir: '', regime: '', oos: '', valid: '1', coin: ''};
+let BT = null, TR = null;   // report, trades as objects
+const pct = (x, d = 0) => x == null || !Number.isFinite(x) ? '–' : (x * 100).toFixed(d) + '%';
+const num = (x, d = 2) => x == null || !Number.isFinite(+x) ? '–' : (+x).toFixed(d);
+const day = ms => new Date(ms).toISOString().slice(0, 10);
+const kpi = (label, value, sub, tone) => `<div class="kpi"><span>${esc(label)}</span><b class="${tone || ''}">${value}</b><small>${sub || ''}</small></div>`;
+const REG = r => t('lab.' + (r === 'sideways' ? 'side' : r));
+
+/* ---------- data ---------- */
+async function load() {
+  // a local report can be opened for testing on localhost only (?src=path); the live site always reads the data branch
+  const src = new URLSearchParams(location.search).get('src');
+  if (src && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /^[\w./-]+\.json$/.test(src) && !src.includes('..')) return getJSON(src);
+  return CAT.getBacktest();
+}
+function rows() {
+  return TR.filter(x => (!F.tf || x.tf === F.tf) && (!F.dir || x.dir === +F.dir) && (!F.regime || x.regime === F.regime) && (F.oos === '' || x.oos === +F.oos) && (!F.valid || x.valid) && (!F.coin || x.sym === F.coin));
+}
+
+/* ---------- tables ---------- */
+const HEAD = () => `<thead><tr><th></th><th class="r">${esc(t('lab.trades'))}</th><th class="r">${esc(t('lab.avgR'))}</th><th class="r">${esc(t('lab.totalR'))}</th><th class="r">PF</th><th class="r">${esc(t('lab.planLoss'))}</th><th class="r">${esc(t('lab.dd'))}</th></tr></thead>`;
+const ROW = (name, s, extra = '') => s && s.n ? `<tr><td>${name}${extra}</td><td class="r num">${s.n}</td><td class="r num ${s.avgR > 0 ? 'up' : s.avgR < 0 ? 'dn' : ''}">${fR(s.avgR)}</td><td class="r num ${s.totalR > 0 ? 'up' : 'dn'}">${fR(s.totalR)}</td><td class="r num">${s.pf == null ? '–' : num(s.pf)}</td><td class="r num">${pct(s.planLoss)}</td><td class="r num">${num(s.maxDD, 1)}R</td></tr>` : `<tr><td>${name}</td><td class="r num">0</td><td colspan="5" class="mut">–</td></tr>`;
+const groupBy = (tr, key) => { const g = {}; for (const x of tr) (g[key(x)] = g[key(x)] || []).push(x); return g; };
+const small = n => n < 30 ? ` <small class="wn">${esc(t('lab.fewN'))}</small>` : '';
+
+/* ---------- charts (SVG, no library) ---------- */
+function eqSvg(eq) {
+  if (eq.length < 2) return `<div class="mut" style="padding:24px">${esc(t('lab.noTrades'))}</div>`;
+  const W = 1000, H = 300, top = 190, padL = 46;
+  const ys = eq.map(p => p[1]), dds = eq.map(p => p[2]);
+  const lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), ddLo = Math.min(-1, ...dds), t0 = eq[0][0], t1 = eq[eq.length - 1][0] || t0 + 1;
+  const x = v => (padL + (v - t0) / (t1 - t0 || 1) * (W - padL - 8)).toFixed(1), y = v => (8 + (hi - v) / (hi - lo || 1) * (top - 16)).toFixed(1), yd = v => (top + 18 + v / ddLo * (H - top - 26)).toFixed(1);
+  const line = eq.map(p => `${x(p[0])},${y(p[1])}`).join(' '), area = `${x(t0)},${yd(0)} ` + eq.map(p => `${x(p[0])},${yd(p[2])}`).join(' ') + ` ${x(t1)},${yd(0)}`;
+  const last = ys[ys.length - 1], minDD = Math.min(...dds);
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(t('lab.eq'))}">
+   <line x1="${padL}" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)" stroke-dasharray="4 4"/>
+   <text x="4" y="${+y(hi) + 10}" class="lbl">${fR(hi)}</text><text x="4" y="${+y(0) + 4}" class="lbl">0R</text>${lo < 0 ? `<text x="4" y="${y(lo)}" class="lbl">${fR(lo)}</text>` : ''}
+   <polyline points="${line}" fill="none" stroke="${last >= 0 ? 'var(--long)' : 'var(--short)'}" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
+   <text x="4" y="${top + 14}" class="lbl">${esc(t('lab.ddShort'))}</text>
+   <polygon points="${area}" fill="var(--short)" opacity=".35"/><text x="4" y="${H - 4}" class="lbl">${fR(minDD)}</text>
+   <text x="${padL}" y="${H - 4}" class="lbl">${day(t0)}</text><text x="${W - 4}" y="${H - 4}" class="lbl" text-anchor="end">${day(t1)}</text></svg>`;
+}
+function moSvg(mo) {
+  const keys = Object.keys(mo).sort(); if (!keys.length) return `<div class="mut" style="padding:24px">${esc(t('lab.noTrades'))}</div>`;
+  const W = 1000, H = 300, vals = keys.map(k => mo[k].totalR || 0), m = Math.max(1, ...vals.map(Math.abs)), mid = H / 2, bw = (W - 20) / keys.length;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(t('lab.month'))}"><line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="var(--line)"/>` +
+    keys.map((k, i) => { const v = vals[i], h = Math.abs(v) / m * (mid - 22), xx = 10 + i * bw; return `<rect x="${(xx + bw * 0.15).toFixed(1)}" y="${(v >= 0 ? mid - h : mid).toFixed(1)}" width="${(bw * 0.7).toFixed(1)}" height="${Math.max(1, h).toFixed(1)}" fill="${v >= 0 ? 'var(--long)' : 'var(--short)'}" opacity=".85"><title>${k}: ${fR(v)} · ${mo[k].n} ${t('lab.trades')}</title></rect>` + (i % Math.ceil(keys.length / 8) === 0 ? `<text x="${(xx + bw / 2).toFixed(1)}" y="${H - 4}" class="lbl" text-anchor="middle">${k}</text>` : ''); }).join('') +
+    `<text x="4" y="14" class="lbl">+${num(m, 1)}R</text><text x="4" y="${H - 18}" class="lbl">−${num(m, 1)}R</text></svg>`;
+}
+
+/* ---------- render ---------- */
+function paint() {
+  const tr = rows(), s = A.btStats(tr), tone = v => v > 0 ? 'up' : v < 0 ? 'dn' : '';
+  $('#fNote').textContent = t('lab.showing', {n: tr.length, all: TR.length});
+  $('#kpi').innerHTML = s.n ? kpi(t('lab.trades'), s.n, s.n < 30 ? esc(t('lab.fewN')) : esc(t('lab.tradesSub'))) +
+    kpi(t('lab.avgR'), fR(s.avgR), esc(t('lab.ci', {a: fR(s.avgRci[0]), b: fR(s.avgRci[1])})), tone(s.avgR)) +
+    kpi(t('lab.totalR'), fR(s.totalR), esc(t('lab.pf', {pf: s.pf == null ? '–' : num(s.pf)})), tone(s.totalR)) +
+    kpi(t('lab.dd'), num(s.maxDD, 1) + 'R', esc(t('lab.run', {n: s.maxLossRun})), 'dn') +
+    kpi(t('lab.plan'), `${pct(s.planWin)} / ${pct(s.planBE)} / ${pct(s.planLoss)}`, esc(t('lab.planSub'))) +
+    kpi(t('lab.hit'), pct(s.hit3R), esc(t('lab.hitSub', {a: pct(s.hit3Rci[0]), b: pct(s.hit3Rci[1])})))
+    : `<div class="kpi" style="grid-column:1/-1"><span>${esc(t('lab.noTrades'))}</span></div>`;
+  $('#eqChart').innerHTML = eqSvg(A.equityCurve(tr));
+  const mo = Object.fromEntries(Object.entries(groupBy(tr, x => new Date(x.xt).toISOString().slice(0, 7))).map(([k, v]) => [k, A.btStats(v)]));
+  $('#moChart').innerHTML = moSvg(mo);
+  const g = (key, list, label) => HEAD() + '<tbody>' + list.map(k => { const v = groupBy(tr, key)[k] || []; return ROW(label(k), A.btStats(v), small(v.length)); }).join('') + '</tbody>';
+  $('#tTf').innerHTML = g(x => x.tf, ['4h', '1d'], k => k.toUpperCase());
+  $('#tSide').innerHTML = g(x => String(x.dir), ['1', '-1'], k => esc(t(k === '1' ? 'lab.longB' : 'lab.shortB')));
+  $('#tReg').innerHTML = g(x => x.regime, ['bull', 'bear', 'sideways'], k => esc(REG(k)));
+  const coins = Object.entries(groupBy(tr, x => x.sym)).map(([k, v]) => [k, A.btStats(v)]).sort((a, b) => b[1].n - a[1].n || b[1].avgR - a[1].avgR);
+  $('#tCoin').innerHTML = HEAD() + '<tbody>' + (coins.map(([k, v]) => ROW(`<b>${esc(k.replace(/USDT$/, ''))}</b>`, v, small(v.n))).join('') || `<tr><td class="mut">${esc(t('lab.noTrades'))}</td></tr>`) + '</tbody>';
+}
+function paintStatic() {
+  const q = BT.dataQuality || {}, w = BT.window && BT.window['4h'], sk = Object.keys(q.skippedCoins || {});
+  $('#assume').innerHTML = `<div class="kpis sm g6">${kpi(t('lab.a.period'), BT.months + ' ' + esc(t('lab.months')), w ? `${day(w.from)} → ${day(BT.t)}` : '')}${kpi(t('lab.a.coins'), BT.coins, esc(t('lab.a.coinsSub', {n: q.requestedCoins || BT.coins})))}${kpi(t('lab.a.cost'), num(BT.costs?.assumedPerSidePct, 2) + '%', esc(t('lab.a.costSub')))}${kpi(t('lab.a.fund'), BT.costs?.funding ? esc(t('lab.yes')) : esc(t('lab.no')), esc(t('lab.a.fundSub')))}${kpi(t('lab.a.split'), w ? day(w.cut) : '–', esc(t('lab.a.splitSub')))}${kpi(t('lab.a.run'), dmy(BT.t), esc(t('lab.a.runSub')))}</div>
+   <ul class="method" style="margin-top:10px">
+    <li>${esc(t('lab.lim.spread'))}</li><li>${esc(t('lab.lim.surv'))}</li><li>${esc(t('lab.lim.sim'))}</li>${sk.length ? `<li>${esc(t('lab.lim.skip', {n: sk.length, list: sk.map(s => s.replace(/USDT$/, '')).join(', ')}))}</li>` : ''}</ul>`;
+  const wfRows = Object.entries(BT.combos || {}).map(([k, c]) => { const [tf, type] = k.split('|'); return `<tr><td>${esc(tf.toUpperCase() + ' ' + type)}</td><td class="r num">${c.is.n || 0}</td><td class="r num ${c.is.avgR > 0 ? 'up' : 'dn'}">${fR(c.is.avgR || 0)}</td><td class="r num">${c.oos.n || 0}</td><td class="r num ${c.oos.avgR > 0 ? 'up' : 'dn'}">${fR(c.oos.avgR || 0)}</td><td>${c.on ? `<span class="pill l">${esc(t('lab.on'))}</span>` : `<span class="pill">${esc(t('lab.off'))}</span>`}</td></tr>`; }).join('');
+  $('#tWf').innerHTML = `<thead><tr><th>${esc(t('lab.rule'))}</th><th class="r">IS n</th><th class="r">IS ${esc(t('lab.avgR'))}</th><th class="r">OOS n</th><th class="r">OOS ${esc(t('lab.avgR'))}</th><th>${esc(t('lab.live'))}</th></tr></thead><tbody>${wfRows}</tbody>`;
+  $('#tSpread').innerHTML = BT.spreadStress ? `<thead><tr><th>${esc(t('lab.extra'))}</th><th class="r">${esc(t('lab.trades'))}</th><th class="r">${esc(t('lab.avgR'))}</th><th class="r">${esc(t('lab.totalR'))}</th><th class="r">PF</th></tr></thead><tbody>` + BT.spreadStress.map(x => `<tr><td>+${num(x.extraPerSidePct, 2)}% ${esc(t('lab.perSide'))}</td><td class="r num">${x.n}</td><td class="r num ${x.avgR > 0 ? 'up' : 'dn'}">${fR(x.avgR)}</td><td class="r num ${x.totalR > 0 ? 'up' : 'dn'}">${fR(x.totalR)}</td><td class="r num">${x.pf == null ? '–' : num(x.pf)}</td></tr>`).join('') + '</tbody>' : `<tbody><tr><td class="mut">${esc(t('lab.nextRun'))}</td></tr></tbody>`;
+  const caps = (BT.costSelection && BT.costSelection.tests) || [];
+  $('#tCap').innerHTML = `<thead><tr><th>${esc(t('lab.capCol'))}</th><th class="r">${esc(t('lab.gainIS'))}</th><th class="r">${esc(t('lab.gainOOS'))}</th><th>${esc(t('lab.result'))}</th></tr></thead><tbody>` + (caps.map(c => `<tr><td>≤ ${num(c.maxCostR, 2)}R</td><td class="r num ${c.gainIS > 0 ? 'up' : 'dn'}">${fR(c.gainIS)}</td><td class="r num ${c.gainOOS > 0 ? 'up' : 'dn'}">${fR(c.gainOOS)}</td><td>${c.on ? `<span class="pill l">${esc(t('lab.kept'))}</span>` : `<span class="pill">${esc(t('lab.rejected'))}</span>`}</td></tr>`).join('') || `<tr><td class="mut">–</td></tr>`) + `</tbody>`;
+  const R = BT.research;
+  if (!R) { $('#research').innerHTML = `<p class="mut">${esc(t('lab.nextRun'))}</p>`; }
+  else {
+    const b = R.baseline || {}, cell = s => `<td class="r num">${s.n || 0}</td><td class="r num ${s.avgR > 0 ? 'up' : s.avgR < 0 ? 'dn' : ''}">${s.n ? fR(s.avgR) : '–'}</td>`;
+    $('#research').innerHTML = `<div class="scroll"><table class="bt"><thead><tr><th>${esc(t('lab.rule'))}</th><th class="r">IS n</th><th class="r">IS ${esc(t('lab.avgR'))}</th><th class="r">OOS n</th><th class="r">OOS ${esc(t('lab.avgR'))}</th><th class="r">PF</th><th>${esc(t('lab.verdict'))}</th></tr></thead><tbody>
+      <tr class="base"><td><b>${esc(t('lab.baseline'))}</b><br><small class="mut">${esc(t('lab.baselineSub'))}</small></td>${cell(b.is || {})}${cell(b.oos || {})}<td class="r num">–</td><td><span class="pill l">${esc(t('lab.live'))}</span></td></tr>
+      ${R.rules.map(r => `<tr><td><b>${esc(r.name)}</b><br><small class="mut">${esc(r.rule)}</small></td>${cell(r.is)}${cell(r.oos)}<td class="r num">${r.all.pf == null ? '–' : num(r.all.pf)}</td><td>${r.passed ? `<span class="pill l">${esc(t(r.beatsBaselineOos ? 'lab.passBeat' : 'lab.pass'))}</span>` : `<span class="pill s">${esc(t('lab.fail'))}</span>`}</td></tr>`).join('')}
+      </tbody></table></div><p class="mut" style="font-size:13.5px;margin:10px 0 0">${esc(t('lab.research.note', {n: R.minOosTrades}))}</p>`;
+  }
+  $('#readme').innerHTML = ['lab.r1', 'lab.r2', 'lab.r3', 'lab.r4', 'lab.r5'].map(k => `<li>${esc(t(k))}</li>`).join('');
+}
+/* fallback while the published report has no trade list (older report format) */
+function paintFallback() {
+  $('#filters').style.display = 'none';
+  $('#fNote').textContent = t('lab.noList');
+  const s = BT.validOnly || BT.all || {n: 0};
+  TR = []; const st = s;
+  $('#kpi').innerHTML = kpi(t('lab.trades'), st.n, esc(t('lab.tradesSub'))) + kpi(t('lab.avgR'), fR(st.avgR), esc(t('lab.ci', {a: fR(st.avgRci[0]), b: fR(st.avgRci[1])}))) + kpi(t('lab.totalR'), fR(st.totalR), esc(t('lab.pf', {pf: num(st.pf)}))) + kpi(t('lab.dd'), num(st.maxDD, 1) + 'R', esc(t('lab.run', {n: st.maxLossRun})), 'dn') + kpi(t('lab.plan'), `${pct(st.planWin)} / ${pct(st.planBE)} / ${pct(st.planLoss)}`, esc(t('lab.planSub'))) + kpi(t('lab.hit'), pct(st.hit3R), '');
+  const eq = (BT.equity || []); let peak = 0; $('#eqChart').innerHTML = eqSvg(eq.map(p => { peak = Math.max(peak, p[1]); return [p[0], p[1], p[1] - peak]; }));
+  $('#moChart').innerHTML = moSvg(BT.byMonth || {});
+  const tab = (obj, keys, label) => HEAD() + '<tbody>' + keys.map(k => ROW(label(k), obj && obj[k])).join('') + '</tbody>';
+  $('#tTf').innerHTML = tab(BT.byTf, ['4h', '1d'], k => k.toUpperCase());
+  $('#tSide').innerHTML = tab(BT.byType, Object.keys(BT.byType || {}), k => esc(k));
+  $('#tReg').innerHTML = tab(BT.byRegime, ['bull', 'bear', 'sideways'], k => esc(REG(k)));
+  const list = [...(BT.bestCoins || []), ...(BT.worstCoins || [])];
+  $('#tCoin').innerHTML = HEAD() + '<tbody>' + list.map(c => ROW(`<b>${esc(c.sym.replace(/USDT$/, ''))}</b>`, c)).join('') + '</tbody>';
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('#filters .seg button'); if (!b) return;
+  const seg = b.closest('.seg'); F[seg.dataset.f] = b.dataset.v;
+  for (const x of seg.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
+  paint();
+});
+$('#fCoin').onchange = e => { F.coin = e.target.value; paint(); };
+
+(async () => {
+  try { BT = await load(); } catch (e) { BT = null; }
+  if (!BT) { $('#assume').innerHTML = `<div class="mut">${esc(t('lab.noData'))}</div>`; return; }
+  paintStatic();
+  if (Array.isArray(BT.trades) && Array.isArray(BT.tradeCols)) {
+    const C = BT.tradeCols; TR = BT.trades.map(r => Object.fromEntries(C.map((k, i) => [k, r[i]])));
+    const syms = [...new Set(TR.map(x => x.sym))].sort();
+    $('#fCoin').insertAdjacentHTML('beforeend', syms.map(s => `<option value="${esc(s)}">${esc(s.replace(/USDT$/, ''))}</option>`).join(''));
+    paint();
+  } else paintFallback();
+})();
+}
+</script>
+</body>
+</html>

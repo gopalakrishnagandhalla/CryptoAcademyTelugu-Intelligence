@@ -7,6 +7,8 @@ on:
     paths:
       - '.github/workflows/backtest.yml'
       - 'scripts/backtest.mjs'
+      - 'scripts/research.mjs'
+      - 'assets/analysis.js'
       - 'scripts/exchange.mjs'
       - 'scripts/config.json'
       - 'assets/engine.js'
@@ -31,11 +33,15 @@ jobs:
       - name: Check backtest and adapter syntax
         run: |
           node --check scripts/backtest.mjs
+          node --check scripts/research.mjs
+          node --check assets/analysis.js
           node --check scripts/exchange.mjs
           node --check assets/engine.js
           node --check assets/bitget.js
       - name: Run engine smoke tests
-        run: node tests/engine-smoke.mjs
+        run: |
+          node tests/engine-smoke.mjs
+          node tests/analysis.mjs
       - name: Run walk-forward validation
         run: node scripts/backtest.mjs --out out
       - name: Reject incomplete or malformed reports
@@ -50,6 +56,8 @@ jobs:
             if (q.fundingHistory?.symbolsLoaded !== q.loadedCoins) throw new Error('Funding history coverage does not match price-history coverage');
             if (!(q.sentimentHistory?.observations > 0)) throw new Error('Fear & Greed history was not tested');
             if (!r.combos || !r.costSelection || !Array.isArray(r.costSelection.tests)) throw new Error('Missing walk-forward selection details');
+            if (!Array.isArray(r.trades) || r.trades.length !== r.all.n || r.tradeCols?.length !== r.trades[0]?.length) throw new Error('Trade list does not match the summary');
+            if (!r.research || !Array.isArray(r.research.rules)) throw new Error('Missing research section');
             console.log('Report validation passed:', {coins:r.coins, trades:r.all.n, maxCostR:r.maxCostR, sentimentDays:q.sentimentHistory.observations});
           "
       - uses: actions/upload-artifact@v4

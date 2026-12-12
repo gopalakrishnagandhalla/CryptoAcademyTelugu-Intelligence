@@ -276,3 +276,10 @@ h2.sec{margin:26px 0 4px}.src{font-size:12.5px;margin:2px 0 6px}.kpi>small.src{c
 td .wn,b.wn,.num.wn{color:var(--warn)}
 @media(max-width:1100px){.kpis.g6{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.kpis.g6{grid-template-columns:repeat(2,minmax(0,1fr))}.three{grid-template-columns:1fr}.chartbox svg{height:260px}}
+
+/* backtesting lab + journal behaviour */
+.labf{flex-wrap:wrap;gap:10px}.labf .seg button{min-height:36px}
+table.bt td,table.bt th{padding:8px 7px;white-space:nowrap}table.bt td small{white-space:normal}table.bt tr.base td{background:rgba(56,208,245,.05)}
+#research td:first-child{white-space:normal;min-width:260px;max-width:460px}
+.jmist{border:1px solid var(--line);border-radius:10px;padding:8px 12px 10px;margin:0}.jmist legend{font-size:13px;color:var(--ink2);padding:0 6px}
+#jMist{display:flex;flex-wrap:wrap;gap:6px 16px}.chk{display:inline-flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}.chk input{width:16px;height:16px;min-height:0}
