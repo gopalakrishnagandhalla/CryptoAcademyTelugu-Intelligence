@@ -1,44 +1,96 @@
 name: Daily walk-forward backtest
 
 on:
+  # Run immediately when strategy, execution, universe or validation code changes.
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/backtest.yml'
+      - 'scripts/backtest.mjs'
+      - 'scripts/exchange.mjs'
+      - 'scripts/config.json'
+      - 'assets/engine.js'
+      - 'assets/bitget.js'
+      - 'tests/**'
   schedule:
     - cron: '25 2 * * *'
   workflow_dispatch:
 
 permissions:
-  contents: write
-
-concurrency:
-  group: data-branch
-  cancel-in-progress: false
+  contents: read
 
 jobs:
   backtest:
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        continue-on-error: true
-        with:
-          ref: data
-          path: data-branch
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Run 24-month walk-forward validation
-        run: node scripts/backtest.mjs --out out
-      - name: Publish validation artifact
+      - name: Check backtest and adapter syntax
         run: |
-          if [ ! -d data-branch/.git ]; then
-            echo "The data branch must exist before the first backtest publish." >&2
-            exit 1
-          fi
+          node --check scripts/backtest.mjs
+          node --check scripts/exchange.mjs
+          node --check assets/engine.js
+          node --check assets/bitget.js
+      - name: Run engine smoke tests
+        run: node tests/engine-smoke.mjs
+      - name: Run walk-forward validation
+        run: node scripts/backtest.mjs --out out
+      - name: Reject incomplete or malformed reports
+        run: |
+          node --input-type=module -e "
+            import fs from 'node:fs';
+            const r = JSON.parse(fs.readFileSync('out/backtest.json', 'utf8'));
+            const q = r.dataQuality;
+            if (r.market !== 'futures') throw new Error('Expected Bitget USDT-M futures report');
+            if (!Number.isFinite(r.t) || !Number.isFinite(r.coins) || !r.all || !Number.isFinite(r.all.n)) throw new Error('Missing report fields');
+            if (!q || q.loadedCoins < q.minimumCoinsRequired) throw new Error('Insufficient validated price history');
+            if (q.fundingHistory?.symbolsLoaded !== q.loadedCoins) throw new Error('Funding history coverage does not match price-history coverage');
+            if (!(q.sentimentHistory?.observations > 0)) throw new Error('Fear & Greed history was not tested');
+            if (!r.combos || !r.costSelection || !Array.isArray(r.costSelection.tests)) throw new Error('Missing walk-forward selection details');
+            console.log('Report validation passed:', {coins:r.coins, trades:r.all.n, maxCostR:r.maxCostR, sentimentDays:q.sentimentHistory.observations});
+          "
+      - uses: actions/upload-artifact@v4
+        with:
+          name: walk-forward-backtest
+          path: out/backtest.json
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: backtest
+    runs-on: ubuntu-latest
+    # Only the short publish phase shares the lock with the 5-minute market scanner.
+    concurrency:
+      group: data-branch
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: data
+          path: data-branch
+      - uses: actions/download-artifact@v4
+        with:
+          name: walk-forward-backtest
+          path: out
+      - name: Publish report without overwriting live scan history
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          test -s out/backtest.json
           cp out/backtest.json data-branch/backtest.json
           cd data-branch
           git config user.name "cat-backtest"
           git config user.email "actions@users.noreply.github.com"
           git add backtest.json
-          if git diff --cached --quiet; then echo "Backtest output unchanged."; exit 0; fi
+          if git diff --cached --quiet; then
+            echo "Backtest output unchanged."
+            exit 0
+          fi
           git commit -m "walk-forward backtest $(date -u +%Y-%m-%d)"
-          git push "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:data
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:data
