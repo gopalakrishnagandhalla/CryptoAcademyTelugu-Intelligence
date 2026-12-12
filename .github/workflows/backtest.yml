@@ -8,6 +8,7 @@ on:
       - '.github/workflows/backtest.yml'
       - 'scripts/backtest.mjs'
       - 'scripts/research.mjs'
+      - 'scripts/listings.mjs'
       - 'assets/analysis.js'
       - 'scripts/exchange.mjs'
       - 'scripts/config.json'
@@ -34,6 +35,7 @@ jobs:
         run: |
           node --check scripts/backtest.mjs
           node --check scripts/research.mjs
+          node --check scripts/listings.mjs
           node --check assets/analysis.js
           node --check scripts/exchange.mjs
           node --check assets/engine.js

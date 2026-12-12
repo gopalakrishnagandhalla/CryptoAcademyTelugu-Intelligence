@@ -8,7 +8,8 @@ import {readFileSync, writeFileSync, mkdirSync, existsSync, statSync} from 'node
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {get, getJSON, pace, pickMarket} from './exchange.mjs';
-import {strategies} from './research.mjs';
+import {strategies, RESEARCH_TFS} from './research.mjs';
+import {listings} from './listings.mjs';
 
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -79,7 +80,7 @@ async function main() {
   log(`market ${market}, ${syms.length} coins, ${BT.months} months`);
 
   /* load everything once */
-  const DATA = {}, FUND = {}, loadErrors = {};
+  const DATA = {}, FUND = {}, loadErrors = {}, researchGaps = {};
   for (const [n, sym] of syms.entries()) {
     try {
       const D = {}, raw1d = await history(P, market, sym, '1d');
@@ -92,6 +93,11 @@ async function main() {
       // Never treat a failed funding-history request as zero funding cost.
       // A coin is included only when both its price and funding history calls succeed.
       if (market === 'futures') FUND[sym] = await fundingHistory(sym);
+      // research-only timeframes (1H): loaded after the checks above, so a coin without them still counts for the
+      // published baseline; research rules just skip it on that timeframe
+      for (const tf of RESEARCH_TFS) if (!D[tf]) {
+        try { const p = E.prep(await history(P, market, sym, tf), E.TF[tf]); if (p.n >= E.TF[tf].s + 40) D[tf] = p; } catch (e) { researchGaps[sym + ' ' + tf] = e.message; }
+      }
       DATA[sym] = D;
     } catch (e) { loadErrors[sym] = e.message; log('skip', sym, e.message); }
     if ((n + 1) % 5 === 0) log(`loaded ${n + 1}/${syms.length}`);
@@ -115,10 +121,10 @@ async function main() {
   const fngAt = E.fngLookup(fngRows);
   if (!fngAt) throw new Error('Fear & Greed lookup could not be initialized.');
   const CTX = {};
-  for (const [sym, D] of Object.entries(DATA)) for (const tf of E.TFS) CTX[sym + tf] = E.makeCtx(D, BTC, tf, sym === 'BTCUSDT', E.CONF.filters, false, fngAt);
+  for (const [sym, D] of Object.entries(DATA)) for (const tf of new Set([...E.TFS, ...RESEARCH_TFS])) if (D[tf]) CTX[sym + tf] = E.makeCtx(D, BTC, tf, sym === 'BTCUSDT', E.CONF.filters, false, fngAt);
   /* window start per timeframe (trades before it are warm-up and ignored) and the walk-forward cut */
   const now = Date.now(), win = {}, cut = {};
-  for (const tf of E.TFS) { const d = BTC[tf], first = d.t[Math.min(d.n - 1, d.start)]; win[tf] = SPAN[tf] ? Math.max(first, now - SPAN[tf]) : first; cut[tf] = win[tf] + (now - win[tf]) * (1 - BT.oosShare); }
+  for (const tf of new Set([...E.TFS, ...RESEARCH_TFS])) { const d = BTC[tf]; if (!d) continue; const first = d.t[Math.min(d.n - 1, d.start)]; win[tf] = SPAN[tf] ? Math.max(first, now - SPAN[tf]) : first; cut[tf] = win[tf] + (now - win[tf]) * (1 - BT.oosShare); }
   function run(maxCostR = null) {
     const all = [];
     for (const [sym, D] of Object.entries(DATA)) for (const tf of E.TFS) {
@@ -126,7 +132,7 @@ async function main() {
     }
     return all;
   }
-  const judge = tr => { const by = {}; for (const tf of E.TFS) { const x = split(tr.filter(t => t.tf === tf), cut[tf]); (by.is = by.is || []).push(...x.is); (by.oos = by.oos || []).push(...x.oos); } return {is: stats(by.is), oos: stats(by.oos)}; };
+  const judge = (tr, tfs = E.TFS) => { const by = {}; for (const tf of tfs) { const x = split(tr.filter(t => t.tf === tf), cut[tf]); (by.is = by.is || []).push(...x.is); (by.oos = by.oos || []).push(...x.oos); } return {is: stats(by.is), oos: stats(by.oos)}; };
 
   /* the trend filters are fixed parts of the rule now (see engine.js), so there is one base run */
   const enabled = {structure: false, sweep: false, mtf: false}, tests = [];
@@ -165,17 +171,28 @@ async function main() {
   const spreadStress = [0, 0.02, 0.05, 0.1].map(extra => ({extraPerSidePct: extra, ...stats(valid.map(t => ({...t, pnet: t.pnet - t.cost * extra / E.CONF.costPct, net: t.net - t.cost * extra / E.CONF.costPct})))}));
 
   /* research rules: same data, same execution, same walk-forward split; never used live */
+  let LIST = null;
+  try { LIST = await listings(); log('exchange listings', JSON.stringify(LIST.status)); } catch (e) { log('listings failed', e.message); }
+  const minListed = LIST && LIST.answered >= 2 ? 1 + Math.ceil(0.75 * LIST.answered) : null;
   const research = [];
   for (const st of strategies(E)) {
     log(`research: ${st.id}…`);
-    const tr = [];
-    for (const [sym, D] of Object.entries(DATA)) for (const tf of E.TFS) {
-      for (const t of E.backtest(D[tf], CTX[sym + tf], E.TF[tf], {fund: FUND[sym], maxCostR: selectedCostR, sig: st.sig})) if (t.t >= win[tf]) tr.push({...t, sym, tf});
+    if (st.coin === 'multiListed' && minListed == null) { research.push({id: st.id, name: st.name, rule: st.rule, skipped: 'exchange listing data unavailable'}); continue; }
+    const tfs = (st.tfs || E.TFS).filter(tf => win[tf] != null), tr = [], coinsUsed = new Set();
+    for (const [sym, D] of Object.entries(DATA)) {
+      if (st.coin === 'multiListed' && LIST.count(sym.replace(/USDT$/, '')) < minListed) continue;
+      for (const tf of tfs) {
+        if (!D[tf] || !CTX[sym + tf]) continue; coinsUsed.add(sym);
+        for (const t of E.backtest(D[tf], CTX[sym + tf], E.TF[tf], {fund: FUND[sym], maxCostR: selectedCostR, sig: st.sig})) if (t.t >= win[tf]) tr.push({...t, sym, tf});
+      }
     }
-    const j = judge(tr), byTfR = {};
-    for (const tf of E.TFS) { const x = split(tr.filter(t => t.tf === tf), cut[tf]); byTfR[tf] = {is: stats(x.is), oos: stats(x.oos)}; }
+    const j = judge(tr, tfs), byTfR = {};
+    for (const tf of tfs) { const x = split(tr.filter(t => t.tf === tf), cut[tf]); byTfR[tf] = {is: stats(x.is), oos: stats(x.oos)}; }
     const passed = (j.is.avgR || 0) > 0 && (j.oos.avgR || 0) > 0 && (j.oos.n || 0) >= BT.minOosTrades;
-    research.push({id: st.id, name: st.name, rule: st.rule, all: stats(tr), is: j.is, oos: j.oos, byTf: byTfR, passed,
+    const span = Math.max(1, ...tfs.map(tf => (now - win[tf]) / (30.44 * DAY)));
+    research.push({id: st.id, name: st.name, rule: st.rule, tfs, coins: coinsUsed.size, all: stats(tr), is: j.is, oos: j.oos, byTf: byTfR, passed,
+      avgTargetR: tr.length ? +(tr.reduce((a, t) => a + (t.rr || E.CONF.rr), 0) / tr.length).toFixed(2) : null,
+      tradesPerMonth: +(tr.length / span).toFixed(1),
       beatsBaselineOos: passed && (j.oos.avgR || 0) > (signalJudge.oos.avgR || 0)});
   }
 
@@ -211,7 +228,9 @@ async function main() {
     equity: eq,
     byCoin: Object.fromEntries(Object.entries(group(t => t.sym)).sort((a, b) => b[1].n - a[1].n)),
     spreadStress,
-    research: {note: 'Research rules only. They are not used for live signals; a rule that passes is a candidate for a reviewed engine change.', baseline: signalJudge, minOosTrades: BT.minOosTrades, rules: research},
+    research: {note: 'Research rules only. They are not used for live signals; a rule that passes is a candidate for a reviewed engine change.', baseline: signalJudge,
+      baselineAll: stats(final), baselineTradesPerMonth: +(final.length / Math.max(1, ...E.TFS.map(tf => (now - win[tf]) / (30.44 * DAY)))).toFixed(1),
+      minOosTrades: BT.minOosTrades, rules: research, listings: LIST ? {status: LIST.status, minListed} : null, dataGaps: researchGaps},
     tradeCols, trades
   };
   writeFileSync(join(OUT, 'backtest.json'), JSON.stringify(out));

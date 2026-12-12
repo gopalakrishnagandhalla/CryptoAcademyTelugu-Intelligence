@@ -151,11 +151,13 @@ function paintStatic() {
   const R = BT.research;
   if (!R) { $('#research').innerHTML = `<p class="mut">${esc(t('lab.nextRun'))}</p>`; }
   else {
-    const b = R.baseline || {}, cell = s => `<td class="r num">${s.n || 0}</td><td class="r num ${s.avgR > 0 ? 'up' : s.avgR < 0 ? 'dn' : ''}">${s.n ? fR(s.avgR) : '–'}</td>`;
-    $('#research').innerHTML = `<div class="scroll"><table class="bt"><thead><tr><th>${esc(t('lab.rule'))}</th><th class="r">IS n</th><th class="r">IS ${esc(t('lab.avgR'))}</th><th class="r">OOS n</th><th class="r">OOS ${esc(t('lab.avgR'))}</th><th class="r">PF</th><th>${esc(t('lab.verdict'))}</th></tr></thead><tbody>
-      <tr class="base"><td><b>${esc(t('lab.baseline'))}</b><br><small class="mut">${esc(t('lab.baselineSub'))}</small></td>${cell(b.is || {})}${cell(b.oos || {})}<td class="r num">–</td><td><span class="pill l">${esc(t('lab.live'))}</span></td></tr>
-      ${R.rules.map(r => `<tr><td><b>${esc(r.name)}</b><br><small class="mut">${esc(r.rule)}</small></td>${cell(r.is)}${cell(r.oos)}<td class="r num">${r.all.pf == null ? '–' : num(r.all.pf)}</td><td>${r.passed ? `<span class="pill l">${esc(t(r.beatsBaselineOos ? 'lab.passBeat' : 'lab.pass'))}</span>` : `<span class="pill s">${esc(t('lab.fail'))}</span>`}</td></tr>`).join('')}
-      </tbody></table></div><p class="mut" style="font-size:13.5px;margin:10px 0 0">${esc(t('lab.research.note', {n: R.minOosTrades}))}</p>`;
+    const b = R.baseline || {}, ba = R.baselineAll || {}, cell = s => `<td class="r num">${s.n || 0}</td><td class="r num ${s.avgR > 0 ? 'up' : s.avgR < 0 ? 'dn' : ''}">${s.n ? fR(s.avgR) : '–'}</td>`;
+    const extra = (all, tfs, tgt, pm) => `<td>${esc((tfs || ['4h', '1d']).map(x => x.toUpperCase()).join(' '))}</td><td class="r num">${all && all.posRate != null ? pct(all.posRate) : '–'}</td><td class="r num">${tgt ? num(tgt, 1) + 'R' : '3.0R'}</td><td class="r num">${pm ?? '–'}</td>`;
+    const LS = R.listings ? Object.entries(R.listings.status).map(([k, v]) => typeof v === 'number' ? k : k + ' ✕').join(', ') : '';
+    $('#research').innerHTML = `<div class="scroll"><table class="bt"><thead><tr><th>${esc(t('lab.rule'))}</th><th>TF</th><th class="r">${esc(t('lab.winRate'))}</th><th class="r">${esc(t('lab.tgt'))}</th><th class="r">${esc(t('lab.perMonth'))}</th><th class="r">IS n</th><th class="r">IS ${esc(t('lab.avgR'))}</th><th class="r">OOS n</th><th class="r">OOS ${esc(t('lab.avgR'))}</th><th class="r">PF</th><th>${esc(t('lab.verdict'))}</th></tr></thead><tbody>
+      <tr class="base"><td><b>${esc(t('lab.baseline'))}</b><br><small class="mut">${esc(t('lab.baselineSub'))}</small></td>${extra(ba, null, null, R.baselineTradesPerMonth)}${cell(b.is || {})}${cell(b.oos || {})}<td class="r num">${ba.pf == null ? '–' : num(ba.pf)}</td><td><span class="pill l">${esc(t('lab.live'))}</span></td></tr>
+      ${R.rules.map(r => r.skipped ? `<tr><td><b>${esc(r.name)}</b><br><small class="mut">${esc(r.rule)}</small></td><td colspan="10" class="mut">${esc(t('lab.skipped'))}</td></tr>` : `<tr><td><b>${esc(r.name)}</b><br><small class="mut">${esc(r.rule)}</small></td>${extra(r.all, r.tfs, r.avgTargetR, r.tradesPerMonth)}${cell(r.is)}${cell(r.oos)}<td class="r num">${r.all.pf == null ? '–' : num(r.all.pf)}</td><td>${r.passed ? `<span class="pill l">${esc(t(r.beatsBaselineOos ? 'lab.passBeat' : 'lab.pass'))}</span>` : `<span class="pill s">${esc(t('lab.fail'))}</span>`}</td></tr>`).join('')}
+      </tbody></table></div><p class="mut" style="font-size:13.5px;margin:10px 0 0">${esc(t('lab.research.note', {n: R.minOosTrades}))}${LS ? ' ' + esc(t('lab.listings', {list: LS})) : ''}</p>`;
   }
   $('#readme').innerHTML = ['lab.r1', 'lab.r2', 'lab.r3', 'lab.r4', 'lab.r5'].map(k => `<li>${esc(t(k))}</li>`).join('');
 }

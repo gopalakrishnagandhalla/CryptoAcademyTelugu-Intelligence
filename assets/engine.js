@@ -245,7 +245,8 @@ function execute(d, s, i) {
   const k0 = i + 1; if (k0 >= d.n) return null;
   const E = d.o[k0], R = (E - s.sl) * s.dir;
   if (!(R > 0) || R > 4 * d.a[i] || Math.abs(E - s.entry) > CONF.entryTolR * s.R) return null;
-  return {dir: s.dir, entry: E, sl: s.sl, R, tp1: E + s.dir * CONF.partial * R, tp2: E + s.dir * CONF.rr * R, k0};
+  const rr = s.tpR > 0 ? s.tpR : CONF.rr;   // research rules may set their own final target in R; live sig() does not
+  return {dir: s.dir, entry: E, sl: s.sl, R, tp1: E + s.dir * CONF.partial * R, tp2: E + s.dir * rr * R, k0};
 }
 /* opt.sig: another signal rule with the same output shape (research strategies in scripts/research.mjs);
    it goes through the same execution, costs, funding and exits, so results compare like for like */
@@ -258,7 +259,7 @@ function backtest(d, ctxAt, cfg, opt = {}) {
     const end = x.k0 + cfg.hold - 1;
     const r = simulate(d, x, x.k0, Math.min(end, last), {expire: end <= last, fund: opt.fund});
     if (!r.full || !r.plan) break;                      // still open at the end of the data
-    trades.push({type: s.type, dir: s.dir, t: d.t[x.k0], xt: Math.max(r.full.at, r.plan.at), res: r.full.res, net: r.full.r, pres: r.plan.res, pnet: r.plan.r, score: s.score, conf: s.conf, cost: +costR(x.entry, x.R).toFixed(4)});
+    trades.push({type: s.type, dir: s.dir, t: d.t[x.k0], xt: Math.max(r.full.at, r.plan.at), res: r.full.res, net: r.full.r, pres: r.plan.res, pnet: r.plan.r, score: s.score, conf: s.conf, cost: +costR(x.entry, x.R).toFixed(4), rr: +((x.tp2 - x.entry) * x.dir / x.R).toFixed(2)});
     busy = Math.max(r.full.k, r.plan.k);
   }
   return trades;

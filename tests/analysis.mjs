@@ -155,15 +155,15 @@ test('journal statistics: expectancy, profit factor, drawdown, streak and break-
 
 /* ---------- research strategies use the live execution path and never look ahead ---------- */
 const {strategies} = await import('../scripts/research.mjs');
-test('research rules return valid trades on real data, with the stop on the loss side and targets at 1R / 3R', () => {
+test('research rules return valid trades on real data, with the stop on the loss side, TP1 at 1R and the final target where the rule says', () => {
   const rows = fx('btcusdt-4h.json').map(r => [...r, r[0] + 144e5 - 1]), d = E.prep(rows, E.TF['4h']);
   const ctx = () => ({hd: null, hd2: null, bd: 0, reg: null, fng: null, htf: false, isBTC: true, f: E.CONF.filters, explain: false});
   for (const st of strategies(E)) {
     const tr = E.backtest(d, ctx, E.TF['4h'], {sig: st.sig});
-    for (const t of tr) { assert.ok(Number.isFinite(t.pnet) && Number.isFinite(t.cost) && t.cost > 0, st.id); assert.ok(t.xt >= t.t, st.id); }
+    for (const t of tr) { assert.ok(Number.isFinite(t.pnet) && Number.isFinite(t.cost) && t.cost > 0, st.id); assert.ok(t.xt >= t.t, st.id); assert.ok(t.rr >= 2 && t.rr <= 5, st.id + ' recorded target ' + t.rr); }
     for (let i = d.start; i < d.n; i++) {
       const s = st.sig(d, i, ctx()); if (!s) continue;
-      assert.ok((s.entry - s.sl) * s.dir > 0, st.id + ' stop side'); near(s.tp2, s.entry + s.dir * 3 * s.R, 1e-9, st.id + ' tp2'); near(s.tp1, s.entry + s.dir * s.R, 1e-9, st.id + ' tp1');
+      assert.ok((s.entry - s.sl) * s.dir > 0, st.id + ' stop side'); const rr = s.tpR > 0 ? s.tpR : 3; assert.ok(rr >= 2 && rr <= 5, st.id + ' target between 2R and 5R'); near(s.tp2, s.entry + s.dir * rr * s.R, 1e-9, st.id + ' tp2'); near(s.tp1, s.entry + s.dir * s.R, 1e-9, st.id + ' tp1');
     }
   }
   // no look-ahead: the sweep rule gives the same answer on a prefix of the data
@@ -172,6 +172,14 @@ test('research rules return valid trades on real data, with the stop on the loss
     const a = sw.sig(d, i, ctx()), b = sw.sig(dp, i, ctx());
     assert.equal(!!a, !!b, 'sweep at ' + i); if (a) near(a.sl, b.sl, 1e-9, 'sweep stop at ' + i);
   }
+});
+
+test('execution keeps the live 3R target unless a research rule sets its own', () => {
+  const rows = Array.from({length: 40}, (_, i) => [i * 36e5, 100, 101, 99, 100, 10, (i + 1) * 36e5 - 1]), d = E.prep(rows, E.TF['1h']);
+  const s = {dir: 1, entry: 100, sl: 98, R: 2};
+  const live = E.execute(d, s, 30); near(live.tp2, 100 + 3 * live.R, 1e-9, 'live target 3R'); near(live.tp1, 100 + live.R, 1e-9, 'tp1 1R');
+  const r = E.execute(d, Object.assign({}, s, {tpR: 4.5}), 30); near(r.tp2, 100 + 4.5 * r.R, 1e-9, 'research target');
+  assert.equal(A.btStats([{xt: 1, res: 'L', net: -1, pres: 'loss', pnet: -1}, {xt: 2, res: 'W', net: 3, pres: 'win', pnet: 2}]).posRate, 0.5);
 });
 
 console.log(`Analysis tests passed: ${n}`);

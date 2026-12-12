@@ -239,10 +239,11 @@ function levelStatusAfter(d, x) {
    version, with a Wilson 95% interval; avgRci is a normal 95% interval on the mean. */
 function btStats(tr) {
   const n = tr.length; if (!n) return {n: 0};
-  let w = 0, l = 0, pw = 0, be = 0, pl = 0, sum = 0, sumF = 0, sq = 0, gp = 0, gl = 0, run = 0, worst = 0, cum = 0, peak = 0, dd = 0;
+  let pos = 0, w = 0, l = 0, pw = 0, be = 0, pl = 0, sum = 0, sumF = 0, sq = 0, gp = 0, gl = 0, run = 0, worst = 0, cum = 0, peak = 0, dd = 0;
   for (const t of [...tr].sort((a, b) => a.xt - b.xt)) {
     if (t.res === 'W') w++; else if (t.res === 'L') l++;
     if (t.pres === 'win') pw++; else if (t.pres === 'be') be++; else if (t.pres === 'loss') pl++;
+    if (t.pnet > 0) pos++;
     sum += t.pnet; sumF += t.net; sq += t.pnet * t.pnet; if (t.pnet > 0) gp += t.pnet; else gl -= t.pnet;
     run = t.pres === 'loss' ? run + 1 : 0; worst = Math.max(worst, run);
     cum += t.pnet; peak = Math.max(peak, cum); dd = Math.max(dd, peak - cum);
@@ -250,7 +251,8 @@ function btStats(tr) {
   const avg = sum / n, sd = Math.sqrt(Math.max(0, sq / n - avg * avg)), ci = 1.96 * sd / Math.sqrt(n);
   const p = w + l ? w / (w + l) : 0, z = 1.96, m = w + l, wil = m ? [(p + z * z / (2 * m) - z * Math.sqrt(p * (1 - p) / m + z * z / (4 * m * m))) / (1 + z * z / m), (p + z * z / (2 * m) + z * Math.sqrt(p * (1 - p) / m + z * z / (4 * m * m))) / (1 + z * z / m)] : [0, 0];
   const f2 = x => +x.toFixed(2), f3 = x => +x.toFixed(3);
-  return {n, hit3R: f3(p), hit3Rci: wil.map(f3), planWin: f3(pw / n), planBE: f3(be / n), planLoss: f3(pl / n), avgR: f3(avg), avgRci: [f3(avg - ci), f3(avg + ci)], avgFullR: f3(sumF / n), totalR: f2(sum), pf: gl ? f2(gp / gl) : null, maxDD: f2(dd), maxLossRun: worst};
+  // posRate: share of trades that ended with a profit after costs (the plain "win rate")
+  return {n, posRate: f3(pos / n), hit3R: f3(p), hit3Rci: wil.map(f3), planWin: f3(pw / n), planBE: f3(be / n), planLoss: f3(pl / n), avgR: f3(avg), avgRci: [f3(avg - ci), f3(avg + ci)], avgFullR: f3(sumF / n), totalR: f2(sum), pf: gl ? f2(gp / gl) : null, maxDD: f2(dd), maxLossRun: worst};
 }
 /* equity and drawdown series (cumulative plan R in exit order) */
 function equityCurve(tr) {

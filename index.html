@@ -132,7 +132,6 @@ function riskBlock(s, L) {
   if (s.marketRegime) w.push('BTC daily regime: ' + s.marketRegime);
   if (s.stopAtrMult != null) w.push('Stop distance: ' + s.stopAtrMult + ' ATR');
   for (const x of s.warn || []) w.push(warnText(x));
-  if (s.tf === '15m') w.push(t('w.15m'));
   return `<div class="risk">
    <div class="rr"><span>${t('c.rr')} <b class="up">1 : 3</b> <small class="mut" title="${esc(t('c.blendTip'))}">${esc(t('c.blend', {r: BLEND}))}</small></span><span class="mut">${esc(t('c.stopaway', {p: (k.stopPct * 100).toFixed(2) + '%'}))}</span></div>
    <div class="kv"><div><span>${t('c.maxloss')}</span><b class="num dn">${money(k.risk)}</b></div><div><span>${t('c.planprofit')}</span><b class="num up">${money(k.plan)}</b></div>

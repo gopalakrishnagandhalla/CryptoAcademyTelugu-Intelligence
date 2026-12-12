@@ -29,14 +29,14 @@
   </div>
 
   <section class="pnl" style="margin-top:18px"><h2 data-i18n="mk.mtf">Market direction by timeframe</h2><p class="mut" data-i18n="mk.mtf.p"></p>
-   <div class="scroll"><table class="mtf" id="mtf"><thead><tr><th data-i18n="dir.coin">Coin</th><th>15M</th><th>1H</th><th>4H</th><th>1D</th><th>1W</th></tr></thead><tbody></tbody></table></div>
+   <div class="scroll"><table class="mtf" id="mtf"><thead><tr><th data-i18n="dir.coin">Coin</th><th>1H</th><th>4H</th><th>1D</th><th>1W</th></tr></thead><tbody></tbody></table></div>
    <div class="seg" role="group" aria-label="Coin" id="coinSeg" style="margin:16px 0 10px"></div>
    <div class="scroll"><table id="mtfDetail"><thead><tr><th>TF</th><th data-i18n="mk.trend">Trend</th><th class="r">RSI</th><th class="r">MACD hist</th><th class="r">ADX</th><th data-i18n="mk.strength">Strength</th><th class="r">ATR %</th><th data-i18n="mk.volume">Volume</th><th data-i18n="mk.structure">Structure</th></tr></thead><tbody></tbody></table></div>
   </section>
 
   <section class="pnl" style="margin-top:18px"><h2 data-i18n="mk.sl">Market structure and liquidity</h2><p class="mut" data-i18n="mk.sl.p"></p>
    <div class="ctrl" style="margin:8px 0 12px">
-    <div class="seg" role="group" aria-label="Timeframe" id="slTf"><button type="button" data-tf="15m" aria-pressed="false">15M</button><button type="button" data-tf="1h" aria-pressed="false">1H</button><button type="button" data-tf="4h" aria-pressed="true">4H</button><button type="button" data-tf="1d" aria-pressed="false">1D</button></div>
+    <div class="seg" role="group" aria-label="Timeframe" id="slTf"><button type="button" data-tf="1h" aria-pressed="false">1H</button><button type="button" data-tf="4h" aria-pressed="true">4H</button><button type="button" data-tf="1d" aria-pressed="false">1D</button><button type="button" data-tf="1w" aria-pressed="false">1W</button></div>
     <label class="mut" style="display:inline-flex;gap:8px;align-items:center;font-size:14px"><span data-i18n="mk.k">Swing sensitivity</span> <select id="slK"><option value="2">2</option><option value="3" selected>3</option><option value="5">5</option></select></label>
    </div>
    <div class="chartbox" id="slChart"></div>
@@ -67,9 +67,9 @@
 {
 const {E, S, $, $$, esc, fp, fpct, fR, cls, fusd, hhmm, dmy, ago, t, bget, getJSON} = CAT, A = window.CATAnalysis;
 CAT.boot('market');
-const COINS = ['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT'], TFS5 = ['15m', '1h', '4h', '1d', '1w'];
-const LIMIT = {'15m': 300, '1h': 300, '4h': 300, '1d': 300, '1w': 160}, TTL = {'15m': 120e3, '1h': 300e3, '4h': 600e3, '1d': 600e3, '1w': 1800e3};
-const TFL = {'15m': '15M', '1h': '1H', '4h': '4H', '1d': '1D', '1w': '1W'};
+const COINS = ['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT'], TFS5 = ['1h', '4h', '1d', '1w'];   // the timeframes the site trades and studies (no 15M)
+const LIMIT = {'1h': 300, '4h': 300, '1d': 300, '1w': 160}, TTL = {'1h': 300e3, '4h': 600e3, '1d': 600e3, '1w': 1800e3};
+const TFL = {'1h': '1H', '4h': '4H', '1d': '1D', '1w': '1W'};
 let coin = 'BTCUSDT', slTf = '4h', slK = 3;
 const kpi = (label, value, sub, tone, src) => `<div class="kpi"><span>${esc(label)}</span><b class="${tone || ''}">${value}</b><small>${sub}</small>${src ? `<small class="src">${esc(src)}</small>` : ''}</div>`;
 const L = s => { const k = 'x.' + s, v = t(k); return v === k ? s : v; };   // module labels (regime, levels, trend) in the chosen language
