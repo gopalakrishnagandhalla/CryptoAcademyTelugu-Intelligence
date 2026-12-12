@@ -20,7 +20,7 @@ const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const DAY = 864e5;
 
 /* candles needed per timeframe: the test window plus warm-up for the slow EMA */
-const SPAN = {'15m': BT.months * 30.5 * DAY, '1h': BT.months * 30.5 * DAY, '4h': Math.max(BT.months, 24) * 30.5 * DAY, '1d': 36 * 30.5 * DAY, '1w': 0};
+const SPAN = {'15m': BT.months * 30.5 * DAY, '1h': BT.months * 30.5 * DAY, '4h': BT.months * 30.5 * DAY, '1d': BT.months * 30.5 * DAY, '1w': 0};
 /* weekly candles (Monday 00:00 UTC) built from daily ones, so 1W covers the whole daily history */
 function weekly(rows) {
   const out = [];
