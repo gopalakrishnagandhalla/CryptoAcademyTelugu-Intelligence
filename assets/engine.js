@@ -30,6 +30,7 @@ const CONF = {
   minQuoteVolumeUsd: 2000000,  // Bitget 24h volume is lower than Binance; the spread check still applies
   maxSpreadBps: 25,
   excludedSymbols: ['NVDABUSDT', 'SOXLBUSDT', 'SOXSBUSDT', 'MSTRUSDT', 'GOOGLBUSDT', 'CRCLBUSDT'],
+  maxCostR: 0.35,     // skip a setup when fees + slippage would eat more than this many R (tiny stops, stablecoins)
   entryTolR: 0.3,     // a setup is "missed" once price has run this many R past the entry
   wallMinR: 2,        // NO TRADE if a swing level sits closer than this many R before the target
   adxMin: 20,         // trend pullback / rejection need ADX at least this
@@ -292,6 +293,7 @@ function universe(tick, opts = {}) {
     /^[A-Z0-9]{2,}USDT$/.test(t.symbol) &&
     !/(UP|DOWN|BULL|BEAR)USDT$/.test(t.symbol) &&
     !STABLE.test(t.symbol.slice(0, -4)) &&
+    !/^USD|USD$/.test(t.symbol.slice(0, -4)) &&          // dollar-pegged tokens (RWUSD, USDG...) barely move
     !excluded.has(t.symbol) &&
     +t.count > 0 &&
     +t.quoteVolume >= minVolume &&
@@ -311,7 +313,7 @@ async function scanMarket(get, opts = {}) {
   const maxSpreadBps = opts.maxSpreadBps ?? CONF.maxSpreadBps;
   const requireLiveBook = opts.requireLiveBook ?? true;
   const capInput = opts.maxCostR != null ? opts.maxCostR : opts.validation?.maxCostR;
-  const maxCostR = capInput != null && Number.isFinite(+capInput) ? +capInput : null;
+  const maxCostR = capInput != null && Number.isFinite(+capInput) ? +capInput : CONF.maxCostR;
   const tick = await get(P.tick);
   const prices = {}, chg = {}, tickBySymbol = new Map();
   for (const t of tick) {

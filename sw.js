@@ -1,5 +1,5 @@
 // Offline shell: pages and assets come from cache when the network is down; market data is always fetched live.
-const CACHE = 'cat-v6';
+const CACHE = 'cat-v7';
 const SHELL = ['index.html', 'record.html', 'gems.html', 'earn.html', 'journal.html', 'risk.html', 'assets/style.css', 'assets/bitget.js', 'assets/engine.js', 'assets/i18n.js', 'assets/core.js', 'assets/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())); });

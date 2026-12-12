@@ -16,7 +16,7 @@ const CFG = {
 /* ================================================= */
 const E = window.CATEngine, TF = E.TF, TFS = E.TFS, BASE = E.BASE;
 // All market data: Bitget USDT-M perpetual futures (assets/bitget.js)
-const BG = window.CATBitget.create(url => getJSON(url, 15000, true));
+const BG = window.CATBitget.create(url => getJSON(url, 8000, true));
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];

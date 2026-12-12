@@ -87,7 +87,7 @@ async function main() {
     const p = +livePrices[s.sym], R = (p - s.sl) * s.dir;
     if (!(p > 0 && R > 0) || R > 4 * s.atr || (p - s.entry) * s.dir > E.CONF.entryTolR * s.R) continue;
     const recordCostR = E.costR(p, R);
-    if (bt?.maxCostR != null && recordCostR > bt.maxCostR) continue;
+    if (recordCostR > (bt?.maxCostR ?? E.CONF.maxCostR)) continue;
     const r = {
       id:s.id,sym:s.sym,tf:s.tf,dir:s.dir,type:s.type,market:scan.market,
       entry:round(p),sl:s.sl,R:round(R),
