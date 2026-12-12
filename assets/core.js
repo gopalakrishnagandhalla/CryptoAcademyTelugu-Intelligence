@@ -13,10 +13,12 @@ const CFG = {
   gaId: '',            // Google Analytics ID, e.g. 'G-XXXXXXX' (leave empty for none)
   showMax: 24,         // max setup cards shown
   rescanMin: 5,        // refresh interval (minutes)
-  feePct: 0.12         // fee + slippage per side in %, used in the risk maths (same as the engine)
+  feePct: 0.1          // fee + slippage per side in %: replaced at load by the engine's costPct, so both always match
 };
 /* ================================================= */
 const E = window.CATEngine, TF = E.TF, TFS = E.TFS, BASE = E.BASE;
+CFG.feePct = E.CONF.costPct;            // the risk maths uses the same fee + slippage as the engine and backtest
+const LIMITS = {pct: 5, lev: 20};       // risk per trade and leverage caps, used by every form on the site
 // All market data: Bitget USDT-M perpetual futures (assets/bitget.js)
 const BG = window.CATBitget.create(url => getJSON(url, 8000, true));
 
@@ -96,10 +98,11 @@ async function serverLatest() {
   try { const j = await dataJSON('latest.json', 7 * 60000); if (j && j.setups) { lastServer = j; if (Date.now() - j.t < 25 * 60000) { j.source = 'server'; S.market = j.market || S.market; return j; } } } catch (e) {}
   return null;
 }
+let btLoad = null;   // one shared request: callers that ask at the same time all get the same answer
 async function getBacktest() {
   if (S.bt !== undefined) return S.bt;
-  S.bt = null; if (CFG.dataUrl) { try { S.bt = await getJSON(CFG.dataUrl + 'backtest.json?h=' + Math.floor(Date.now() / 36e5)); } catch (e) {} }
-  return S.bt;
+  if (!btLoad) btLoad = (async () => { let b = null; if (CFG.dataUrl) { try { b = await getJSON(CFG.dataUrl + 'backtest.json?h=' + Math.floor(Date.now() / 36e5)); } catch (e) {} } S.bt = b; return b; })();
+  return btLoad;
 }
 /* news for the browser scan: the server's list (even if its scan is old), the site's own events file, then the public calendar */
 async function newsEvents() {
@@ -153,6 +156,7 @@ const btOf = (stats, tf, type) => { const b = stats[tf + '|' + type]; return b &
 
 /* ---------- risk ---------- */
 const RISK = Object.assign({acct: 1000, pct: 1, lev: 5, maxOpenTrades: 3, maxPortfolioRiskPct: 3, maxDailyLossPct: 3}, store.get('cat-risk', {}));
+RISK.pct = Math.min(+RISK.pct || 1, LIMITS.pct); RISK.lev = Math.min(Math.round(+RISK.lev || 5), LIMITS.lev);
 const saveRisk = () => store.set('cat-risk', RISK);
 /* size so that the loss at the stop, fees and slippage included, equals the planned risk */
 function riskCalc(entry, sl, r = RISK, feePct = CFG.feePct) {
@@ -390,5 +394,5 @@ function boot(active) {
 
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document, {childList: true, subtree: true});
 
-window.CAT = {CFG, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
+window.CAT = {CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
 })();

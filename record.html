@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=9">
+<link rel="stylesheet" href="assets/style.css?v=10">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -24,7 +24,7 @@
 </div></section>
 
 <section class="band" style="background:var(--panel);border-block:1px solid var(--line)"><div class="wrap">
-  <h2>12-month backtest, walk-forward</h2>
+  <h2>Walk-forward backtest</h2>
   <p class="lede" id="btLede">Every rule is replayed over a year of candles (three years on 1D, all history on 1W), entered at the next candle's open, with fees, slippage and funding taken off. The older two-thirds of the data is the in-sample part and the newest third is the out-of-sample part. A rule and timeframe is switched <b class="on">ON</b> only if it made money in both. A filter is switched on only if it improved both.</p>
   <div id="deep"><div class="empty">Loading…</div></div>
 </div></section>
@@ -38,10 +38,10 @@
 </div></section>
 </main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=9"></script>
-<script src="assets/engine.js?v=9"></script>
-<script src="assets/i18n.js?v=9"></script>
-<script src="assets/core.js?v=9"></script>
+<script src="assets/bitget.js?v=10"></script>
+<script src="assets/engine.js?v=10"></script>
+<script src="assets/i18n.js?v=10"></script>
+<script src="assets/core.js?v=10"></script>
 <script>
 {
 const {CFG, TF, TFS, BASE, $, $$, esc, fp, fR, cls, dmy, hhmm, getScan, getHistory, getBacktest, btOf} = CAT;
@@ -78,7 +78,7 @@ function renderLive() {
   const full = closed.filter(r => r.rFull != null), fullTot = full.reduce((a, r) => a + r.rFull, 0);
   const pts = []; let c = 0; for (const r of closed) { c += r.r; pts.push([r.closedAt, c]); }
   const v = BTD && (BTD.validOnly || BTD.all);
-  const startNote = sys === 'v3' && !closed.length ? `<div class="nt" style="margin-bottom:16px"><h3>The new system went live on 12 Dec 2026</h3><ul><li>${open.length ? `${open.length} published trade${open.length > 1 ? 's are' : ' is'} still open; results appear here the moment they close.` : 'No trade has been published yet: the rules wait for clean conditions.'}</li>${v && v.n ? `<li>Until then, the 12-month walk-forward backtest below is the evidence: ${v.n} trades, ${fR(v.avgR)} per trade after fees and slippage.</li>` : ''}<li>Nothing is edited or removed, losses included.</li></ul><p><a href="#deep">See the backtest ↓</a></p></div>` : '';
+  const startNote = sys === 'v3' && !closed.length ? `<div class="nt" style="margin-bottom:16px"><h3>The new system went live on 12 Dec 2026</h3><ul><li>${open.length ? `${open.length} published trade${open.length > 1 ? 's are' : ' is'} still open; results appear here the moment they close.` : 'No trade has been published yet: the rules wait for clean conditions.'}</li>${v && v.n ? `<li>Until then, the walk-forward backtest below is the evidence: ${v.n} trades, ${fR(v.avgR)} per trade after fees and slippage.</li>` : ''}<li>Nothing is edited or removed, losses included.</li></ul><p><a href="#deep">See the backtest ↓</a></p></div>` : '';
   el.innerHTML = startNote + `<div class="stats">
    <div><span>Published</span><b>${recs.length}</b></div><div><span>Closed</span><b>${closed.length}</b></div>
    <div><span>Win (TP2) · BE · loss</span><b style="font-size:18px">${closed.length ? `${pct(closed.filter(r => r.status === 'win').length / closed.length)} · ${pct(closed.filter(r => r.status === 'be').length / closed.length)} · ${pct(closed.filter(r => r.status === 'loss').length / closed.length)}` : '–'}</b></div>

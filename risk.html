@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=9">
+<link rel="stylesheet" href="assets/style.css?v=10">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -20,11 +20,11 @@
   <div class="calc">
     <form id="cf" autocomplete="off">
       <div><label for="cAcct">Account size (USDT)</label><input id="cAcct" type="number" min="10" step="10" inputmode="decimal"></div>
-      <div><label for="cPct">Risk per trade (%)</label><input id="cPct" type="number" min="0.1" max="10" step="0.1" inputmode="decimal"></div>
+      <div><label for="cPct">Risk per trade (%)</label><input id="cPct" type="number" min="0.1" max="5" step="0.1" inputmode="decimal"></div>
       <div><label for="cEntry">Entry price</label><input id="cEntry" type="number" step="any" inputmode="decimal" value="100"></div>
       <div><label for="cSl">Stop loss price</label><input id="cSl" type="number" step="any" inputmode="decimal" value="97"></div>
-      <div><label for="cLev">Max leverage</label><input id="cLev" type="number" min="1" max="125" step="1" inputmode="numeric"></div>
-      <div><label for="cFee">Fee + slippage per side (%)</label><input id="cFee" type="number" min="0" max="1" step="0.01" inputmode="decimal" value="0.12"></div>
+      <div><label for="cLev">Max leverage</label><input id="cLev" type="number" min="1" max="20" step="1" inputmode="numeric"></div>
+      <div><label for="cFee">Fee + slippage per side (%)</label><input id="cFee" type="number" min="0" max="1" step="0.01" inputmode="decimal" value="0.1"></div>
     </form>
     <div class="out" id="cOut" aria-live="polite"></div>
   </div>
@@ -78,17 +78,17 @@
 </div></section>
 </main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=9"></script>
-<script src="assets/engine.js?v=9"></script>
-<script src="assets/i18n.js?v=9"></script>
-<script src="assets/core.js?v=9"></script>
+<script src="assets/bitget.js?v=10"></script>
+<script src="assets/engine.js?v=10"></script>
+<script src="assets/i18n.js?v=10"></script>
+<script src="assets/core.js?v=10"></script>
 <script>
 {
 const {CFG, RISK, $, esc, fp, money, riskCalc, saveRisk} = CAT;
 CAT.boot('risk');
-$('#cAcct').value = RISK.acct; $('#cPct').value = RISK.pct; $('#cLev').value = RISK.lev;
+$('#cAcct').value = RISK.acct; $('#cPct').value = RISK.pct; $('#cLev').value = RISK.lev; $('#cFee').value = CAT.CFG.feePct;
 function calc() {
-  const acct = +$('#cAcct').value, pct = +$('#cPct').value, e = +$('#cEntry').value, sl = +$('#cSl').value, lev = Math.max(1, Math.round(+$('#cLev').value || 1)), fee = +$('#cFee').value;
+  const acct = +$('#cAcct').value, pct = Math.min(+$('#cPct').value, CAT.LIMITS.pct), e = +$('#cEntry').value, sl = +$('#cSl').value, lev = Math.min(CAT.LIMITS.lev, Math.max(1, Math.round(+$('#cLev').value || 1))), fee = +$('#cFee').value;
   const out = $('#cOut');
   if (!(acct > 0 && pct > 0 && e > 0 && sl > 0) || e === sl) { out.innerHTML = '<p class="mut" style="margin:0">Enter an account size, risk, entry and a stop that differs from the entry.</p>'; return; }
   RISK.acct = acct; RISK.pct = pct; RISK.lev = lev; saveRisk();
