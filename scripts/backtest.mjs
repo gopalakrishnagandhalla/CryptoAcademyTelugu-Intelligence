@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
 const E = require(join(here, '..', 'assets', 'engine.js'));
 const CFG = JSON.parse(readFileSync(join(here, 'config.json'), 'utf8'));
-const BT = Object.assign({months: 12, coins: 40, oosShare: 0.33, minOosTrades: 15, minGainR: 0.05}, CFG.backtest || {});
+const BT = Object.assign({months: 12, coins: 40, minCoins: 30, oosShare: 0.33, minOosTrades: 15, minGainR: 0.05}, CFG.backtest || {});
 const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const OUT = arg('--out') || 'out';
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -79,30 +79,47 @@ async function main() {
   log(`market ${market}, ${syms.length} coins, ${BT.months} months`);
 
   /* load everything once */
-  const DATA = {}, FUND = {};
+  const DATA = {}, FUND = {}, loadErrors = {};
   for (const [n, sym] of syms.entries()) {
     try {
       const D = {}, raw1d = await history(P, market, sym, '1d');
+      if (!raw1d.length) throw new Error('no daily candle history');
       D['1d'] = E.prep(raw1d, E.TF['1d']); D['1w'] = E.prep(weekly(raw1d), E.TF['1w']);
       for (const tf of E.TFS) if (!D[tf]) D[tf] = E.prep(await history(P, market, sym, tf), E.TF[tf]);
+      for (const tf of E.TFS) {
+        if (!D[tf] || D[tf].n < E.TF[tf].s + 40) throw new Error(`insufficient ${tf} candles (${D[tf]?.n || 0})`);
+      }
+      // Never treat a failed funding-history request as zero funding cost.
+      // A coin is included only when both its price and funding history calls succeed.
+      if (market === 'futures') FUND[sym] = await fundingHistory(sym);
       DATA[sym] = D;
-      if (market === 'futures') { try { FUND[sym] = await fundingHistory(sym); } catch (e) { FUND[sym] = []; } }
-    } catch (e) { log('skip', sym, e.message); }
+    } catch (e) { loadErrors[sym] = e.message; log('skip', sym, e.message); }
     if ((n + 1) % 5 === 0) log(`loaded ${n + 1}/${syms.length}`);
   }
-  const BTC = DATA.BTCUSDT; if (!BTC) throw new Error('no BTC data');
+  const loadedCoins = Object.keys(DATA).length;
+  if (loadedCoins < Math.min(BT.minCoins, syms.length)) {
+    throw new Error(`Only ${loadedCoins}/${syms.length} coins passed data checks; at least ${Math.min(BT.minCoins, syms.length)} are required. No report will be published.`);
+  }
+  const BTC = DATA.BTCUSDT; if (!BTC) throw new Error('no BTC data after price/funding validation');
   /* BTC daily regime at a time t: bull / bear / sideways */
   const bd = BTC['1d'], regimeAt = t => { let lo = 0, hi = bd.n - 1, j = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (bd.ct[m] <= t) { j = m; lo = m + 1; } else hi = m - 1; } if (j < 0 || isNaN(bd.es[j])) return 'sideways'; return bd.c[j] > bd.es[j] && bd.em[j] > bd.es[j] ? 'bull' : bd.c[j] < bd.es[j] && bd.em[j] < bd.es[j] ? 'bear' : 'sideways'; };
 
   /* trend context (next timeframe up, BTC, BTC daily regime) once per coin/timeframe */
-  let fngAt = null;
-  try { fngAt = E.fngLookup(E.parseFng(await getJSON('https://api.alternative.me/fng/?limit=0&format=json'))); } catch (e) { log('fear & greed unavailable: sentiment filter not tested', e.message); }
+  let fngRows = [];
+  try { fngRows = E.parseFng(await getJSON('https://api.alternative.me/fng/?limit=0&format=json')); }
+  catch (e) { throw new Error(`Fear & Greed history unavailable; sentiment-filtered backtest cannot be trusted: ${e.message}`); }
+  const requiredFngStart = Date.now() - (BT.months * 30.5 + 3) * DAY;
+  if (!fngRows.length || fngRows[0][0] > requiredFngStart) {
+    throw new Error('Fear & Greed history does not cover the full configured test window; refusing to publish an incomplete validation.');
+  }
+  const fngAt = E.fngLookup(fngRows);
+  if (!fngAt) throw new Error('Fear & Greed lookup could not be initialized.');
   const CTX = {};
   for (const [sym, D] of Object.entries(DATA)) for (const tf of E.TFS) CTX[sym + tf] = E.makeCtx(D, BTC, tf, sym === 'BTCUSDT', E.CONF.filters, false, fngAt);
   /* window start per timeframe (trades before it are warm-up and ignored) and the walk-forward cut */
   const now = Date.now(), win = {}, cut = {};
   for (const tf of E.TFS) { const d = BTC[tf], first = d.t[Math.min(d.n - 1, d.start)]; win[tf] = SPAN[tf] ? Math.max(first, now - SPAN[tf]) : first; cut[tf] = win[tf] + (now - win[tf]) * (1 - BT.oosShare); }
-  function run(filters, maxCostR = null) {
+  function run(maxCostR = null) {
     const all = [];
     for (const [sym, D] of Object.entries(DATA)) for (const tf of E.TFS) {
       for (const t of E.backtest(D[tf], CTX[sym + tf], E.TF[tf], {fund: FUND[sym], maxCostR})) if (t.t >= win[tf]) all.push({...t, sym, tf});
@@ -113,13 +130,13 @@ async function main() {
 
   /* the trend filters are fixed parts of the rule now (see engine.js), so there is one base run */
   const enabled = {structure: false, sweep: false, mtf: false}, tests = [];
-  log('running base…'); const signalFiltered = run(enabled);
+  log('running base…'); const signalFiltered = run();
   const signalJudge = judge(signalFiltered);
   const costCapTests = [];
   let selectedCostR = null, bestCostOos = -Infinity;
   for (const cap of (BT.costRThresholds || [0.15, 0.25, 0.35, 0.5])) {
     log(`testing cost-to-risk cap ${cap}R…`);
-    const candidate = run(enabled, cap), j = judge(candidate);
+    const candidate = run(cap), j = judge(candidate);
     const gainIS = (j.is.avgR || 0) - (signalJudge.is.avgR || 0);
     const gainOOS = (j.oos.avgR || 0) - (signalJudge.oos.avgR || 0);
     const enough = (j.oos.n || 0) >= Math.max(BT.minOosTrades, 0.25 * (signalJudge.oos.n || 0));
@@ -127,7 +144,7 @@ async function main() {
     costCapTests.push({maxCostR:cap,base:signalJudge,with:j,gainIS:+gainIS.toFixed(3),gainOOS:+gainOOS.toFixed(3),on});
     if (on && j.oos.avgR > bestCostOos) { bestCostOos = j.oos.avgR; selectedCostR = cap; }
   }
-  const final = run(enabled, selectedCostR);
+  const final = run(selectedCostR);
 
   /* ---- per rule / timeframe ---- */
   const combos = {};
@@ -146,7 +163,15 @@ async function main() {
   const out = {
     t: now, market, note: pm.note, coins: Object.keys(DATA).length, months: BT.months,
     window: Object.fromEntries(E.TFS.map(tf => [tf, {from: win[tf], cut: cut[tf]}])),
-    costs: {assumedPerSidePct: E.CONF.costPct, funding: market === 'futures', historicalSpreadModeled: false},
+    costs: {assumedPerSidePct: E.CONF.costPct, funding: market === 'futures', fundingHistorySymbols: Object.keys(FUND).length, historicalSpreadModeled: false},
+    dataQuality: {
+      requestedCoins: syms.length,
+      loadedCoins,
+      minimumCoinsRequired: Math.min(BT.minCoins, syms.length),
+      skippedCoins: loadErrors,
+      sentimentHistory: {source: 'alternative.me', observations: fngRows.length, from: fngRows[0][0], to: fngRows[fngRows.length - 1][0]},
+      fundingHistory: {source: 'Bitget USDT-M', symbolsLoaded: Object.keys(FUND).length, symbolsWithoutRecordedEvents: Object.entries(FUND).filter(([, rows]) => !rows.length).map(([sym]) => sym)}
+    },
     universe: {
       minQuoteVolumeUsd: CFG.universe?.minQuoteVolumeUsd ?? E.CONF.minQuoteVolumeUsd,
       excludedSymbols: CFG.universe?.excludedSymbols || E.CONF.excludedSymbols,
@@ -163,6 +188,7 @@ async function main() {
     equity: eq
   };
   writeFileSync(join(OUT, 'backtest.json'), JSON.stringify(out));
+  log(`data quality: ${loadedCoins}/${syms.length} coins; ${Object.keys(FUND).length} funding histories; ${fngRows.length} Fear & Greed observations`);
   log(`done: ${final.length} trades, ${valid.length} in validated rules, filters ${JSON.stringify(enabled)}`);
 }
 main().catch(e => { console.error(e); process.exit(1); });
