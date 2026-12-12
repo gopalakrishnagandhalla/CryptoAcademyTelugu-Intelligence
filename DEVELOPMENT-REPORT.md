@@ -85,3 +85,66 @@ The 18 tests:
 2. Fast-forward `main` to it. GitHub Pages deploys from `main`.
 3. Check the live Market page and the Setups page.
 4. The scan and backtest jobs do not change: they still write to the `data` branch.
+
+---
+
+# Stage 2: Backtesting lab, research rules, journal analytics
+
+Commit `467c8f0` (merged to `main`, live).
+
+## Built
+- **`lab.html`**: lists every simulated trade from the daily report.
+  - Filters: timeframe, side, BTC regime, in-sample/out-of-sample, validated rules only, coin.
+  - Charts and tables: KPIs with 95% ranges, equity and drawdown chart, month-by-month bars, breakdown tables, walk-forward table per rule, spread stress test, cost-cap test, research rules, assumptions and limitations.
+  - Older reports without a trade list fall back to the summary tables.
+- **Backtest report** (`scripts/backtest.mjs`): new fields `trades`/`tradeCols`, `byCoin`, `spreadStress` and `research`.
+  - The statistics function moved to `assets/analysis.js` (`btStats`), so the page and the backtest share one formula.
+  - Optional local cache: `BT_CACHE`.
+  - The workflow now also runs the analysis tests and checks that the trade list matches the summary.
+- **`scripts/research.mjs`**: 3 research rules. They run through `engine.backtest(..., {sig})`, so they use the same entries, exits, fees, slippage and funding as live V3. They are never used for live signals.
+- **Journal**:
+  - New tags: plan followed, emotion, and 10 mistake types.
+  - New tables: plan discipline, cost of mistakes, results by emotion, long vs short.
+  - New stats: average win/loss, break-even win rate, longest losing streak, plus paper-trade expectancy, PF and drawdown.
+  - Tags are included in the CSV. Older trades without tags count as "not recorded".
+- **Engine**: `backtest()` accepts another rule and records cost per trade. Live `sig()` is unchanged.
+
+## First local run (36 coins, 24 months, same data as the published report)
+
+The baseline matched the published report exactly: 857 trades, 841 in validated rules, +0.155R, PF 1.38, max drawdown 30.9R.
+
+**Research rules:**
+
+| Rule | IS trades / avg R | OOS trades / avg R | PF | Walk-forward |
+|---|---|---|---|---|
+| Live V3 (baseline) | 467 / +0.106 | 390 / +0.198 | – | live |
+| V3 + structure agrees | 303 / +0.096 | 276 / +0.171 | 1.31 | passed, below baseline |
+| V3 + room to target | 297 / +0.107 | 249 / +0.231 | 1.39 | passed, beats baseline OOS |
+| With-trend liquidity sweep | 1026 / −0.087 | 668 / −0.063 | 0.84 | failed |
+
+**Spread stress test (validated trades):**
+
+| Extra cost per side | Avg R | PF |
+|---|---|---|
+| 0% | +0.155R | 1.38 |
+| +0.02% | +0.148R | 1.36 |
+| +0.05% | +0.137R | 1.33 |
+| +0.10% | +0.118R | 1.28 |
+
+The edge shrinks with extra cost but stays positive in this test. Two limits remain:
+- **Survivorship bias:** coins are picked by today's volume.
+- **No historical spread data:** the stress test adds assumed costs; it does not model real spreads.
+
+## Tests
+- 21 analysis tests passed. New tests cover:
+  - backtest stats against a hand calculation;
+  - journal stats;
+  - research rules on real data (stop side, targets, no look-ahead).
+- Engine smoke tests passed. CI on `dev/platform-upgrade` and on `main` passed. Pages deploy succeeded.
+- Browser checks:
+  - Lab: fallback mode on the live site; full mode with filters on the local report; Telugu; 375 px with no overflow.
+  - Journal: a tagged test trade was saved and the tables appeared, then the trade was deleted.
+
+## Not done
+- No research rule is live. "V3 + room to target" should hold up over several daily runs first.
+- The fixed journal drawdown display (it showed "+1.50R") is a cosmetic fix only.
