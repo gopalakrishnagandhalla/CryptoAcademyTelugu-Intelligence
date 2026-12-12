@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "codex/**"
+      - "dev/**"
   pull_request:
     branches: [main]
 
