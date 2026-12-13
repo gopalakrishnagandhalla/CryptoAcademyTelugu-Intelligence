@@ -339,4 +339,15 @@ test('market mood: each factor and the label follow the published rule', () => {
   assert.equal(E.marketMood(coins(10, 1, {funding8: -0.0005}), {}).factors.find(f => f.k === 'funding').w, 1);
 });
 
+test('score breakdown: the parts add up to the signal score on every live-rule signal of real data', () => {
+  const rows = fx('btcusdt-4h.json').map(r => [...r, r[0] + 144e5 - 1]), K = 2 * Math.max(...rows.map(r => r[2]));
+  let checked = 0;
+  for (const data of [rows, rows.map(r => [r[0], K - r[1], K - r[3], K - r[2], K - r[4], r[5], r[6]])]) {
+    const d = E.prep(data, E.TF['4h']);
+    for (const ctx of [{hd: 1, hd2: 1, bd: 1, reg: null, fng: null, htf: true}, {hd: -1, hd2: -1, bd: -1, reg: null, fng: null, htf: true}, {hd: null, reg: null, fng: null, htf: false}])
+      for (let i = d.start; i < d.n - 1; i++) { const s = E.sig(d, i, ctx); if (!s || s.blocked) continue; checked++; assert.equal(s.parts.reduce((a, p) => a + p.v, 0), s.score, 'parts sum at ' + i); assert.equal(s.parts[0].k, 'base'); }
+  }
+  assert.ok(checked > 10, 'checked ' + checked + ' signals');
+});
+
 console.log(`Analysis tests passed: ${n}`);

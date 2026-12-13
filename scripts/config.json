@@ -24,7 +24,7 @@
     "requireLiveBook": true
   },
   "telegram": {
-    "minScore": 70,
+    "minScore": 75,
     "timeframes": [
       "4h",
       "1d"

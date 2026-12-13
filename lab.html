@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=18">
+<link rel="stylesheet" href="assets/style.css?v=19">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -55,7 +55,7 @@
 
   <div class="dash2" style="margin-top:18px">
    <section class="pnl"><h2 data-i18n="lab.mc">Monte Carlo: 2,000 reshuffles</h2><p class="mut" data-i18n="lab.mc.p"></p><div id="mc"></div></section>
-   <section class="pnl"><h2 data-i18n="lab.cal">Score calibration</h2><p class="mut" data-i18n="lab.cal.p"></p><div class="scroll"><table class="bt" id="cal"></table></div></section>
+   <section class="pnl"><h2 data-i18n="lab.cal">Score calibration</h2><p class="mut" data-i18n="lab.cal.p"></p><div class="scroll"><table class="bt" id="cal"></table></div><h3 class="ph" style="margin-top:14px" data-i18n="rp.byTier">By CAT tier</h3><div class="scroll"><table class="bt" id="tiers"></table></div></section>
   </div>
 
   <section class="pnl" style="margin-top:18px"><h2 data-i18n="lab.research">Research rules</h2><p class="mut" data-i18n="lab.research.p"></p>
@@ -66,11 +66,11 @@
   <section class="pnl note" style="margin-top:18px"><h2 data-i18n="lab.read">How to read this</h2><ul class="method" id="readme"></ul></section>
 </div></section></main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=18"></script>
-<script src="assets/engine.js?v=18"></script>
-<script src="assets/analysis.js?v=18"></script>
-<script src="assets/i18n.js?v=18"></script>
-<script src="assets/core.js?v=18"></script>
+<script src="assets/bitget.js?v=19"></script>
+<script src="assets/engine.js?v=19"></script>
+<script src="assets/analysis.js?v=19"></script>
+<script src="assets/i18n.js?v=19"></script>
+<script src="assets/core.js?v=19"></script>
 <script>
 {
 const {E, $, $$, esc, fR, fpct, dmy, t, getJSON} = CAT, A = window.CATAnalysis;
@@ -193,6 +193,8 @@ function mc(tr) {
 }
 /* calibration: what each score band actually did in the backtest (the score is not a probability) */
 function calib(tr) {
+  $('#tiers').innerHTML = `<thead><tr><th></th><th class="r">${esc(t('lab.trades'))}</th><th class="r">${esc(t('lab.winRateK'))}</th><th class="r">${esc(t('lab.avgR'))}</th><th class="r">PF</th><th class="r">OOS ${esc(t('lab.avgR'))}</th></tr></thead><tbody>` +
+    CAT.TIERS.map((T, i) => { const hi = i ? CAT.TIERS[i - 1].min : 101, v = tr.filter(x => x.score >= T.min && x.score < hi), s = A.btStats(v), o = A.btStats(v.filter(x => x.oos)); return s.n ? `<tr><td>${T.icon} ${esc(t('tier.' + T.k))}</td><td class="r num">${s.n}${small(s.n)}</td><td class="r num">${pct(s.posRate)}</td><td class="r num ${s.avgR > 0 ? 'up' : 'dn'}">${fR(s.avgR)}</td><td class="r num">${s.pf == null ? '–' : num(s.pf)}</td><td class="r num">${o.n ? fR(o.avgR) + ` <small class="mut">(${o.n})</small>` : '–'}</td></tr>` : `<tr><td>${T.icon} ${esc(t('tier.' + T.k))}</td><td class="r num">0</td><td colspan="4" class="mut">–</td></tr>`; }).join('') + '</tbody>';
   const B = [[0, 59], [60, 69], [70, 79], [80, 89], [90, 100]];
   $('#cal').innerHTML = `<thead><tr><th>${esc(t('lab.band'))}</th><th class="r">${esc(t('lab.trades'))}</th><th class="r">${esc(t('lab.winRateK'))}</th><th class="r">${esc(t('lab.hit'))}</th><th class="r">${esc(t('lab.avgR'))}</th></tr></thead><tbody>` +
     B.map(([a, b]) => { const v = tr.filter(x => x.score >= a && x.score <= b), s = A.btStats(v); return s.n ? `<tr><td>${a}–${b}</td><td class="r num">${s.n}${small(s.n)}</td><td class="r num">${pct(s.posRate)}</td><td class="r num">${pct(s.hit3R)}</td><td class="r num ${s.avgR > 0 ? 'up' : 'dn'}">${fR(s.avgR)}</td></tr>` : `<tr><td>${a}–${b}</td><td class="r num">0</td><td colspan="3" class="mut">–</td></tr>`; }).join('') + '</tbody>';

@@ -307,3 +307,9 @@ table.sortable th.srt{cursor:pointer;user-select:none}table.sortable th.srt:hove
 .gauge{display:grid;justify-items:center;gap:2px;margin-bottom:8px}.gauge svg{width:200px;height:110px}.gauge b{font-size:20px}
 .focus{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.focus:last-child{border-bottom:0}
 .rd{white-space:nowrap}.rd.newLong{color:var(--long)}.rd.newShort{color:var(--short)}.rd.cover,.rd.liq{color:var(--warn)}.rd.na,.rd.flat{color:var(--mute)}
+
+/* CAT score tiers and track record outcomes */
+.sc.tier-high{border-color:rgba(34,196,126,.6)}.sc.tier-high b{color:var(--long)}.sc.tier-watch{border-color:rgba(245,166,35,.55)}.sc.tier-watch b{color:var(--warn)}.sc.tier-early b{color:var(--ink2)}
+.sbd{margin:8px 0 4px;font-size:13.5px}.sbd summary{cursor:pointer;color:var(--acc)}.sbd table td{padding:4px 6px}
+.oc{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:14px 0}.oc>div{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel)}.oc span{display:block;font-size:12.5px;color:var(--ink2)}.oc b{font-size:22px}
+@media(max-width:700px){.oc{grid-template-columns:repeat(3,minmax(0,1fr))}}

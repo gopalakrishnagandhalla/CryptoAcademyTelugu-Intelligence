@@ -202,23 +202,25 @@ function sig(d, i, ctx) {
   }
   const wr = wall != null ? (wall - c) * s.dir / R : null;
 
-  let score = BASE[s.type]; const why = [], warn = [];
+  // parts: every point the score gets or loses, so the site can show the breakdown (the total is unchanged)
+  let score = BASE[s.type]; const why = [], warn = [], parts = [{k: 'base', v: BASE[s.type]}];
+  const pt = (k, v) => { score += v; parts.push({k, v}); };
   why.push(`Closed ${s.dir > 0 ? 'above the ' + n + '-candle high' : 'below the ' + n + '-candle low'}`);
   why.push(s.dir > 0 ? 'Uptrend: price above the 200 EMA' : 'Downtrend: price below the 200 EMA');
-  if (ctx.htf && ctx.hd === s.dir) { score += 10; why.push('Next timeframe up agrees'); }
+  if (ctx.htf && ctx.hd === s.dir) { pt('htf', 10); why.push('Next timeframe up agrees'); }
   if (ctx.reg === s.dir) why.push('BTC daily trend agrees');
   if (ctx.fng != null) why.push(`Sentiment OK: Fear & Greed ${ctx.fng}`);
-  if (ctx.hd2 != null && ctx.hd2 === s.dir && ctx.hd === s.dir) { score += 5; why.push('Two timeframes up agree'); }
-  if (!ctx.isBTC && ctx.bd === s.dir) { score += 5; why.push('BTC trend on this timeframe agrees'); }
-  if (S.st === s.dir) { score += 5; why.push(s.dir > 0 ? 'Structure: higher highs and higher lows' : 'Structure: lower highs and lower lows'); }
-  if (ax >= 25) { score += 10; why.push('Strong trend: ADX ' + ax.toFixed(0)); }
-  else if (ax < 18) { score -= 5; warn.push({k: 'adx', v: Math.round(ax || 0)}); }
-  if (vr >= 1.2) { score += 5; why.push('Volume ' + vr.toFixed(1) + '× the 20-candle average'); }
+  if (ctx.hd2 != null && ctx.hd2 === s.dir && ctx.hd === s.dir) { pt('htf2', 5); why.push('Two timeframes up agree'); }
+  if (!ctx.isBTC && ctx.bd === s.dir) { pt('btc', 5); why.push('BTC trend on this timeframe agrees'); }
+  if (S.st === s.dir) { pt('structure', 5); why.push(s.dir > 0 ? 'Structure: higher highs and higher lows' : 'Structure: lower highs and lower lows'); }
+  if (ax >= 25) { pt('adx', 10); why.push('Strong trend: ADX ' + ax.toFixed(0)); }
+  else if (ax < 18) { pt('adxWeak', -5); warn.push({k: 'adx', v: Math.round(ax || 0)}); }
+  if (vr >= 1.2) { pt('volume', 5); why.push('Volume ' + vr.toFixed(1) + '× the 20-candle average'); }
   why.push('RSI ' + r.toFixed(0));
   if (!ctx.fixedR) why.push(tpR >= CONF.maxTargetR ? `Target ${tpR}R: no swing level in the way` : `Target ${tpR}R: just before the next swing level`);
-  if (wall != null && wr < 2) { score -= 5; warn.push({k: 'wall', v: wall, r: wr}); }
+  if (wall != null && wr < 2) { pt('wall', -5); warn.push({k: 'wall', v: wall, r: wr}); }
   return {
-    i, dir: s.dir, type: s.type, entry: c, sl: s.sl, R, tp1, tp2, tpR, score, why, warn, wall, lvl: s.lvl,
+    i, dir: s.dir, type: s.type, entry: c, sl: s.sl, R, tp1, tp2, tpR, score, parts, why, warn, wall, lvl: s.lvl,
     atr: a, adx: ax, stopAtrMult: +(R / a).toFixed(3),
     stopMethod: CONF.stopAtr + ' × ATR(14) from the entry',
     conf: {st: S.st, hd: ctx.hd, hd2: ctx.hd2, reg: ctx.reg, fng: ctx.fng}, t: d.ct[i]
@@ -569,7 +571,7 @@ async function scanMarket(get, opts = {}) {
   const minScore = opts.minScore ?? 60;
   for (const s of setups) {
     const cs = coinStats[s.sym + '|' + s.tf + '|' + s.type];
-    if (cs && cs.n >= 4) { const avg = cs.pnet / cs.n; if (avg > 0.2) { s.score += 5; s.why.push(`Plan made ${avg.toFixed(2)}R per trade on this coin (${cs.n} trades)`); } else if (avg < -0.2) { s.score -= 10; s.why.push(`Weak on this coin: ${avg.toFixed(2)}R per trade (${cs.n} trades)`); } }
+    if (cs && cs.n >= 4) { const avg = cs.pnet / cs.n; if (avg > 0.2) { s.score += 5; s.parts && s.parts.push({k: 'coinHist', v: 5}); s.why.push(`Plan made ${avg.toFixed(2)}R per trade on this coin (${cs.n} trades)`); } else if (avg < -0.2) { s.score -= 10; s.parts && s.parts.push({k: 'coinWeak', v: -10}); s.why.push(`Weak on this coin: ${avg.toFixed(2)}R per trade (${cs.n} trades)`); } }
     s.score = Math.max(0, Math.min(100, s.score));
     s.id = s.sym + '|' + s.tf + '|' + s.t;
     if (val) { const v = val[s.tf + '|' + s.type]; s.valid = v ? !!v.on : false; }
@@ -629,8 +631,8 @@ async function applyDerivs(scan, get) {
   for (const s of scan.setups) {
     const f = fund[s.sym]; if (f == null) continue;
     const f8 = f * 8 / (iv[s.sym] || 8); s.funding = f; s.oiChg = oi[s.sym] != null ? +oi[s.sym].toFixed(1) : null;
-    if (f8 * s.dir > CONF.fundHigh) { s.score -= 10; s.warn.push({k: 'crowd', v: f}); if (s.oiChg != null && s.oiChg > CONF.oiJump) { s.score -= 5; s.warn.push({k: 'oi', v: s.oiChg}); } }
-    else if (f8 * s.dir < -CONF.fundHigh) { s.score += 5; s.why.push('Funding favours this side: the crowd is on the other side'); }
+    if (f8 * s.dir > CONF.fundHigh) { s.score -= 10; s.parts && s.parts.push({k: 'crowd', v: -10}); s.warn.push({k: 'crowd', v: f}); if (s.oiChg != null && s.oiChg > CONF.oiJump) { s.score -= 5; s.parts && s.parts.push({k: 'oiJump', v: -5}); s.warn.push({k: 'oi', v: s.oiChg}); } }
+    else if (f8 * s.dir < -CONF.fundHigh) { s.score += 5; s.parts && s.parts.push({k: 'fundFavour', v: 5}); s.why.push('Funding favours this side: the crowd is on the other side'); }
     s.score = Math.max(0, Math.min(100, s.score));
   }
   scan.derivs = true; return scan;

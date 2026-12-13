@@ -41,7 +41,7 @@ function setupText(r, s, v, market, g) {
     `PAIR: <b>${esc(base)}USDT${market === 'futures' ? ' PERP' : ''}</b>\nDIRECTION: <b>${r.dir > 0 ? '🟢 LONG' : '🔴 SHORT'}</b>\nSTRATEGY: ${esc(r.type)} (V3) · ${tf}\n\n` +
     `ENTRY: <code>${fp(r.entry)}</code> (valid up to <code>${fp(r.entry + r.dir * E.CONF.entryTolR * r.R)}</code>)\nSTOP LOSS: <code>${fp(r.sl)}</code> (${stopPct}%)\n` +
     `TP1: <code>${fp(r.tp1)}</code> (${E.CONF.partial}R · close ${Math.round(E.CONF.partialPct * 100)}%, stop to entry)\nTP2: <code>${fp(r.tp2)}</code> (${rr}R · just before the next swing level)\n\n` +
-    `RISK/REWARD: 1 : ${rr} (net after est. costs 1 : ${netRR}; about ${blend}R if both targets hit)\nQUALITY SCORE: ${r.score}/100 (a ranking, not a win probability)\n` +
+    `RISK/REWARD: 1 : ${rr} (net after est. costs 1 : ${netRR}; about ${blend}R if both targets hit)\nCAT SCORE: ${r.score}/100 · ${r.score >= 75 ? '🟢 High conviction' : r.score >= 60 ? '🟡 Watchlist' : '⚪ Early'} (a ranking, not a win probability)\n` +
     (r.marketRegime ? `MARKET REGIME: BTC daily ${r.marketRegime}\n` : '') +
     (s.conf?.fng != null ? `SENTIMENT: Fear & Greed ${s.conf.fng}\n` : '') +
     (layers.length ? `\nCONFIRMATION:\n${layers.join('\n')}\n` : '') +

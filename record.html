@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=18">
+<link rel="stylesheet" href="assets/style.css?v=19">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -38,13 +38,13 @@
 </div></section>
 </main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=18"></script>
-<script src="assets/engine.js?v=18"></script>
-<script src="assets/i18n.js?v=18"></script>
-<script src="assets/core.js?v=18"></script>
+<script src="assets/bitget.js?v=19"></script>
+<script src="assets/engine.js?v=19"></script>
+<script src="assets/i18n.js?v=19"></script>
+<script src="assets/core.js?v=19"></script>
 <script>
 {
-const {CFG, TF, TFS, BASE, $, $$, esc, fp, fR, cls, dmy, hhmm, getScan, getHistory, getBacktest, btOf} = CAT;
+const {CFG, TF, TFS, BASE, $, $$, esc, fp, fR, cls, dmy, hhmm, getScan, getHistory, getBacktest, btOf, t} = CAT;
 CAT.boot('record');
 let H = null, days = 30, sys = 'v3', BTD = null;
 // switch to Bitget futures + the backtested breakout strategy (commit 4c4a5ac)
@@ -68,6 +68,19 @@ function groupTable(title, rs, key, label) {
   if (!rows.length) return '';
   return `<div><h3 style="font-size:16px;margin:0 0 6px">${esc(title)}</h3><div class="scroll"><table><thead><tr><th>${esc(label)}</th><th class="r">Closed</th><th class="r">TP2</th><th class="r">Total</th><th class="r">Per trade</th></tr></thead><tbody>${rows.map(x => `<tr><td>${esc(x.k)}</td><td class="r num">${x.n}</td><td class="r num">${pct(x.w / x.n)}</td><td class="r num ${cls(x.s)}">${fR(x.s)}</td><td class="r num ${cls(x.s)}">${fR(x.s / x.n)}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
+/* outcome categories of every published trade in the period, and performance split by CAT tier, timeframe and side */
+function outcomes(recs) {
+  const n = k => recs.filter(r => k.includes(r.status)).length;
+  const cats = [['win', 'oc.tp', 'up'], ['open|tp1', 'oc.run', ''], ['loss', 'oc.sl', 'dn'], ['expired', 'oc.exp', 'mut'], ['be', 'oc.be', 'mut']];
+  return `<div class="oc">${cats.map(([k, l, c]) => `<div><span>${esc(t(l))}</span><b class="${c}">${n(k.split('|'))}</b></div>`).join('')}</div>`;
+}
+function perf(title, rs, key, order, label) {
+  const g = {}; for (const r of rs) (g[key(r)] = g[key(r)] || []).push(r);
+  const keys = (order || Object.keys(g)).filter(k => g[k]);
+  if (!keys.length) return '';
+  return `<div><h3 style="font-size:16px;margin:0 0 6px">${esc(title)}</h3><div class="scroll"><table><thead><tr><th></th><th class="r">${esc(t('rp.closed'))}</th><th class="r">${esc(t('rp.win'))}</th><th class="r">${esc(t('rp.avg'))}</th><th class="r">${esc(t('rp.total'))}</th><th class="r">PF</th></tr></thead><tbody>${keys.map(k => { const v = g[k], tot = v.reduce((a, r) => a + r.r, 0), gp = v.reduce((a, r) => a + Math.max(0, r.r), 0), gl = v.reduce((a, r) => a + Math.max(0, -r.r), 0);
+    return `<tr><td>${esc(label ? label(k) : k)}${v.length < 30 ? ` <small class="wn">${esc(t('rp.few'))}</small>` : ''}</td><td class="r num">${v.length}</td><td class="r num">${Math.round(v.filter(r => r.r > 0).length / v.length * 100)}%</td><td class="r num ${cls(tot)}">${fR(tot / v.length)}</td><td class="r num ${cls(tot)}">${fR(tot)}</td><td class="r num">${gl ? (gp / gl).toFixed(2) : '–'}</td></tr>`; }).join('')}</tbody></table></div></div>`;
+}
 function renderLive() {
   const el = $('#live');
   if (!CFG.dataUrl) { el.innerHTML = '<div class="empty">The live record starts once the server is set up (see SETUP-GUIDE).</div>'; return; }
@@ -85,8 +98,10 @@ function renderLive() {
    <div><span>Total (plan)</span><b class="${cls(m.tot)}">${fR(m.tot)}</b></div><div><span>Per trade</span><b class="${cls(m.tot)}">${closed.length ? fR(m.tot / closed.length) : '–'}</b></div>
    <div><span>Profit factor</span><b>${m.pf == null ? '–' : m.pf.toFixed(2)}</b></div><div><span>Max drawdown</span><b class="dn">${closed.length ? '-' + m.dd.toFixed(2) + 'R' : '–'}</b></div>
    <div><span>Longest losing run</span><b>${m.worst}</b></div><div><span>Same trades, all at TP2</span><b class="${cls(fullTot)}">${full.length ? fR(fullTot) : '–'}</b></div><div><span>Still open</span><b>${open.length}</b></div></div>
+  ${outcomes(recs)}
   ${curve(pts, 'cumulative result, plan')}
-  <div class="earn" style="margin-bottom:18px">${groupTable('By strategy', closed, r => r.type, 'Strategy')}${groupTable('By timeframe', closed, r => TF[r.tf].label, 'Timeframe')}${groupTable('By coin', closed, r => r.sym.replace(/USDT$/, ''), 'Coin')}</div>
+  <div class="earn" style="margin-bottom:18px">${perf(t('rp.byTier'), closed, r => CAT.tierOf(r.score).k, ['high', 'watch', 'early'], k => CAT.TIERS.find(x => x.k === k).icon + ' ' + t('tier.' + k))}${perf(t('rp.byTf'), closed, r => r.tf, ['1h', '4h', '1d', '1w'], k => (TF[k] || {}).label || k)}${perf(t('rp.bySide'), closed, r => r.dir > 0 ? 'long' : 'short', ['long', 'short'], k => k === 'long' ? 'LONG' : 'SHORT')}</div>
+  <div class="earn" style="margin-bottom:18px">${groupTable('By strategy', closed, r => r.type, 'Strategy')}${groupTable('By coin', closed, r => r.sym.replace(/USDT$/, ''), 'Coin')}</div>
   <div class="scroll"><table class="stack"><thead><tr><th>Published</th><th>Coin</th><th>Setup</th><th class="r">Entry</th><th class="r">Stop</th><th class="r">TP1</th><th class="r">TP2</th><th>Status</th><th class="r">Plan</th><th class="r">All at 3R</th></tr></thead><tbody>
   ${recs.slice().reverse().slice(0, 150).map(r => `<tr><td class="num">${dmy(r.rec)}</td><td><b>${esc(r.sym.replace(/USDT$/, ''))}</b> <span class="tag ${r.dir > 0 ? 'l' : 's'}">${r.dir > 0 ? 'LONG' : 'SHORT'}</span></td><td>${esc(r.type)} · ${TF[r.tf].label}</td><td class="r num">${fp(r.entry)}</td><td class="r num">${fp(r.sl)}</td><td class="r num">${fp(r.tp1 ?? r.entry + r.dir * 1.5 * r.R)}</td><td class="r num">${fp(r.tp2)}</td><td><span class="pill ${r.status}">${STATUS[r.status] || esc(r.status)}</span></td><td class="r num ${cls(r.r)}">${r.r != null ? fR(r.r) : ''}</td><td class="r num ${cls(r.rFull)}">${r.rFull != null ? fR(r.rFull) : ''}</td></tr>`).join('') || '<tr><td colspan="10" class="mut">No setups in this period yet.</td></tr>'}
   </tbody></table></div>`;

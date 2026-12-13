@@ -134,6 +134,25 @@ function focusHTML(sc) {
   const near = C.filter(g => g.verdict !== 'EXPIRED').map(g => ({g, f: (g.failed || []).length + (g.unavailable || []).length})).sort((a, b) => a.f - b.f).slice(0, 3);
   return `<div class="nt" style="margin:0"><b>${esc(t('gt.none'))}</b></div>` + (near.length ? `<p class="mut" style="font-size:13.5px;margin:10px 0 6px">${esc(t('fw.closest'))}</p>` + near.map(({g, f}) => `<div class="focus mut"><b>${esc(g.sym.replace(/USDT$/, ''))}</b> ${g.dir > 0 ? 'LONG' : 'SHORT'} ${(TF[g.tf] || {}).label || ''} · ${esc(t('fw.blockedBy', {n: f, why: [...(g.failed || []), ...(g.unavailable || [])].slice(0, 2).map(k => t('gt.c.' + k)).join(', ')}))} <a href="gate.html">${esc(t('fw.why'))}</a></div>`).join('') : '');
 }
+/* ---------- CAT Score tiers (on the existing, backtest-calibrated score) ----------
+   High conviction 75+, Watchlist 60–74, Early under 60. Only High conviction goes to Telegram. */
+const TIERS = [{k: 'high', min: 75, icon: '🟢'}, {k: 'watch', min: 60, icon: '🟡'}, {k: 'early', min: 0, icon: '⚪'}];
+const tierOf = sc => TIERS.find(x => (+sc || 0) >= x.min);
+// how a tier did in the published backtest (validated rules), computed from the trade list
+function tierStats(bt, k) {
+  if (!bt || !Array.isArray(bt.trades) || !Array.isArray(bt.tradeCols)) return null;
+  const C = bt.tradeCols, si = C.indexOf('score'), pi = C.indexOf('pnet'), vi = C.indexOf('valid'), T = TIERS.find(x => x.k === k), hi = k === 'high' ? 101 : TIERS[TIERS.indexOf(T) - 1].min;
+  const v = bt.trades.filter(r => r[vi] && r[si] >= T.min && r[si] < hi); if (!v.length) return {n: 0};
+  const gp = v.reduce((a, r) => a + Math.max(0, r[pi]), 0), gl = v.reduce((a, r) => a + Math.max(0, -r[pi]), 0);
+  return {n: v.length, win: v.filter(r => r[pi] > 0).length / v.length, avgR: v.reduce((a, r) => a + r[pi], 0) / v.length, pf: gl ? gp / gl : null};
+}
+function breakdownHTML(s, bt) {
+  const tr = tierOf(s.score), st = tierStats(bt, tr.k), sum = (s.parts || []).reduce((a, p) => a + p.v, 0);
+  const rows = (s.parts || []).map(p => `<tr><td>${esc(t('sp.' + p.k))}</td><td class="r num ${p.v > 0 ? 'up' : p.v < 0 ? 'dn' : ''}">${p.v > 0 && p.k !== 'base' ? '+' : ''}${p.v}</td></tr>`).join('');
+  return `<details class="sbd"><summary>${tr.icon} ${esc(t('tier.' + tr.k))} · ${esc(t('sp.title'))} ${s.score}/100</summary>
+   ${rows ? `<table class="factors">${rows}${sum !== s.score ? `<tr><td class="mut">${esc(t('sp.capped'))}</td><td class="r num">${s.score - sum}</td></tr>` : ''}<tr><td><b>${esc(t('sp.total'))}</b></td><td class="r num"><b>${s.score}</b></td></tr></table>` : `<p class="mut">${esc(t('sp.none'))}</p>`}
+   <p class="mut" style="font-size:12.5px;margin:6px 0 0">${st && st.n ? esc(t('tier.hist', {n: st.n, w: Math.round(st.win * 100), r: (st.avgR >= 0 ? '+' : '') + st.avgR.toFixed(2), pf: st.pf == null ? '–' : st.pf.toFixed(2)})) : esc(t('tier.noHist'))} ${esc(t('c.scoreNote'))}</p></details>`;
+}
 let btLoad = null;   // one shared request: callers that ask at the same time all get the same answer
 async function getBacktest() {
   if (S.bt !== undefined) return S.bt;
@@ -441,5 +460,5 @@ function boot(active) {
 
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document, {childList: true, subtree: true});
 
-window.CAT = {moodHTML, focusHTML, oiReading, paperWhy: () => paperWhy, CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, cgGlobal, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
+window.CAT = {tierOf, tierStats, breakdownHTML, TIERS, moodHTML, focusHTML, oiReading, paperWhy: () => paperWhy, CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, cgGlobal, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
 })();
