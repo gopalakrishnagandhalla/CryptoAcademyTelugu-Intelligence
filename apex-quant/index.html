@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090d16">
+  <meta name="description" content="APEX QUANT crypto futures intelligence and paper-trading research terminal.">
+  <title>APEX QUANT | Futures Intelligence</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#"><span class="brand-mark">A</span><span>APEX <b>QUANT</b><small>FUTURES INTELLIGENCE</small></span></a>
+      <div class="nav-label">WORKSPACE</div>
+      <nav>
+        <a class="active" href="#overview">◫ <span>Overview</span></a>
+        <a href="#scanner">⌕ <span>Opportunity Scanner</span></a>
+        <a href="#signals">⌁ <span>Signal Lab</span></a>
+        <a href="#risk">◈ <span>Risk Management</span></a>
+        <a href="#paper">▤ <span>Paper Trading</span></a>
+        <a href="#analytics">▥ <span>Performance</span></a>
+      </nav>
+      <div class="sidebar-bottom"><span class="status-dot"></span> PAPER MODE ONLY <small>Live execution disabled</small></div>
+    </aside>
+
+    <main class="main" id="overview">
+      <header class="topbar">
+        <div><div class="eyebrow">TRADING RESEARCH TERMINAL</div><h1>Market Overview</h1></div>
+        <div class="top-actions"><span class="pill"><i class="status-dot"></i> DATA FEED NOT CONNECTED</span><span class="avatar">AQ</span></div>
+      </header>
+
+      <section class="notice"><b>RESEARCH BUILD</b><span>Exchange feeds are not connected yet. No live prices or trade signals are being displayed. This workspace is paper-only.</span></section>
+
+      <section class="metrics">
+        <article class="metric"><span>BTC / USDT</span><strong>—</strong><small>Waiting for validated feed</small></article>
+        <article class="metric"><span>MARKET REGIME</span><strong class="muted">UNAVAILABLE</strong><small>Requires synchronized candles</small></article>
+        <article class="metric"><span>QUALIFIED SETUPS</span><strong>—</strong><small>No scanner run yet</small></article>
+        <article class="metric"><span>OPEN PAPER RISK</span><strong>0.00%</strong><small>Risk engine not connected</small></article>
+      </section>
+
+      <section class="grid-two">
+        <article class="panel chart-panel">
+          <div class="panel-head"><div><span class="eyebrow">MARKET STRUCTURE</span><h2>BTC / USDT</h2></div><span class="tag">1H · WAITING</span></div>
+          <div class="empty-chart"><div class="chart-icon">⌁</div><b>Market data will appear here</b><span>Connect and validate an exchange feed to render candles.</span></div>
+        </article>
+        <article class="panel" id="scanner">
+          <div class="panel-head"><div><span class="eyebrow">DISCOVERY</span><h2>Opportunity Scanner</h2></div><span class="tag">NOT RUNNING</span></div>
+          <div class="empty-state"><b>Scanner awaiting data</b><p>Universe filters, liquidity checks and regime alignment will run only after data-quality validation is available.</p></div>
+        </article>
+      </section>
+
+      <section class="panel" id="signals">
+        <div class="panel-head"><div><span class="eyebrow">DECISION SUPPORT</span><h2>Signal Candidates</h2></div><span class="tag">NO SIGNALS</span></div>
+        <div class="table-wrap"><table><thead><tr><th>SYMBOL</th><th>DIRECTION</th><th>TIMEFRAME</th><th>ENTRY</th><th>STOP</th><th>NET R:R</th><th>VALIDATION</th></tr></thead><tbody><tr><td colspan="7" class="table-empty">No candidates. The system will never invent placeholder signals.</td></tr></tbody></table></div>
+      </section>
+
+      <section class="grid-two lower">
+        <article class="panel" id="risk"><div class="panel-head"><div><span class="eyebrow">CAPITAL PRESERVATION</span><h2>Risk Controls</h2></div><span class="tag green">PAPER POLICY</span></div><div class="risk-list"><div><span>Risk per trade</span><b>0.25%</b></div><div><span>Maximum open positions</span><b>3</b></div><div><span>Aggregate open risk cap</span><b>0.75%</b></div><div><span>Daily loss stop</span><b>1.00%</b></div><div><span>Minimum net reward / risk</span><b>2.0R</b></div></div></article>
+        <article class="panel" id="paper"><div class="panel-head"><div><span class="eyebrow">SIMULATED EXECUTION</span><h2>Paper Trading</h2></div><span class="tag">DISABLED UNTIL TESTED</span></div><div class="empty-state"><b>No simulated positions</b><p>Paper execution will be enabled after signal validation, sizing tests and historical replay are implemented.</p></div></article>
+      </section>
+
+      <footer id="analytics"><span>APEX QUANT · BUILD 0.1.0</span><span>Research software · Not investment advice · Futures involve substantial risk</span></footer>
+    </main>
+  </div>
+  <script src="js/app.js"></script>
+</body>
+</html>
