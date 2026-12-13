@@ -119,6 +119,8 @@ function create(fetchJSON) {
       case '/fapi/v1/fundingInfo': { const c = await contracts(); return [...c.entries()].map(([symbol, x]) => ({symbol, fundingIntervalHours: x.fundH})); }
       case '/fapi/v1/fundingRate': return fundingHistory(Q.symbol, +(Q.startTime || 0));
       case '/futures/data/openInterestHist': return [];   // Bitget has no public open-interest history
+      // order book snapshot (merged levels): [[price, size], ...] best first
+      case '/fapi/v1/depth': { const b = await call('/api/v2/mix/market/merge-depth', {symbol: Q.symbol, productType: PT, limit: Q.limit || 'max'}); return {bids: (b.bids || []).map(x => [+x[0], +x[1]]), asks: (b.asks || []).map(x => [+x[0], +x[1]]), T: +b.ts || Date.now()}; }
       default: throw new Error('Unsupported futures path ' + p);
     }
   }

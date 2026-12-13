@@ -230,4 +230,97 @@ test('gate data checks: gaps, unclosed candles and illiquid coins are mandatory 
   const gg = E.gateCheck(dg, i - 1, ctx); if (gg) assert.ok(gg.failed.includes('gaps'), 'missing candle detected');
 });
 
+test('order book: depth within 1%, imbalance and market-order slippage match a hand calculation', () => {
+  const book = {bids: [[99.9, 10], [99.5, 20], [98, 100]], asks: [[100.1, 10], [100.5, 20], [103, 100]]};
+  const b = E.bookStats(book, [1000, 5000]);
+  near(b.mid, 100, 1e-12, 'mid'); near(b.spreadBps, 20, 1e-9, 'spread 0.2 / 100');
+  near(b.bid1, 99.9 * 10 + 99.5 * 20, 1e-9, 'bids within 1%'); near(b.ask1, 100.1 * 10 + 100.5 * 20, 1e-9, 'asks within 1%');
+  near(b.imbalance, (b.bid1 - b.ask1) / (b.bid1 + b.ask1), 1e-12, 'imbalance');
+  // $1,000 buy: 1001 available at 100.1 → fills all at 100.1 → 10 bps
+  near(b.buy1000, 10, 1e-9, 'buy slippage');
+  // $5,000 buy: 1001 at 100.1, 2010 at 100.5, 1989 at 103 → average vs mid
+  const q = 1001 / 100.1 + 2010 / 100.5 + 1989 / 103; near(b.buy5000, (5000 / q - 100) / 100 * 1e4, 1e-6, 'walks the book');
+  assert.equal(E.bookStats({bids: [[1, 1]], asks: [[1.1, 1]]}, [1000]).buy1000, null, 'too thin: unknown, never guessed');
+  assert.equal(E.bookStats({bids: [], asks: []}), null);
+});
+const gateFixture = () => { const rows = fx('btcusdt-4h.json').map(r => [...r, r[0] + 144e5 - 1]), d = E.prep(rows, E.TF['4h']); const ctx = {hd: null, reg: null, fng: null, htf: false}; let i = d.n - 2; while (i > d.start && !E.gateCheck(d, i, ctx)) i--; return {rows, d, ctx, i}; };
+test('gate: missing mandatory data is UNAVAILABLE and blocks approval; it is never counted as a pass', () => {
+  const {d, ctx, i} = gateFixture();
+  const good = {quoteVolume: 5e7, spreadBps: 1, minQuoteVolumeUsd: 1e6, maxSpreadBps: 25, now: d.ct[i] + 1000, priceAt: d.ct[i] + 500, book: {bid1: 1e6, ask1: 1e6, imbalance: 0, buy2000: 1, sell2000: 1}};
+  const ok = E.gateCheck(d, i, ctx, good);
+  assert.equal(ok.unavailable.length, 0, 'all inputs present: ' + ok.unavailable);
+  for (const [name, patch, key] of [['spread', {spreadBps: null}, 'spread'], ['book', {book: null}, 'slippage'], ['price time', {priceAt: null}, 'freshPrice'], ['sentiment', {fngRequired: true}, 'fng']]) {
+    const g = E.gateCheck(d, i, ctx, Object.assign({}, good, patch));
+    assert.ok(g.unavailable.includes(key), name + ' → unavailable'); assert.equal(g.mandatoryPass, false, name + ' blocks approval');
+  }
+});
+test('gate: failures of each mandatory input reject (stale price, wide spread, thin volume, slippage, unclosed candle)', () => {
+  const {d, ctx, i} = gateFixture();
+  const base = {quoteVolume: 5e7, spreadBps: 1, minQuoteVolumeUsd: 1e6, maxSpreadBps: 25, now: d.ct[i] + 1000, priceAt: d.ct[i] + 500, book: {bid1: 1e6, ask1: 1e6, imbalance: 0, buy2000: 1, sell2000: 1}};
+  const cases = [['freshPrice', {priceAt: d.ct[i] + 1000 - 10 * 60000}], ['spread', {spreadBps: 40}], ['volume24h', {quoteVolume: 1e5}], ['slippage', {book: {bid1: 1e6, ask1: 1e6, imbalance: 0, buy2000: 40, sell2000: 40}}], ['closed', {now: d.ct[i] - 1}]];
+  for (const [key, patch] of cases) { const g = E.gateCheck(d, i, ctx, Object.assign({}, base, patch)); assert.ok(g.failed.includes(key), key + ' fails'); assert.equal(g.mandatoryPass, false); }
+  const thin = E.gateCheck(d, i, ctx, Object.assign({}, base, {book: {bid1: 1e6, ask1: 1e6, imbalance: 0, buy2000: null, sell2000: null}}));
+  assert.ok(thin.failed.includes('slippage'), 'book too thin to fill $2k = fail');
+});
+test('gate: duplicate candles and inconsistent candle times are caught', () => {
+  const {rows, ctx} = gateFixture();
+  const dup = rows.slice(); dup.splice(300, 0, rows[299].slice()); const dd = E.prep(dup, E.TF['4h']);
+  let i = dd.n - 2; while (i > 305 && !E.gateCheck(dd, i, ctx)) i--;
+  const g = E.gateCheck(dd, i, ctx); if (g && i - 60 <= 300) assert.ok(g.failed.includes('duplicates') || g.failed.includes('gaps'), 'duplicate detected');
+  const bad = rows.map((r, k) => k === rows.length - 5 ? [r[0], r[1], r[2], r[3], r[4], r[5], r[6] + 1000] : r), db = E.prep(bad, E.TF['4h']);
+  let j = db.n - 2; while (j > db.n - 40 && !E.gateCheck(db, j, ctx)) j--;
+  const gb = E.gateCheck(db, j, ctx); if (gb && j >= db.n - 5) assert.ok(gb.failed.includes('timestamps'), 'close-time mismatch detected');
+});
+test('gate property: any mandatory failure or missing input means no approval, over many random inputs (long and short)', () => {
+  // real BTC 4H candles (a downtrend: short candidates) and the same candles mirrored (synthetic test data: long candidates)
+  const real = fx('btcusdt-4h.json').map(r => [...r, r[0] + 144e5 - 1]), K = 2 * Math.max(...real.map(r => r[2]));
+  const mirror = real.map(r => [r[0], K - r[1], K - r[3], K - r[2], K - r[4], r[5], r[6]]);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = a => a[Math.floor(rnd() * a.length)];
+  let longs = 0, shorts = 0;
+  for (const d of [E.prep(real, E.TF['4h']), E.prep(mirror, E.TF['4h'])]) for (let i = d.start; i < d.n - 1; i++) for (let k = 0; k < 6; k++) {
+    const ctx = {hd: pick([1, -1, 0, null]), reg: pick([1, -1, null]), fng: pick([5, 30, 70, null]), htf: rnd() < 0.7};
+    const ex = {quoteVolume: pick([1e5, 5e7]), spreadBps: pick([null, 2, 40]), minQuoteVolumeUsd: 1e6, maxSpreadBps: 25, maxCostR: pick([null, 0.35, 0.01]), now: d.ct[i] + pick([-1, 1000]), priceAt: pick([null, d.ct[i], d.ct[i] - 1e6]), fngRequired: rnd() < 0.5,
+      book: pick([null, {bid1: 1e6, ask1: 1e6, imbalance: 0, buy2000: 3, sell2000: 3}, {bid1: 1e3, ask1: 1e3, imbalance: -0.9, buy2000: 50, sell2000: 50}])};
+    const g = E.gateCheck(d, i, ctx, ex); if (!g) continue;
+    if (g.dir > 0) longs++; else shorts++;
+    const bad = g.checks.some(x => x.mandatory && x.pass !== true);
+    assert.equal(g.mandatoryPass, !bad, 'mandatoryPass must equal "every mandatory check passed"');
+    if (ex.spreadBps === null) assert.equal(g.mandatoryPass, false);
+  }
+  assert.ok(longs > 10 && shorts > 10, `covered ${longs} long and ${shorts} short candidates`);
+});
+
+/* integration: a full scan on fixture data with a fake exchange; checks the verdicts the site publishes */
+{
+  const withCt = (r, ms) => r.map(x => [...x, x[0] + ms - 1]);
+  // cut the real candles right after a 4H breakout candle, so the last closed candle is a gate candidate
+  const all4 = fx('btcusdt-4h.json'), d4 = E.prep(withCt(all4, 144e5), E.TF['4h']);
+  let cutAt = -1; for (let i = d4.n - 3; i > d4.start + 10; i--) if (E.gateCheck(d4, i, {hd: null, reg: null, fng: null, htf: false})) { cutAt = i; break; }
+  assert.ok(cutAt > 0, 'fixture has a breakout candle');
+  const k4 = all4.slice(0, cutAt + 2), k1 = fx('btcusdt-1d.json').filter(r => r[0] + 864e5 <= k4[k4.length - 1][0]), kw = fx('ethusdt-1w.json');
+  const last = k4[k4.length - 1];
+  const mk = (bookOk) => async path => {
+    const [p, q] = path.split('?'), Q = Object.fromEntries(new URLSearchParams(q || ''));
+    if (p === '/fapi/v1/ticker/24hr') return ['BTCUSDT', 'AAAUSDT'].map(s => ({symbol: s, lastPrice: String(last[4]), priceChangePercent: '1', quoteVolume: '50000000', count: 1, closeTime: Date.now() - 1000, openInterest: '1000'}));
+    if (p === '/fapi/v1/ticker/bookTicker') return ['BTCUSDT', 'AAAUSDT'].map(s => ({symbol: s, bidPrice: String(last[4] * 0.9999), askPrice: String(last[4] * 1.0001)}));
+    if (p === '/fapi/v1/klines') return Q.interval === '4h' ? withCt(k4, 144e5) : Q.interval === '1d' ? withCt(k1, 864e5) : withCt(kw, 6048e5);
+    if (p === '/fapi/v1/depth') { if (!bookOk) throw new Error('depth down'); const m = last[4]; return {bids: [[m * 0.9999, 1e3]], asks: [[m * 1.0001, 1e3]]}; }
+    throw new Error('unexpected ' + p);
+  };
+  for (const bookOk of [true, false]) {
+    const sc = await E.scanMarket(mk(bookOk), {market: 'futures', coins: 5, minQuoteVolumeUsd: 1e6, requireSentiment: false, minScore: 60});
+    for (const g of sc.candidates) {
+      const badM = g.checks.some(x => x.mandatory && x.pass !== true);
+      if (g.verdict === 'APPROVED' || g.verdict === 'CONDITIONAL') assert.ok(!badM, 'approved with a failing/missing mandatory check: ' + g.sym + ' ' + JSON.stringify(g.failed));
+      if (!bookOk && !g.failed.length) assert.equal(g.verdict, 'WAITING', 'order book unavailable → WAITING');
+      if (g.failed.length) assert.equal(g.verdict, 'REJECTED');
+    }
+    for (const s of sc.setups) if (s.verdict === 'APPROVED') assert.ok(s.gate && !s.gate.failed.length && !s.gate.unavailable.length);
+    assert.ok(sc.candidates.length >= 1, 'the scan produced gate candidates to check (' + (bookOk ? 'book ok' : 'book down') + ')');
+    if (!bookOk) assert.ok(sc.candidates.some(g => (g.unavailable || []).includes('slippage')), 'missing order book is reported as unavailable');
+    assert.ok(Array.isArray(sc.rows) && sc.rows.length === 2 && sc.rows[0].oiUsd > 0, 'scanner rows with current OI');
+  }
+  n++;
+}
+
 console.log(`Analysis tests passed: ${n}`);

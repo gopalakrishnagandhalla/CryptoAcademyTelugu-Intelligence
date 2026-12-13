@@ -298,3 +298,7 @@ table.bt td,table.bt th{padding:8px 7px;white-space:nowrap}table.bt td small{whi
 .pill.wn{background:rgba(245,166,35,.15);color:var(--warn)}
 table.sortable th.srt{cursor:pointer;user-select:none}table.sortable th.srt:hover{color:var(--ink)}
 @media(max-width:700px){.gates{grid-template-columns:1fr}}
+
+.explain{width:100%}.explain td{padding:4px 2px;font-size:13.5px;border-bottom:1px solid var(--line)}.explain td.r span{font-weight:700;font-size:12.5px}
+.decision{margin:0;font-size:14px}.hist{display:grid;gap:3px;font-size:13px}.hist b{color:var(--ink2);font-weight:600}
+.inspect summary{cursor:pointer;color:var(--acc);font-size:13.5px}.inspect table td{font-size:12.5px;white-space:nowrap}

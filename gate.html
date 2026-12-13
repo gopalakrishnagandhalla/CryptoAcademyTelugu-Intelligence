@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=16">
+<link rel="stylesheet" href="assets/style.css?v=17">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -45,10 +45,10 @@
   <section class="pnl note" style="margin-top:18px"><h2 data-i18n="gt.method">How the gate decides</h2><ul class="method" id="method"></ul></section>
 </div></section></main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=16"></script>
-<script src="assets/engine.js?v=16"></script>
-<script src="assets/i18n.js?v=16"></script>
-<script src="assets/core.js?v=16"></script>
+<script src="assets/bitget.js?v=17"></script>
+<script src="assets/engine.js?v=17"></script>
+<script src="assets/i18n.js?v=17"></script>
+<script src="assets/core.js?v=17"></script>
 <script>
 {
 const {E, TF, S, $, $$, esc, fp, fpct, fR, fusd, dmy, hhmm, ago, t, getScan, getHistory, getBacktest, getJSON} = CAT;
@@ -56,9 +56,13 @@ CAT.boot('gate');
 const LAYERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 let SC = null, flt = '', sortK = 'vol', sortD = -1;
 const kpi = (label, value, sub, tone) => `<div class="kpi"><span>${esc(label)}</span><b class="${tone || ''}">${value}</b><small>${sub || ''}</small></div>`;
-const val = (k, v) => v == null || v === 'n/a' ? 'n/a' : k === 'volume24h' ? fusd(v) : k === 'spread' ? v + ' bps' : k === 'funding' ? (v * 100).toFixed(4) + '%' : k === 'fng' ? 'F&G ' + v : k === 'room' ? v + 'R' : k === 'cost' ? v + 'R' : k === 'relVolume' ? v + '×' : k === 'freshPrice' ? v + 's' : k === 'validated' ? (v >= 0 ? '+' : '') + v + 'R OOS' : String(v);
-const mark = p => p == null ? '<span class="mut">n/a</span>' : p ? '<span class="up">PASS</span>' : '<span class="dn">FAIL</span>';
-const VER = {APPROVED: 'l', CONDITIONAL: 'wn', REJECTED: 's'};
+const num2 = x => typeof x === 'number';
+const val = (k, v) => v == null || v === 'n/a' ? 'n/a' : !num2(v) ? String(v) : k === 'volume24h' || k === 'depth' || k === 'oiNow' ? fusd(v) : k === 'spread' || k === 'slippage' ? v + ' bps' : k === 'funding' ? (v * 100).toFixed(4) + '%' : k === 'fng' ? 'F&G ' + v : k === 'room' || k === 'cost' ? v + 'R' : k === 'netRR' ? '1 : ' + v : k === 'relVolume' ? v + '×' : k === 'freshPrice' ? v + 's' : k === 'validated' ? (v >= 0 ? '+' : '') + v + 'R OOS' : k === 'oiChange' ? (v > 0 ? '+' : '') + v + '% 24h' : k === 'atrStop' || k === 'stopSwing' ? fp(v) : String(v);
+// what each check needs to pass (language-neutral)
+const TH = {ema200: 'trend side', htf: 'same direction', btc: 'same direction', fng: 'long < 55 · short ≥ 20', ema50: 'EMA50 on trend side', structure: 'HH/HL or LH/LL', bos: 'close beyond last swing', sweep: 'sweep in last 5', volume24h: '≥ min volume', spread: '≤ 25 bps', slippage: '$2k order ≤ 15 bps', depth: '≥ $50k each side ±1%', imbalance: 'not ≥ 3:1 against', spreadStable: '≤ 2× normal', relVolume: '≥ 1.2×', adx: '≥ 25', rsi: 'long ≤ 80 · short ≥ 20', macd: 'with the trade', divergence: 'none', funding: 'not crowded', oiNow: 'info', oiChange: 'no crowded OI jump', oiPrice: 'OI not falling into the move', atrStop: '2× ATR', room: '≥ 2R', cost: '≤ cost cap', priceFloor: 'target > 0', netRR: '≥ 1 : 1.5', stopSwing: 'stop beyond swing', validated: 'IS & OOS > 0', closed: 'closed', gaps: '0', duplicates: '0', timestamps: '0', indicators: '0 missing', freshPrice: '< 300s'};
+const mark = p => p == null ? '<span class="mut">UNAVAILABLE</span>' : p ? '<span class="up">PASS</span>' : '<span class="dn">FAIL</span>';
+const VER = {APPROVED: 'l', CONDITIONAL: 'wn', WAITING: 'wn', EXPIRED: '', REJECTED: 's'};
+let BT = null;
 
 async function load() {
   const src = new URLSearchParams(location.search).get('src');
@@ -77,26 +81,57 @@ function paint(H) {
   $('#kpi').innerHTML = kpi(t('gt.k.scanned'), sc.coins ?? '–', esc(t('gt.k.scannedSub', {u: sc.universeSize || sc.coins}))) +
     kpi(t('gt.k.cands'), cs.length, esc(t('gt.k.candsSub', {l: cs.filter(g => g.dir > 0).length, s: cs.filter(g => g.dir < 0).length}))) +
     kpi(t('gt.k.appr'), n('APPROVED'), esc(t('gt.k.apprSub', {c: n('CONDITIONAL')})), n('APPROVED') ? 'up' : '') +
-    kpi(t('gt.k.rej'), n('REJECTED'), esc(t('gt.k.rejSub')), n('REJECTED') ? 'dn' : '') +
+    kpi(t('gt.k.rej'), n('REJECTED'), esc(t('gt.k.rejSub2', {w: n('WAITING'), e: n('EXPIRED')})), n('REJECTED') ? 'dn' : '') +
     kpi(t('gt.k.live'), act, esc(t('gt.k.liveSub'))) +
     kpi(t('gt.k.rec'), open ?? '–', esc(t('gt.k.recSub', {d: done30 ?? '–'})));
   const carried = (sc.rows || []).filter(r => r.from), cf = carried.length ? Math.min(...carried.map(r => r.from)) : null;
   $('#src').textContent = t('gt.src', {time: dmy(sc.t), age: ago(Date.now() - sc.t), kind: sc.scanKind || sc.source || ''}) + (carried.length ? ' · ' + t('gt.carried', {n: carried.length, time: hhmm(cf)}) : '');
-  const order = {APPROVED: 0, CONDITIONAL: 1, REJECTED: 2};
+  const order = {APPROVED: 0, CONDITIONAL: 1, WAITING: 2, EXPIRED: 3, REJECTED: 4};
   $('#gates').innerHTML = cs.length ? cs.slice().sort((a, b) => order[a.verdict] - order[b.verdict] || b.optionalPass - a.optionalPass).map(card).join('') : `<div class="empty">${esc(t('gt.noCand'))}</div>`;
   // rejection analysis
-  const cnt = {}; for (const g of cs) for (const k of g.failed || []) cnt[k] = (cnt[k] || 0) + 1;
+  const cnt = {}; for (const g of cs) for (const k of [...(g.failed || []), ...(g.unavailable || []).map(x => x + ':na')]) cnt[k] = (cnt[k] || 0) + 1;
   const tot = cs.length || 1;
-  $('#why').innerHTML = `<thead><tr><th>${esc(t('gt.check'))}</th><th class="r">${esc(t('gt.cands.n'))}</th><th class="r">%</th></tr></thead><tbody>` + (Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(t('gt.c.' + k))}</td><td class="r num">${v}</td><td class="r num">${Math.round(v / tot * 100)}%</td></tr>`).join('') || `<tr><td class="mut" colspan="3">${esc(t('gt.noRej'))}</td></tr>`) + '</tbody>';
+  $('#why').innerHTML = `<thead><tr><th>${esc(t('gt.check'))}</th><th class="r">${esc(t('gt.cands.n'))}</th><th class="r">%</th></tr></thead><tbody>` + (Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(t('gt.c.' + k.replace(/:na$/, '')))}${/:na$/.test(k) ? ' <small class="mut">(' + esc(t('gt.na')) + ')</small>' : ''}</td><td class="r num">${v}</td><td class="r num">${Math.round(v / tot * 100)}%</td></tr>`).join('') || `<tr><td class="mut" colspan="3">${esc(t('gt.noRej'))}</td></tr>`) + '</tbody>';
   health();
   scanner();
 }
+/* Signal Decision Explainer: one line per layer, the final decision and why; full detail under "Inspect" */
+function layerState(xs) {
+  if (!xs.length) return null;
+  if (xs.some(x => x.mandatory && x.pass === false)) return 'FAIL';
+  if (xs.some(x => x.mandatory && x.pass == null)) return 'UNAVAILABLE';
+  const opt = xs.filter(x => !x.mandatory), known = opt.filter(x => x.pass != null);
+  if (xs.every(x => !x.mandatory) && !known.length) return 'UNAVAILABLE';
+  return known.some(x => x.pass === false) ? 'WEAK' : 'PASS';
+}
+const STATE = {PASS: 'up', FAIL: 'dn', WEAK: 'wn', UNAVAILABLE: 'mut'};
+function history(g) {
+  const c = BT && BT.combos && BT.combos[g.tf + '|' + g.type], o = c && c.oos;
+  let band = null;
+  if (BT && Array.isArray(BT.trades) && g.score != null) {
+    const C = BT.tradeCols, si = C.indexOf('score'), pi = C.indexOf('pnet'), lo = Math.floor(g.score / 10) * 10, hi = lo + 9;
+    const v = BT.trades.filter(r => r[si] >= lo && r[si] <= hi); band = {lo, hi, n: v.length, win: v.length ? v.filter(r => r[pi] > 0).length / v.length : null};
+  }
+  return `<div class="hist"><span><b>${esc(t('gt.q'))}</b> ${g.score != null ? g.score + '/100' : `<small class="mut">${esc(t('gt.noScore'))}</small>`}</span>
+   <span><b>${esc(t('gt.hw'))}</b> ${o && o.n ? `${Math.round((o.posRate ?? 0) * 100)}% · PF ${o.pf == null ? '–' : o.pf.toFixed(2)} · ${fR(o.avgR)} <small class="mut">(${o.n} OOS)</small>` : '–'}</span>
+   <span><b>${esc(t('gt.cal'))}</b> ${band && band.n >= 100 ? `${Math.round(band.win * 100)}% <small class="mut">(${band.lo}–${band.hi}, ${band.n})</small>` : `<small class="mut">${esc(t('gt.calNo', {n: band ? band.n : 0}))}</small>`}</span></div>`;
+}
 function card(g) {
   const by = L => g.checks.filter(x => x.layer === L);
-  return `<article class="gate ${g.verdict.toLowerCase()}"><header><b>${esc(g.sym.replace(/USDT$/, ''))}</b> <span class="tag ${g.dir > 0 ? 'l' : 's'}">${g.dir > 0 ? 'LONG' : 'SHORT'}</span> <span class="mut">${(TF[g.tf] || {}).label || esc(g.tf)} · ${esc(g.type)}</span><span class="pill ${VER[g.verdict]}">${esc(t('gt.v.' + g.verdict))}</span></header>
-   <div class="layers">${LAYERS.map(L => { const xs = by(L); if (!xs.length) return ''; const man = xs.some(x => x.mandatory), bad = xs.some(x => x.mandatory && x.pass === false), weak = xs.some(x => !x.mandatory && x.pass === false);
-     return `<div class="layer ${bad ? 'bad' : weak ? 'weak' : 'ok'}"><span class="ln">${L} · ${esc(t('gt.L.' + L))}${man ? ' <small class="mut">' + esc(t('gt.must')) + '</small>' : ''}</span>${xs.map(x => `<span class="ck"><span>${esc(t('gt.c.' + x.key))}</span><span class="num">${esc(val(x.key, x.value))} ${mark(x.pass)}</span></span>`).join('')}</div>`; }).join('')}</div>
-   <footer>${g.verdict === 'REJECTED' ? `<span class="dn">${esc(t('gt.reason'))}: ${esc(g.failed.map(k => t('gt.c.' + k)).join(', '))}</span>` : g.verdict === 'CONDITIONAL' ? `<span class="wn">${esc(t('gt.cond', {s: g.score, m: SC.minScore || 60}))}</span>` : `<span class="up">${esc(t('gt.appr', {s: g.score}))}</span>`} <span class="mut">· ${esc(t('gt.opt', {p: g.optionalPass, n: g.optionalTotal}))} · ${esc(t('gt.tgt', {r: g.tpR}))}</span></footer></article>`;
+  const rows = LAYERS.map(L => { const st = layerState(by(L)); return st ? `<tr><td>${L} · ${esc(t('gt.L.' + L))}</td><td class="r"><span class="${STATE[st]}">${st}</span></td></tr>` : ''; }).join('');
+  const reason = g.verdict === 'REJECTED' ? `<span class="dn">${esc(t('gt.reason'))}: ${esc(g.failed.map(k => t('gt.c.' + k)).join(', '))}</span>`
+    : g.verdict === 'WAITING' ? `<span class="wn">${esc(t('gt.waiting'))}: ${esc((g.unavailable || []).map(k => t('gt.c.' + k)).join(', '))}</span>`
+    : g.verdict === 'EXPIRED' ? `<span class="mut">${esc(t('gt.expired'))}</span>`
+    : g.verdict === 'CONDITIONAL' ? `<span class="wn">${esc(t('gt.cond', {s: g.score, m: SC.minScore || 60}))}</span>` : `<span class="up">${esc(t('gt.appr', {s: g.score}))}</span>`;
+  const detail = LAYERS.map(L => by(L).map(x => `<tr><td>${L}</td><td>${esc(t('gt.c.' + x.key))}</td><td class="num">${esc(val(x.key, x.value))}</td><td class="mut">${esc(TH[x.key] || '')}</td><td>${mark(x.pass)}</td><td class="mut">${esc(t(x.mandatory ? 'gt.must' : 'gt.optional'))}</td></tr>`).join('')).join('');
+  return `<article class="gate ${g.verdict.toLowerCase()}"><header><b>${esc(g.sym.replace(/USDT$/, ''))}</b> <span class="tag ${g.dir > 0 ? 'l' : 's'}">${g.dir > 0 ? 'LONG' : 'SHORT'}</span> <span class="mut">${(TF[g.tf] || {}).label || esc(g.tf)} · ${esc(g.type)}${g.age ? ' · ' + esc(t('gt.age', {n: g.age})) : ''}</span><span class="pill ${VER[g.verdict]}">${esc(t('gt.v.' + g.verdict))}</span></header>
+   <table class="explain"><tbody>${rows}</tbody></table>
+   <p class="decision"><b>${esc(t('gt.final'))}: ${esc(t('gt.v.' + g.verdict))}</b><br>${reason}</p>
+   ${history(g)}
+   <details class="inspect"><summary>${esc(t('gt.inspect'))}</summary>
+    <div class="scroll"><table class="bt"><thead><tr><th></th><th>${esc(t('gt.check'))}</th><th>${esc(t('gt.value'))}</th><th>${esc(t('gt.needs'))}</th><th>${esc(t('gt.result'))}</th><th></th></tr></thead><tbody>${detail}</tbody></table></div>
+    <p class="mut" style="font-size:13px;margin:8px 0 0">${esc(t('gt.srcs', {candle: dmy(g.t), scan: dmy(SC.t)}))}${g.book ? ' · ' + esc(t('gt.bookSnap', {b: fusd(g.book.bid1), a: fusd(g.book.ask1)})) : ''} · ${esc(t('gt.levels', {e: fp(g.entry), s: g.sl != null ? fp(g.sl) : '–', r: g.tpR}))}</p>
+   </details></article>`;
 }
 async function health() {
   const sc = SC, bt = await getBacktest(), age = Date.now() - sc.t, row = (k, ok, v) => `<tr><td>${esc(t(k))}</td><td>${ok == null ? '<span class="mut">n/a</span>' : ok ? '<span class="up">OK</span>' : '<span class="dn">' + esc(t('gt.h.check')) + '</span>'}</td><td class="mut">${v}</td></tr>`;
@@ -120,12 +155,12 @@ function scanner() {
   const atrs = R.map(r => r.atrPct).filter(x => x != null).sort((a, b) => a - b), aLo = atrs[Math.floor(atrs.length * 0.2)] ?? 0, aHi = atrs[Math.floor(atrs.length * 0.8)] ?? 99;
   const F = {up: r => r.t4h > 0, down: r => r.t4h < 0, trend: r => r.adx >= 25, range: r => r.adx != null && r.adx < 20, hivol: r => r.vol >= v80, hivola: r => r.atrPct >= aHi, lovola: r => r.atrPct != null && r.atrPct <= aLo, cand: r => !!r.setup};
   let list = R.filter(r => (!flt || F[flt](r)) && (!q || r.sym.includes(q)));
-  const key = {sym: r => r.sym, price: r => r.price, chg: r => r.chg, vol: r => r.vol, spread: r => r.spreadBps ?? 1e9, trend: r => r.t4h * 2 + r.t1d, rsi: r => r.rsi ?? -1, adx: r => r.adx ?? -1, atr: r => r.atrPct ?? -1, fund: r => r.funding ?? -1, setup: r => r.setup ? ({APPROVED: 3, CONDITIONAL: 2, REJECTED: 1})[r.setup.verdict] : 0}[sortK];
+  const key = {sym: r => r.sym, price: r => r.price, chg: r => r.chg, vol: r => r.vol, spread: r => r.spreadBps ?? 1e9, trend: r => r.t4h * 2 + r.t1d, rsi: r => r.rsi ?? -1, adx: r => r.adx ?? -1, atr: r => r.atrPct ?? -1, fund: r => r.funding ?? -1, oi: r => r.oiUsd ?? -1, setup: r => r.setup ? ({APPROVED: 3, CONDITIONAL: 2, REJECTED: 1})[r.setup.verdict] : 0}[sortK];
   list.sort((a, b) => { const x = key(a), y = key(b); return (x > y ? 1 : x < y ? -1 : 0) * sortD; });
   const tr = v => v > 0 ? '<span class="up">▲</span>' : v < 0 ? '<span class="dn">▼</span>' : '<span class="mut">–</span>';
   const H = [['sym', 'gt.t.sym'], ['price', 'gt.t.price'], ['chg', '24h'], ['vol', 'gt.t.vol'], ['spread', 'gt.t.spread'], ['trend', 'gt.t.trend'], ['rsi', 'RSI'], ['adx', 'ADX'], ['atr', 'ATR %'], ['fund', 'gt.t.fund'], ['oi', 'gt.t.oi'], ['setup', 'gt.t.setup']];
-  $('#scan').innerHTML = `<thead><tr>${H.map(([k, l]) => `<th class="${k === 'sym' || k === 'setup' ? '' : 'r'}${k === 'oi' ? '' : ' srt'}" data-k="${k}">${esc(l.startsWith('gt.') ? t(l) : l)}${sortK === k ? (sortD > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>` +
-    (list.slice(0, 300).map(r => `<tr><td><b>${esc(r.sym.replace(/USDT$/, ''))}</b></td><td class="r num">${fp(r.price)}</td><td class="r num ${r.chg > 0 ? 'up' : r.chg < 0 ? 'dn' : ''}">${fpct(r.chg)}</td><td class="r num">${fusd(r.vol)}</td><td class="r num ${r.spreadBps > 25 ? 'dn' : ''}">${r.spreadBps == null ? 'n/a' : r.spreadBps}</td><td class="r">${tr(r.t4h)} ${tr(r.t1d)}</td><td class="r num">${r.rsi ?? '–'}</td><td class="r num">${r.adx ?? '–'}</td><td class="r num">${r.atrPct ?? '–'}</td><td class="r num">${r.funding == null ? 'n/a' : (r.funding * 100).toFixed(4) + '%'}</td><td class="r mut">n/a</td><td>${r.setup ? `<span class="tag ${r.setup.dir > 0 ? 'l' : 's'}">${r.setup.dir > 0 ? 'L' : 'S'}</span> ${(TF[r.setup.tf] || {}).label || ''} <span class="pill ${VER[r.setup.verdict]}">${esc(t('gt.v.' + r.setup.verdict))}</span> <small class="mut">${r.setup.rr}R</small>` : ''}</td></tr>`).join('') || `<tr><td colspan="12" class="mut">${esc(t('gt.noRows'))}</td></tr>`) + '</tbody>';
+  $('#scan').innerHTML = `<thead><tr>${H.map(([k, l]) => `<th class="${k === 'sym' || k === 'setup' ? '' : 'r'} srt" data-k="${k}">${esc(l.startsWith('gt.') ? t(l) : l)}${sortK === k ? (sortD > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>` +
+    (list.slice(0, 300).map(r => `<tr><td><b>${esc(r.sym.replace(/USDT$/, ''))}</b></td><td class="r num">${fp(r.price)}</td><td class="r num ${r.chg > 0 ? 'up' : r.chg < 0 ? 'dn' : ''}">${fpct(r.chg)}</td><td class="r num">${fusd(r.vol)}</td><td class="r num ${r.spreadBps > 25 ? 'dn' : ''}">${r.spreadBps == null ? 'n/a' : r.spreadBps}</td><td class="r">${tr(r.t4h)} ${tr(r.t1d)}</td><td class="r num">${r.rsi ?? '–'}</td><td class="r num">${r.adx ?? '–'}</td><td class="r num">${r.atrPct ?? '–'}</td><td class="r num">${r.funding == null ? 'n/a' : (r.funding * 100).toFixed(4) + '%'}</td><td class="r num">${r.oiUsd ? fusd(r.oiUsd) : 'n/a'}<br><small class="${r.oiChg24 == null ? 'mut' : r.oiChg24 > 0 ? 'up' : 'dn'}">${r.oiChg24 == null ? esc(t('gt.collect', {h: r.oiHours || 0})) : (r.oiChg24 > 0 ? '+' : '') + r.oiChg24 + '%'}</small></td><td>${r.setup ? `<span class="tag ${r.setup.dir > 0 ? 'l' : 's'}">${r.setup.dir > 0 ? 'L' : 'S'}</span> ${(TF[r.setup.tf] || {}).label || ''} <span class="pill ${VER[r.setup.verdict]}">${esc(t('gt.v.' + r.setup.verdict))}</span> <small class="mut">${r.setup.rr}R</small>` : ''}</td></tr>`).join('') || `<tr><td colspan="12" class="mut">${esc(t('gt.noRows'))}</td></tr>`) + '</tbody>';
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('#flt button'); if (b) { flt = b.dataset.f; for (const x of $$('#flt button')) x.setAttribute('aria-pressed', String(x === b)); scanner(); return; }
@@ -137,6 +172,7 @@ $('#method').innerHTML = ['gt.m1', 'gt.m2', 'gt.m3', 'gt.m4', 'gt.m5', 'gt.m6'].
   try { SC = await load(); } catch (e) { SC = null; }
   if (!SC) { $('#gates').innerHTML = `<div class="empty">${esc(t('gt.noData'))}</div>`; return; }
   let H = null; try { H = await getHistory(); } catch (e) {}
+  try { BT = await getBacktest(); } catch (e) {}
   paint(H);
   setInterval(health, 15000);
 })();

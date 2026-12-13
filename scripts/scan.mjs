@@ -91,7 +91,7 @@ async function main() {
     allow: allowSet ? sym => allowSet.has(sym) : null,
     maxSpreadBps: CFG.liquidity?.maxSpreadBps,
     requireLiveBook: CFG.liquidity?.requireLiveBook,
-    minScore: CFG.minScoreToRecord,
+    minScore: CFG.minScoreToRecord, requireSentiment: true,
     onProg: (d, n) => { if (d % 25 === 0) log(`coins ${d}/${n}`); }
   });
   log(`scanned ${scan.coins} coins: ${scan.setups.length} setups, ${scan.blocked.length} blocked by filters`);
@@ -112,6 +112,36 @@ async function main() {
     for (const sym of scan.syms) if (livePrices[sym] > 0) scan.prices[sym] = livePrices[sym];
   } catch (e) { log('fresh ticker-price snapshot unavailable; no new records this run:', e.message); }
   try { await E.applyDerivs(scan, get); log('funding / OI applied'); } catch (e) { log('futures funding/OI unavailable:', e.message); scan.derivs = false; }
+  /* our own open-interest and spread history: Bitget publishes no OI history, so every run keeps one sample per
+     coin per hour (26 h kept). The 24 h OI change and the spread's normal level come only from these real
+     observations; until a coin has a sample from about a day ago its OI change stays unavailable. */
+  const mh = readJSON(join(PREV, 'market-hist.json'), {syms: {}});
+  for (const r of scan.rows || []) {
+    if (r.from) continue;   // carried from the last full scan: not a new observation
+    const h = mh.syms[r.sym] = (mh.syms[r.sym] || []).filter(x => x[0] > now - 26 * 36e5);
+    if (!h.length || now - h[h.length - 1][0] >= 55 * 60000) h.push([now, r.oiUsd ?? null, r.spreadBps ?? null, r.price]);
+    const old = h.filter(x => x[0] <= now - 20 * 36e5 && x[0] >= now - 28 * 36e5 && x[1] > 0)[0];
+    r.oiChg24 = old && r.oiUsd ? +((r.oiUsd / old[1] - 1) * 100).toFixed(1) : null;
+    r.pxChg24 = old && old[3] ? +((r.price / old[3] - 1) * 100).toFixed(2) : null;
+    const sp = h.map(x => x[2]).filter(x => x != null).sort((a, b) => a - b);
+    r.spreadMed = sp.length >= 6 ? sp[Math.floor(sp.length / 2)] : null;
+    r.oiHours = h.length ? Math.round((now - h[0][0]) / 36e5) : 0;
+  }
+  for (const k of Object.keys(mh.syms)) if (!mh.syms[k].some(x => x[0] > now - 26 * 36e5)) delete mh.syms[k];
+  mh.t = now;
+  // gate evidence from that history (optional: it never decides alone)
+  for (const g of scan.candidates || []) {
+    const r = (scan.rows || []).find(x => x.sym === g.sym); if (!r || g.checks.some(x => x.key === 'oiChange')) continue;
+    const crowded = g.checks.find(x => x.key === 'funding' && x.pass === false);
+    g.checks.push({layer: 'E', key: 'oiNow', mandatory: false, pass: r.oiUsd ? true : null, value: r.oiUsd || 'n/a'});
+    g.checks.push({layer: 'E', key: 'oiChange', mandatory: false, pass: r.oiChg24 == null ? null : !(crowded && r.oiChg24 > E.CONF.oiJump), value: r.oiChg24 == null ? `collecting (${r.oiHours}h of 24h)` : r.oiChg24});
+    // price and OI together: rising OI with the move = new positions behind it; falling OI = mostly closing positions
+    g.checks.push({layer: 'E', key: 'oiPrice', mandatory: false, pass: r.oiChg24 == null || r.pxChg24 == null ? null : !(r.pxChg24 * g.dir > 0 && r.oiChg24 < -5), value: r.oiChg24 == null ? 'n/a' : `price ${r.pxChg24 > 0 ? '+' : ''}${r.pxChg24}% · OI ${r.oiChg24 > 0 ? '+' : ''}${r.oiChg24}%`});
+    const sp = g.checks.find(x => x.key === 'spread');
+    g.checks.push({layer: 'C', key: 'spreadStable', mandatory: false, pass: r.spreadMed == null || !sp || typeof sp.value !== 'number' ? null : sp.value <= Math.max(2 * r.spreadMed, r.spreadMed + 5), value: r.spreadMed == null ? 'collecting' : 'median ' + r.spreadMed + ' bps'});
+    g.optionalTotal = g.checks.filter(x => !x.mandatory && x.pass != null).length; g.optionalPass = g.checks.filter(x => !x.mandatory && x.pass).length;
+  }
+
   let events = [];
   try { events = E.parseFF(await getJSON('https://nfs.faireconomy.media/ff_calendar_thisweek.json')); } catch (e) { log('calendar unavailable:', e.message); }
   for (const e of readJSON(join(here, '..', 'data', 'events.json'), [])) { const t = Date.parse(e.time); if (isFinite(t)) events.push({title: e.title, time: t, impact: 'High'}); }
@@ -123,6 +153,7 @@ async function main() {
   const known = new Set(hist.records.map(r => r.id)), fresh = [];
   for (const s of scan.setups) {
     if (s.status !== 'active' || s.tradeable !== true || s.age > 1 || s.paused || s.score < CFG.minScoreToRecord || known.has(s.id)) continue;
+    if (s.verdict !== 'APPROVED') continue;   // only setups the Intelligence Gate approved are published
     if (bt && s.valid === false && !CFG.recordUnvalidated) continue;
     const p = +livePrices[s.sym], R = (p - s.sl) * s.dir;
     if (!(p > 0 && R > 0) || R > 4 * s.atr || (p - s.entry) * s.dir > E.CONF.entryTolR * s.R) continue;
@@ -194,6 +225,7 @@ async function main() {
     chg: Object.fromEntries(scan.syms.map(s => [s, scan.chg[s]])), prices: Object.fromEntries(scan.syms.map(s => [s, scan.prices[s]]))};
   writeFileSync(join(OUT, 'latest.json'), JSON.stringify(latest));
   hist.t = now; writeFileSync(join(OUT, 'history.json'), JSON.stringify(hist));
+  writeFileSync(join(OUT, 'market-hist.json'), JSON.stringify(mh));
   if (existsSync(join(PREV, 'backtest.json'))) copyFileSync(join(PREV, 'backtest.json'), join(OUT, 'backtest.json'));
   log('done');
 }

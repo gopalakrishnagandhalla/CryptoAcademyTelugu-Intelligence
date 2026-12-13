@@ -196,6 +196,8 @@ async function main() {
     const span = Math.max(1, ...tfs.map(tf => (now - win[tf]) / (30.44 * DAY)));
     research.push({id: st.id, name: st.name, rule: st.rule, tfs, coins: coinsUsed.size, all: stats(tr), is: j.is, oos: j.oos, byTf: byTfR, passed,
       avgTargetR: tr.length ? +(tr.reduce((a, t) => a + (t.rr || E.CONF.rr), 0) / tr.length).toFixed(2) : null,
+      byRegime: Object.fromEntries(['bull', 'bear', 'sideways'].map(k => [k, stats(tr.filter(t => regimeAt(t.t) === k))])),
+      enoughOos: (j.oos.n || 0) >= 100,
       tradesPerMonth: +(tr.length / span).toFixed(1),
       beatsBaselineOos: passed && (j.oos.avgR || 0) > (signalJudge.oos.avgR || 0)});
   }
