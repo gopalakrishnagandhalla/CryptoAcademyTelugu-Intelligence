@@ -95,6 +95,13 @@ async function main() {
     onProg: (d, n) => { if (d % 25 === 0) log(`coins ${d}/${n}`); }
   });
   log(`scanned ${scan.coins} coins: ${scan.setups.length} setups, ${scan.blocked.length} blocked by filters`);
+  /* quick scans cover the top coins only: keep the last full scan's scanner rows for the others, and their gate
+     candidates while they still belong to the current closed candle (a newer candle needs a fresh check) */
+  if (!full && prevLatest) {
+    const seen = new Set(scan.syms), lastClose = {'4h': Math.floor(now / 144e5) * 144e5 - 1, '1d': Math.floor(now / 864e5) * 864e5 - 1};
+    scan.rows = (scan.rows || []).concat((prevLatest.rows || []).filter(r => !seen.has(r.sym)).map(r => Object.assign({}, r, {from: r.from || prevLatest.fullScanAt || prevLatest.t})));
+    scan.candidates = (scan.candidates || []).concat((prevLatest.candidates || []).filter(g => !seen.has(g.sym) && g.t === lastClose[g.tf]));
+  }
   { const v = {}; for (const g of scan.candidates || []) v[g.verdict] = (v[g.verdict] || 0) + 1; log(`gate: ${(scan.candidates || []).length} candidates`, JSON.stringify(v)); }
   const livePrices = {};
   try {

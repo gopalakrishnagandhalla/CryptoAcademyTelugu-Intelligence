@@ -80,7 +80,8 @@ function paint(H) {
     kpi(t('gt.k.rej'), n('REJECTED'), esc(t('gt.k.rejSub')), n('REJECTED') ? 'dn' : '') +
     kpi(t('gt.k.live'), act, esc(t('gt.k.liveSub'))) +
     kpi(t('gt.k.rec'), open ?? '–', esc(t('gt.k.recSub', {d: done30 ?? '–'})));
-  $('#src').textContent = t('gt.src', {time: dmy(sc.t), age: ago(Date.now() - sc.t), kind: sc.scanKind || sc.source || ''});
+  const carried = (sc.rows || []).filter(r => r.from), cf = carried.length ? Math.min(...carried.map(r => r.from)) : null;
+  $('#src').textContent = t('gt.src', {time: dmy(sc.t), age: ago(Date.now() - sc.t), kind: sc.scanKind || sc.source || ''}) + (carried.length ? ' · ' + t('gt.carried', {n: carried.length, time: hhmm(cf)}) : '');
   const order = {APPROVED: 0, CONDITIONAL: 1, REJECTED: 2};
   $('#gates').innerHTML = cs.length ? cs.slice().sort((a, b) => order[a.verdict] - order[b.verdict] || b.optionalPass - a.optionalPass).map(card).join('') : `<div class="empty">${esc(t('gt.noCand'))}</div>`;
   // rejection analysis
