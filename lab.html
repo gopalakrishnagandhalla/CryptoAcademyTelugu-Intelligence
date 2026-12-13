@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=19">
+<link rel="stylesheet" href="assets/style.css?v=20">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -66,11 +66,11 @@
   <section class="pnl note" style="margin-top:18px"><h2 data-i18n="lab.read">How to read this</h2><ul class="method" id="readme"></ul></section>
 </div></section></main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=19"></script>
-<script src="assets/engine.js?v=19"></script>
-<script src="assets/analysis.js?v=19"></script>
-<script src="assets/i18n.js?v=19"></script>
-<script src="assets/core.js?v=19"></script>
+<script src="assets/bitget.js?v=20"></script>
+<script src="assets/engine.js?v=20"></script>
+<script src="assets/analysis.js?v=20"></script>
+<script src="assets/i18n.js?v=20"></script>
+<script src="assets/core.js?v=20"></script>
 <script>
 {
 const {E, $, $$, esc, fR, fpct, dmy, t, getJSON} = CAT, A = window.CATAnalysis;
@@ -167,12 +167,17 @@ function paintStatic() {
   if (!R) { $('#research').innerHTML = `<p class="mut">${esc(t('lab.nextRun'))}</p>`; }
   else {
     const reg = o => o ? ['bull', 'bear', 'sideways'].map(k => { const x = o[k]; return x && x.n ? `<small class="${x.avgR > 0 ? 'up' : 'dn'}">${esc(REG(k))} ${fR(x.avgR)} (${x.n})</small>` : `<small class="mut">${esc(REG(k))} –</small>`; }).join('<br>') : '<small class="mut">–</small>';
+    // stability across daily runs: how often a rule passed and the range of its out-of-sample result
+    const HI = Array.isArray(R.history) ? R.history : [];
+    const stab = id => { const xs = HI.map(h => id ? h.rules && h.rules[id] : h.baseline).filter(x => x && x.n); if (xs.length < 2) return `<small class="mut">${esc(t('lab.stabFew', {n: xs.length}))}</small>`;
+      const o = xs.map(x => x.oosAvgR).filter(v => v != null), pass = id ? xs.filter(x => x.passed).length : xs.length;
+      return `<small>${esc(t('lab.stabRuns', {p: pass, n: xs.length}))}<br><span class="mut">OOS ${fR(Math.min(...o))} … ${fR(Math.max(...o))}</span></small>`; };
     const b = R.baseline || {}, ba = R.baselineAll || {}, cell = s => `<td class="r num">${s.n || 0}</td><td class="r num ${s.avgR > 0 ? 'up' : s.avgR < 0 ? 'dn' : ''}">${s.n ? fR(s.avgR) : '–'}</td>`;
     const extra = (all, tfs, tgt, pm) => `<td>${esc((tfs || ['4h', '1d']).map(x => x.toUpperCase()).join(' '))}</td><td class="r num">${all && all.posRate != null ? pct(all.posRate) : '–'}</td><td class="r num">${tgt ? num(tgt, 1) + 'R' : '3.0R'}</td><td class="r num">${pm ?? '–'}</td>`;
     const LS = R.listings ? Object.entries(R.listings.status).map(([k, v]) => typeof v === 'number' ? k : k + ' ✕').join(', ') : '';
-    $('#research').innerHTML = `<div class="scroll"><table class="bt"><thead><tr><th>${esc(t('lab.rule'))}</th><th>TF</th><th class="r">${esc(t('lab.winRate'))}</th><th class="r">${esc(t('lab.tgt'))}</th><th class="r">${esc(t('lab.perMonth'))}</th><th class="r">IS n</th><th class="r">IS ${esc(t('lab.avgR'))}</th><th class="r">OOS n</th><th class="r">OOS ${esc(t('lab.avgR'))}</th><th class="r">PF</th><th>${esc(t('lab.regimes'))}</th><th>${esc(t('lab.verdict'))}</th></tr></thead><tbody>
-      <tr class="base"><td><b>${esc(t('lab.baseline'))}</b><br><small class="mut">${esc(t('lab.baselineSub'))}</small></td>${extra(ba, null, null, R.baselineTradesPerMonth)}${cell(b.is || {})}${cell(b.oos || {})}<td class="r num">${ba.pf == null ? '–' : num(ba.pf)}</td><td>${reg(BT.byRegime)}</td><td><span class="pill l">${esc(t('lab.live'))}</span></td></tr>
-      ${R.rules.map(r => r.skipped ? `<tr><td><b>${esc(r.name)}</b><br><small class="mut">${esc(r.rule)}</small></td><td colspan="11" class="mut">${esc(t('lab.skipped'))}</td></tr>` : `<tr><td><b>${esc(r.name)}</b><br><small class="mut">${esc(r.rule)}</small></td>${extra(r.all, r.tfs, r.avgTargetR, r.tradesPerMonth)}${cell(r.is)}${cell(r.oos)}<td class="r num">${r.all.pf == null ? '–' : num(r.all.pf)}</td><td>${reg(r.byRegime)}</td><td>${r.enoughOos === false && r.passed ? `<small class="wn">${esc(t('lab.fewOos'))}</small><br>` : ''}${r.passed ? `<span class="pill l">${esc(t(r.beatsBaselineOos ? 'lab.passBeat' : 'lab.pass'))}</span>` : `<span class="pill s">${esc(t('lab.fail'))}</span>`}</td></tr>`).join('')}
+    $('#research').innerHTML = `<div class="scroll"><table class="bt"><thead><tr><th>${esc(t('lab.rule'))}</th><th>TF</th><th class="r">${esc(t('lab.winRate'))}</th><th class="r">${esc(t('lab.tgt'))}</th><th class="r">${esc(t('lab.perMonth'))}</th><th class="r">IS n</th><th class="r">IS ${esc(t('lab.avgR'))}</th><th class="r">OOS n</th><th class="r">OOS ${esc(t('lab.avgR'))}</th><th class="r">PF</th><th>${esc(t('lab.regimes'))}</th><th>${esc(t('lab.stab'))}</th><th>${esc(t('lab.verdict'))}</th></tr></thead><tbody>
+      <tr class="base"><td><b>${esc(t('lab.baseline'))}</b><br><small class="mut">${esc(t('lab.baselineSub'))}</small></td>${extra(ba, null, null, R.baselineTradesPerMonth)}${cell(b.is || {})}${cell(b.oos || {})}<td class="r num">${ba.pf == null ? '–' : num(ba.pf)}</td><td>${reg(BT.byRegime)}</td><td>${stab(null)}</td><td><span class="pill l">${esc(t('lab.live'))}</span></td></tr>
+      ${R.rules.map(r => r.skipped ? `<tr><td><b>${esc(r.name)}</b><br><small class="mut">${esc(r.rule)}</small></td><td colspan="12" class="mut">${esc(t('lab.skipped'))}</td></tr>` : `<tr><td><b>${esc(r.name)}</b><br><small class="mut">${esc(r.rule)}</small></td>${extra(r.all, r.tfs, r.avgTargetR, r.tradesPerMonth)}${cell(r.is)}${cell(r.oos)}<td class="r num">${r.all.pf == null ? '–' : num(r.all.pf)}</td><td>${reg(r.byRegime)}</td><td>${stab(r.id)}</td><td>${r.enoughOos === false && r.passed ? `<small class="wn">${esc(t('lab.fewOos'))}</small><br>` : ''}${r.passed ? `<span class="pill l">${esc(t(r.beatsBaselineOos ? 'lab.passBeat' : 'lab.pass'))}</span>` : `<span class="pill s">${esc(t('lab.fail'))}</span>`}</td></tr>`).join('')}
       </tbody></table></div><p class="mut" style="font-size:13.5px;margin:10px 0 0">${esc(t('lab.research.note', {n: R.minOosTrades}))}${LS ? ' ' + esc(t('lab.listings', {list: LS})) : ''}</p>`;
   }
   $('#readme').innerHTML = ['lab.r1', 'lab.r2', 'lab.r3', 'lab.r4', 'lab.r5'].map(k => `<li>${esc(t(k))}</li>`).join('');

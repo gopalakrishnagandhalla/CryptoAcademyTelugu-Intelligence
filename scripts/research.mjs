@@ -31,6 +31,43 @@ export function strategies(E) {
       rule: 'The rule that was live until 13 December 2026: fixed 3R final target and no room check. Kept to show what the switch to the next-swing-level target changed.',
       sig: (d, i, ctx) => v3(d, i, Object.assign({}, ctx, {fixedR: true}))
     },
+    // ---- BTC dependency: does the BTC daily block help, or should BTC only be context? ----
+    {
+      id: 'v3-no-btc', tfs: ['4h', '1d'],
+      name: 'V3 without the BTC daily block',
+      rule: 'The live V3 rule with the BTC daily trend filter removed (BTC is ignored completely). Everything else unchanged, including the Fear & Greed filter.',
+      sig: (d, i, ctx) => v3(d, i, Object.assign({}, ctx, {reg: null}))
+    },
+    {
+      id: 'v3-rs', tfs: ['4h', '1d'], needsBtc: true,
+      name: 'V3 with relative strength instead of the BTC block',
+      rule: 'The live V3 rule without the BTC daily block; instead the coin must be stronger than BTC over the last 30 candles for a long (weaker for a short). BTC becomes context, not a veto.',
+      sig: (d, i, ctx) => {
+        const s = v3(d, i, Object.assign({}, ctx, {reg: null})); if (!s || !ctx.btcD || i < 31) return null;
+        const B = ctx.btcD; let j = -1, lo = 0, hi = B.n - 1; while (lo <= hi) { const m = (lo + hi) >> 1; if (B.ct[m] <= d.ct[i]) { j = m; lo = m + 1; } else hi = m - 1; }
+        if (j < 31) return null;
+        const coin = d.c[i] / d.c[i - 30] - 1, btc = B.c[j] / B.c[j - 30] - 1;
+        return (coin - btc) * s.dir > 0 ? s : null;
+      }
+    },
+    {
+      id: 'v3-btc-soft', tfs: ['4h', '1d'], needsBtc: true,
+      name: 'V3 with BTC as context: block only a clear opposite BTC trend',
+      rule: 'The live V3 rule, but BTC blocks a long only when BTC daily is clearly bearish (close and EMA50 both below EMA200), and a short only when clearly bullish. When BTC is mixed or sideways, coins trade on their own trend.',
+      sig: (d, i, ctx) => {
+        const s = v3(d, i, Object.assign({}, ctx, {reg: null})); if (!s || !ctx.btc1d) return null;
+        const B = ctx.btc1d; let j = -1, lo = 0, hi = B.n - 1; while (lo <= hi) { const m = (lo + hi) >> 1; if (B.ct[m] <= d.ct[i]) { j = m; lo = m + 1; } else hi = m - 1; }
+        if (j < 0 || isNaN(B.es[j])) return s;
+        const bear = B.c[j] < B.es[j] && B.em[j] < B.es[j], bull = B.c[j] > B.es[j] && B.em[j] > B.es[j];
+        return (s.dir > 0 && bear) || (s.dir < 0 && bull) ? null : s;
+      }
+    },
+    {
+      id: 'v3-no-btc-fng', tfs: ['4h', '1d'],
+      name: 'V3 without BTC block and without the sentiment filter',
+      rule: 'The live V3 rule with both the BTC daily block and the Fear & Greed filter removed: the loosest version of the proposal.',
+      sig: (d, i, ctx) => v3(d, i, Object.assign({}, ctx, {reg: null, fng: null}))
+    },
     {
       id: 'v3-1h', tfs: ['1h'],
       name: 'V3 breakout on 1H',

@@ -187,7 +187,8 @@ async function main() {
       if (st.coin === 'multiListed' && LIST.count(sym.replace(/USDT$/, '')) < minListed) continue;
       for (const tf of tfs) {
         if (!D[tf] || !CTX[sym + tf]) continue; coinsUsed.add(sym);
-        for (const t of E.backtest(D[tf], CTX[sym + tf], E.TF[tf], {fund: FUND[sym], maxCostR: selectedCostR, sig: st.sig})) if (t.t >= win[tf]) tr.push({...t, sym, tf});
+        const ctxFn = st.needsBtc ? (base => i => Object.assign({}, base(i), {btcD: BTC[tf], btc1d: BTC['1d']}))(CTX[sym + tf]) : CTX[sym + tf];
+        for (const t of E.backtest(D[tf], ctxFn, E.TF[tf], {fund: FUND[sym], maxCostR: selectedCostR, sig: st.sig})) if (t.t >= win[tf]) tr.push({...t, sym, tf});
       }
     }
     const j = judge(tr, tfs), byTfR = {};
@@ -240,6 +241,18 @@ async function main() {
       minOosTrades: BT.minOosTrades, rules: research, listings: LIST ? {status: LIST.status, minListed} : null, dataGaps: researchGaps},
     tradeCols, trades
   };
+  /* continuous validation: keep each daily run's per-strategy result (last 60 runs) so a rule is judged on many
+     runs, not one lucky day. The previous history comes from the published report. */
+  let prevHist = [];
+  try {
+    const repo = process.env.GITHUB_REPOSITORY || 'gopalakrishnagandhalla/CryptoAcademyTelugu-Intelligence';
+    const r = await fetch(`https://raw.githubusercontent.com/${repo}/data/backtest.json?t=${now}`);
+    if (r.ok) { const p = await r.json(); if (Array.isArray(p?.research?.history)) prevHist = p.research.history; }
+  } catch (e) { log('previous research history unavailable:', e.message); }
+  const pick = x => x && x.n ? {n: x.n, avgR: x.avgR, pf: x.pf} : {n: 0};
+  out.research.history = prevHist.filter(h => h.t < now - 6 * 36e5).concat([{t: now,
+    baseline: Object.assign(pick(out.research.baselineAll), {oosAvgR: out.research.baseline.oos.avgR ?? null, oosN: out.research.baseline.oos.n || 0}),
+    rules: Object.fromEntries(research.filter(r => !r.skipped).map(r => [r.id, Object.assign(pick(r.all), {oosN: r.oos.n || 0, oosAvgR: r.oos.avgR ?? null, passed: r.passed})]))}]).slice(-60);
   writeFileSync(join(OUT, 'backtest.json'), JSON.stringify(out));
   log(`data quality: ${loadedCoins}/${syms.length} coins; ${Object.keys(FUND).length} funding histories; ${fngRows.length} Fear & Greed observations`);
   log(`done: ${final.length} trades, ${valid.length} in validated rules, filters ${JSON.stringify(enabled)}`);
