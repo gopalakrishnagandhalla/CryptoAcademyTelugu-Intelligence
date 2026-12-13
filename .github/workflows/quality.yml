@@ -29,6 +29,9 @@ jobs:
           node --check scripts/exchange.mjs
           node --check assets/bitget.js
           node --check assets/analysis.js
+          node --check scripts/research.mjs
+          node --check scripts/listings.mjs
+          node --check scripts/coingecko.mjs
       - name: Check every inline JavaScript block in HTML
         run: |
           python - <<'PY'

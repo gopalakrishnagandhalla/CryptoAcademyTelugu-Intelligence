@@ -8,7 +8,7 @@ import {readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync} from '
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {get, getJSON, pickMarket} from './exchange.mjs';
-import {listings} from './listings.mjs';
+import {coingecko} from './coingecko.mjs';
 
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -68,27 +68,26 @@ async function main() {
   const full = process.env.CAT_FULL === '1' || !prevLatest?.fullScanAt || prevLatest.fullScanAt < last4h;
   const extraSyms = full ? [] : [...new Set((prevLatest?.setups || []).filter(s => ['active', 'tp1'].includes(s.status)).map(s => s.sym))];
   log(full ? `full scan: up to ${U.fullCoins || 300} coins` : `quick scan: top ${U.quickCoins || 40} + ${extraSyms.length} coins with setups`);
-  /* coin rule: only coins listed on most major exchanges (checked on every full scan, reused by quick scans for
-     up to a day). If too few exchanges answer, the filter is skipped and latest.json says so. */
-  let listing = prevLatest?.listing && now - prevLatest.listing.at < 864e5 && Array.isArray(prevLatest.listing.allowed) ? prevLatest.listing : null;
-  if (full || !listing) {
+  /* every Bitget USDT-M crypto perpetual with enough volume is scanned; the gate's spread and order-book checks
+     decide what is tradable. CoinGecko adds each coin's name, market-cap rank and market cap (refreshed every
+     12 hours, kept for a day if CoinGecko does not answer). */
+  let cg = prevLatest?.cg && now - prevLatest.cg.at < 864e5 && prevLatest.cg.map ? prevLatest.cg : null;
+  if (!cg || now - cg.at > 12 * 36e5) {
     try {
-      const L = await listings();
-      if (L.answered >= 2) {
-        const minListed = 1 + Math.ceil(0.75 * L.answered), tick = await get(E.PATHS[pm.market].tick);
-        listing = {at: now, minListed, status: L.status, allowed: tick.map(t => t.symbol).filter(sym => /USDT$/.test(sym) && L.count(sym.slice(0, -4)) >= minListed)};
-      } else log('exchange listings: too few exchanges answered', JSON.stringify(L.status));
-    } catch (e) { log('exchange listings failed:', e.message); }
+      const C = await coingecko(), tick = await get(E.PATHS[pm.market].tick);
+      if (C.coins >= 250) {
+        const map = {}; for (const t of tick) if (/USDT$/.test(t.symbol)) { const x = C.lookup(t.symbol.slice(0, -4)); if (x) map[t.symbol] = [x.rank, x.mcap, x.name, x.id]; }
+        cg = {at: now, coins: C.coins, map, error: C.error};
+      } else log('coingecko: too few coins', C.coins, C.error);
+    } catch (e) { log('coingecko failed:', e.message); }
   }
-  const allowSet = listing ? new Set(listing.allowed) : null;
-  log(listing ? `listing filter: ${listing.allowed.length} coins on ${listing.minListed}+ exchanges` : 'listing filter skipped this run');
+  log(cg ? `coingecko: ${Object.keys(cg.map).length} Bitget coins matched (top ${cg.coins} by market cap)` : 'coingecko unavailable this run');
   const scan = await E.scanMarket(get, {
     market: pm.market, fng, keepData: false, concurrency: full ? 8 : 6,
     coins: full ? (U.fullCoins || 300) : (U.quickCoins || 40), extraSyms,
     filters: bt?.filters?.enabled, validation: bt, maxCostR: bt?.maxCostR ?? null,
     minQuoteVolumeUsd: full ? (U.fullMinQuoteVolumeUsd ?? U.minQuoteVolumeUsd) : U.minQuoteVolumeUsd,
     excludedSymbols: CFG.universe?.excludedSymbols,
-    allow: allowSet ? sym => allowSet.has(sym) : null,
     maxSpreadBps: CFG.liquidity?.maxSpreadBps,
     requireLiveBook: CFG.liquidity?.requireLiveBook,
     minScore: CFG.minScoreToRecord, requireSentiment: true, opportunity: (CFG.opportunity || {}).enabled !== false,
@@ -112,6 +111,11 @@ async function main() {
     for (const sym of scan.syms) if (livePrices[sym] > 0) scan.prices[sym] = livePrices[sym];
   } catch (e) { log('fresh ticker-price snapshot unavailable; no new records this run:', e.message); }
   try { await E.applyDerivs(scan, get); log('funding / OI applied'); } catch (e) { log('futures funding/OI unavailable:', e.message); scan.derivs = false; }
+  for (const r of scan.rows || []) { const x = cg && cg.map[r.sym]; r.cgRank = x ? x[0] : null; r.mcap = x ? x[1] : null; r.cgName = x ? x[2] : null; }
+  for (const g of scan.candidates || []) if (!g.checks.some(x => x.key === 'mcap')) {
+    const x = cg && cg.map[g.sym];
+    g.checks.push({layer: 'C', key: 'mcap', mandatory: false, pass: !cg ? null : !!(x && x[1] >= 2e7), value: x ? x[1] : cg ? 'not in CoinGecko top ' + cg.coins : 'n/a'});
+  }
   /* our own open-interest and spread history: Bitget publishes no OI history, so every run keeps one sample per
      coin per hour (26 h kept). The 24 h OI change and the spread's normal level come only from these real
      observations; until a coin has a sample from about a day ago its OI change stays unavailable. */
@@ -274,7 +278,7 @@ async function main() {
   } else log('telegram: no token / chat id set');
 
   /* ---- write ---- */
-  const latest = {t: now, listing: listing ? {at: listing.at, minListed: listing.minListed, status: listing.status, allowed: listing.allowed} : null, fullScanAt: full ? now : prevLatest?.fullScanAt ?? null, universeSize: full ? scan.coins : prevLatest?.universeSize ?? scan.coins, scanKind: full ? 'full' : 'quick', market: scan.market, note: pm.note, coins: scan.coins, syms: scan.syms, setups: scan.setups, blocked: scan.blocked.slice(0, 40), candidates: scan.candidates || [], rows: scan.rows || [], minScore: scan.minScore, mood: scan.mood || null, stats: scan.stats, btc: scan.btc, marketRegime: scan.marketRegime, liquidity: scan.liquidity, maxCostR: scan.maxCostR, derivs: scan.derivs, filters: scan.filters, sentiment: scan.sentiment, validated: bt ? Object.keys(bt.combos).filter(k => bt.combos[k].on) : null, events,
+  const latest = {t: now, cg: cg || null, fullScanAt: full ? now : prevLatest?.fullScanAt ?? null, universeSize: full ? scan.coins : prevLatest?.universeSize ?? scan.coins, scanKind: full ? 'full' : 'quick', market: scan.market, note: pm.note, coins: scan.coins, syms: scan.syms, setups: scan.setups, blocked: scan.blocked.slice(0, 40), candidates: scan.candidates || [], rows: scan.rows || [], minScore: scan.minScore, mood: scan.mood || null, stats: scan.stats, btc: scan.btc, marketRegime: scan.marketRegime, liquidity: scan.liquidity, maxCostR: scan.maxCostR, derivs: scan.derivs, filters: scan.filters, sentiment: scan.sentiment, validated: bt ? Object.keys(bt.combos).filter(k => bt.combos[k].on) : null, events,
     chg: Object.fromEntries(scan.syms.map(s => [s, scan.chg[s]])), prices: Object.fromEntries(scan.syms.map(s => [s, scan.prices[s]]))};
   writeFileSync(join(OUT, 'latest.json'), JSON.stringify(latest));
   hist.t = now; writeFileSync(join(OUT, 'history.json'), JSON.stringify(hist));

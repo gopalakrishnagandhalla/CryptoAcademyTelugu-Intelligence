@@ -9,7 +9,7 @@ import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {get, getJSON, pace, pickMarket} from './exchange.mjs';
 import {strategies, RESEARCH_TFS} from './research.mjs';
-import {listings} from './listings.mjs';
+import {coingecko} from './coingecko.mjs';
 
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -74,11 +74,13 @@ async function main() {
   pace(process.env.CAT_NOPACE ? 0 : market === 'futures' ? 250 : 120);
   const tick = await get(P.tick);
   /* same coin rule as the live scan: only coins listed on most of the exchanges that answer */
-  let LIST = null;
-  try { LIST = await listings(); log('exchange listings', JSON.stringify(LIST.status)); } catch (e) { log('listings failed', e.message); }
-  const minListed = LIST && LIST.answered >= 2 ? 1 + Math.ceil(0.75 * LIST.answered) : null;
-  const allow = minListed == null ? null : sym => LIST.count(sym.replace(/USDT$/, '')) >= minListed;
-  if (minListed == null) log('exchange listings unavailable: coin listing filter skipped in this run');
+  /* same coin rule as the live scan: Bitget USDT-M crypto perpetuals that CoinGecko lists (top 1,500 by market
+     cap); the most traded of them are tested. Without CoinGecko the run uses volume only and says so. */
+  let CG = null;
+  try { CG = await coingecko(); log(`coingecko: ${CG.coins} coins`, CG.error || ''); } catch (e) { log('coingecko failed', e.message); }
+  const cgOk = CG && CG.coins >= 250, LIST = null, minListed = null;
+  const allow = cgOk ? sym => !!CG.lookup(sym.replace(/USDT$/, '')) : null;
+  if (!cgOk) log('coingecko unavailable: coin filter skipped in this run');
   const syms = ['BTCUSDT', ...E.universe(tick, {
     minQuoteVolumeUsd: CFG.universe?.minQuoteVolumeUsd,
     excludedSymbols: CFG.universe?.excludedSymbols,
@@ -223,7 +225,7 @@ async function main() {
       minQuoteVolumeUsd: CFG.universe?.minQuoteVolumeUsd ?? E.CONF.minQuoteVolumeUsd,
       excludedSymbols: CFG.universe?.excludedSymbols || E.CONF.excludedSymbols,
       selectionBasis: 'current 24h quote volume; historical universe survivorship bias remains',
-      listingFilter: minListed == null ? 'unavailable this run' : {minExchanges: minListed, status: LIST.status}
+      coinFilter: cgOk ? {source: 'CoinGecko top ' + CG.coins + ' by market cap', at: CG.at} : 'unavailable this run'
     },
     filters: {enabled, tests},
     maxCostR: selectedCostR,

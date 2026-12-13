@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=22">
+<link rel="stylesheet" href="assets/style.css?v=23">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -39,13 +39,13 @@
 </div></section>
 </main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=22"></script>
-<script src="assets/engine.js?v=22"></script>
-<script src="assets/i18n.js?v=22"></script>
-<script src="assets/core.js?v=22"></script>
+<script src="assets/bitget.js?v=23"></script>
+<script src="assets/engine.js?v=23"></script>
+<script src="assets/i18n.js?v=23"></script>
+<script src="assets/core.js?v=23"></script>
 <script>
 {
-const {CFG, TF, TFS, BASE, $, $$, esc, fp, fR, cls, dmy, hhmm, getScan, getHistory, getBacktest, btOf, t} = CAT;
+const {CFG, TF, TFS, BASE, E, $, $$, esc, fp, fR, cls, dmy, hhmm, getScan, getHistory, getBacktest, btOf, t} = CAT;
 CAT.boot('record');
 let H = null, days = 30, sys = 'v3', BTD = null, trk = 'core';
 // core and opportunity setups are judged apart; older records have no track and belong to core
@@ -84,6 +84,36 @@ function perf(title, rs, key, order, label) {
   return `<div><h3 style="font-size:16px;margin:0 0 6px">${esc(title)}</h3><div class="scroll"><table><thead><tr><th></th><th class="r">${esc(t('rp.closed'))}</th><th class="r">${esc(t('rp.win'))}</th><th class="r">${esc(t('rp.avg'))}</th><th class="r">${esc(t('rp.total'))}</th><th class="r">PF</th></tr></thead><tbody>${keys.map(k => { const v = g[k], tot = v.reduce((a, r) => a + r.r, 0), gp = v.reduce((a, r) => a + Math.max(0, r.r), 0), gl = v.reduce((a, r) => a + Math.max(0, -r.r), 0);
     return `<tr><td>${esc(label ? label(k) : k)}${v.length < 30 ? ` <small class="wn">${esc(t('rp.few'))}</small>` : ''}</td><td class="r num">${v.length}</td><td class="r num">${Math.round(v.filter(r => r.r > 0).length / v.length * 100)}%</td><td class="r num ${cls(tot)}">${fR(tot / v.length)}</td><td class="r num ${cls(tot)}">${fR(tot)}</td><td class="r num">${gl ? (gp / gl).toFixed(2) : '–'}</td></tr>`; }).join('')}</tbody></table></div></div>`;
 }
+/* open trades: where price is now in R (live Bitget prices, refreshed every 30 s) and when the server last checked */
+let PX = {};
+async function livePrices() { try { const rows = await CAT.bget('/fapi/v1/ticker/price'); PX = Object.fromEntries(rows.map(x => [x.symbol, +x.price])); } catch (e) {} }
+function liveCell(r) {
+  if (!['open', 'tp1'].includes(r.status)) return '';
+  const p = PX[r.sym], now = p && r.R > 0 ? (p - r.entry) * r.dir / r.R : null, chk = r.lastMonitoredAt ? CAT.ago(Date.now() - r.lastMonitoredAt) : null;
+  return `<br><small class="${now == null ? 'mut' : now >= 0 ? 'up' : 'dn'}">${esc(t('rv.now'))} ${now == null ? '–' : fR(now)}</small>${chk ? `<br><small class="mut">${esc(t('rv.checked', {a: chk}))}</small>` : ''}`;
+}
+/* independent check: replay the trade on Bitget 1-minute candles in this browser, from the moment it was published,
+   with the same rules, and compare with what the server recorded */
+async function verify(id, el) {
+  const r0 = H.records.find(x => x.id === id); if (!r0) return;
+  el.textContent = t('rv.loading'); el.className = 'vres mut';
+  try {
+    const rec = Object.assign({}, r0, {status: 'open', monitorState: null, lastMonitoredAt: 0, tp1Hit: false, r: undefined, rFull: undefined, fullRes: undefined, closedAt: undefined});
+    const end = Math.min(Date.now(), (r0.closedAt || Date.now()) + 60000, +r0.rec + TF[r0.tf].hold * TF[r0.tf].ms + 60000);
+    let cursor = Math.ceil(r0.rec / 60000) * 60000, raw = [];
+    for (let page = 0; page < 40 && cursor < end; page++) {
+      const b = await CAT.bget(`/fapi/v1/klines?symbol=${r0.sym}&interval=1m&startTime=${cursor}&limit=1000`);
+      if (!Array.isArray(b) || !b.length) break;
+      raw.push(...b); const next = +b[b.length - 1][6] + 1; if (next <= cursor) break; cursor = next;
+    }
+    const res = E.resolveIntrabarRecord(rec, raw.filter(k => +k[6] <= end), Date.now());
+    const mine = res.plan ? res.plan.status : res.part ? 'tp1' : 'open', mineR = res.plan ? +res.plan.r : null;
+    const same = mine === r0.status && (mineR == null || r0.r == null || Math.abs(mineR - r0.r) < 0.02);
+    el.textContent = same ? '✓ ' + t('rv.ok', {n: raw.length}) : '✗ ' + t('rv.diff', {a: STATUS[mine] || mine, b: mineR == null ? '' : fR(mineR)});
+    el.className = 'vres ' + (same ? 'up' : 'wn');
+  } catch (e) { el.textContent = t('rv.fail'); el.className = 'vres dn'; }
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-verify]'); if (b) { const el = b.parentElement.querySelector('.vres'); verify(b.dataset.verify, el); } });
 function renderLive() {
   const el = $('#live');
   if (!CFG.dataUrl) { el.innerHTML = '<div class="empty">The live record starts once the server is set up (see SETUP-GUIDE).</div>'; return; }
@@ -105,8 +135,8 @@ function renderLive() {
   ${curve(pts, 'cumulative result, plan')}
   <div class="earn" style="margin-bottom:18px">${perf(t('rp.byTier'), closed, r => CAT.tierOf(r.score).k, ['high', 'watch', 'early'], k => CAT.TIERS.find(x => x.k === k).icon + ' ' + t('tier.' + k))}${perf(t('rp.byTf'), closed, r => r.tf, ['1h', '4h', '1d', '1w'], k => (TF[k] || {}).label || k)}${perf(t('rp.bySide'), closed, r => r.dir > 0 ? 'long' : 'short', ['long', 'short'], k => k === 'long' ? 'LONG' : 'SHORT')}${trk === 'all' ? perf(t('rp.byTrack'), closed, r => r.track === 'opp' ? 'opp' : 'core', ['core', 'opp'], k => t('trk.' + k)) : ''}</div>
   <div class="earn" style="margin-bottom:18px">${groupTable('By strategy', closed, r => r.type, 'Strategy')}${groupTable('By coin', closed, r => r.sym.replace(/USDT$/, ''), 'Coin')}</div>
-  <div class="scroll"><table class="stack"><thead><tr><th>Published</th><th>Coin</th><th>Setup</th><th class="r">Entry</th><th class="r">Stop</th><th class="r">TP1</th><th class="r">TP2</th><th>Status</th><th class="r">Plan</th><th class="r">All at 3R</th></tr></thead><tbody>
-  ${recs.slice().reverse().slice(0, 150).map(r => `<tr><td class="num">${dmy(r.rec)}</td><td><b>${esc(r.sym.replace(/USDT$/, ''))}</b> <span class="tag ${r.dir > 0 ? 'l' : 's'}">${r.dir > 0 ? 'LONG' : 'SHORT'}</span></td><td>${esc(r.type)} · ${TF[r.tf].label}${r.track === 'opp' ? ' 🟡' : ''}</td><td class="r num">${fp(r.entry)}</td><td class="r num">${fp(r.sl)}</td><td class="r num">${fp(r.tp1 ?? r.entry + r.dir * 1.5 * r.R)}</td><td class="r num">${fp(r.tp2)}</td><td><span class="pill ${r.status}">${STATUS[r.status] || esc(r.status)}</span></td><td class="r num ${cls(r.r)}">${r.r != null ? fR(r.r) : ''}</td><td class="r num ${cls(r.rFull)}">${r.rFull != null ? fR(r.rFull) : ''}</td></tr>`).join('') || '<tr><td colspan="10" class="mut">No setups in this period yet.</td></tr>'}
+  <div class="scroll"><table class="stack"><thead><tr><th>Published</th><th>Coin</th><th>Setup</th><th class="r">Entry</th><th class="r">Stop</th><th class="r">TP1</th><th class="r">TP2</th><th>Status</th><th class="r">Plan</th><th class="r">All at TP2</th><th>${esc(t('rv.col'))}</th></tr></thead><tbody>
+  ${recs.slice().reverse().slice(0, 150).map(r => `<tr><td class="num">${dmy(r.rec)}</td><td><b>${esc(r.sym.replace(/USDT$/, ''))}</b> <span class="tag ${r.dir > 0 ? 'l' : 's'}">${r.dir > 0 ? 'LONG' : 'SHORT'}</span></td><td>${esc(r.type)} · ${TF[r.tf].label}${r.track === 'opp' ? ' 🟡' : ''}</td><td class="r num">${fp(r.entry)}</td><td class="r num">${fp(r.sl)}</td><td class="r num">${fp(r.tp1 ?? r.entry + r.dir * 1.5 * r.R)}</td><td class="r num">${fp(r.tp2)}</td><td><span class="pill ${r.status}">${STATUS[r.status] || esc(r.status)}</span>${liveCell(r)}</td><td class="r num ${cls(r.r)}">${r.r != null ? fR(r.r) : ''}</td><td class="r num ${cls(r.rFull)}">${r.rFull != null ? fR(r.rFull) : ''}</td><td><button type="button" class="vbtn" data-verify="${esc(r.id)}">${esc(t('rv.btn'))}</button><span class="vres" data-vres="${esc(r.id)}"></span></td></tr>`).join('') || '<tr><td colspan="11" class="mut">No setups in this period yet.</td></tr>'}
   </tbody></table></div>`;
 }
 function sRow(label, s) { return s && s.n ? `<tr><td>${esc(label)}</td><td class="r num">${s.n}</td><td class="r num">${pct(s.hit3R)} <small class="mut">(${pct(s.hit3Rci[0])}–${pct(s.hit3Rci[1])})</small></td><td class="r num ${cls(s.avgR)}">${fR(s.avgR)} <small class="mut">(${fR(s.avgRci[0])} to ${fR(s.avgRci[1])})</small></td><td class="r num">${s.pf ?? '–'}</td><td class="r num dn">-${s.maxDD}R</td><td class="r num">${s.maxLossRun}</td></tr>` : ''; }
@@ -138,7 +168,8 @@ for (const b of $$('#track button')) b.onclick = () => { trk = b.dataset.k; for 
 for (const b of $$('#system button')) b.onclick = () => { sys = b.dataset.s; for (const x of $$('#system button')) x.setAttribute('aria-pressed', String(x === b)); renderLive(); };
 for (const b of $$('#period button')) b.onclick = () => { days = +b.dataset.d; for (const x of $$('#period button')) x.setAttribute('aria-pressed', String(x === b)); renderLive(); };
 async function run(force) {
-  [H] = await Promise.all([getHistory(), getBacktest().then(b => { BTD = b; renderDeep(b); })]); renderLive();
+  [H] = await Promise.all([getHistory(), getBacktest().then(b => { BTD = b; renderDeep(b); })]); await livePrices(); renderLive();
+  setInterval(async () => { if (document.hidden) return; await livePrices(); renderLive(); }, 30000);
   const st = $('#scanStatus'), bar = $('#progBar');
   try { const sc = await getScan((d, n) => { bar.style.width = (100 * d / n) + '%'; st.textContent = `Replaying ${d} of ${n} coins…`; }, force); renderBT(sc); st.textContent = `Based on ${sc.coins} coins, scanned at ${hhmm(sc.t)}.`; }
   catch (e) { st.textContent = 'Could not reach Bitget futures data. Check your internet and try again.'; }

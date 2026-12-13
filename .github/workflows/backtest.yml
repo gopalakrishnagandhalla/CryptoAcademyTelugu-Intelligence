@@ -9,6 +9,7 @@ on:
       - 'scripts/backtest.mjs'
       - 'scripts/research.mjs'
       - 'scripts/listings.mjs'
+      - 'scripts/coingecko.mjs'
       - 'assets/analysis.js'
       - 'scripts/exchange.mjs'
       - 'scripts/config.json'
@@ -36,6 +37,7 @@ jobs:
           node --check scripts/backtest.mjs
           node --check scripts/research.mjs
           node --check scripts/listings.mjs
+          node --check scripts/coingecko.mjs
           node --check assets/analysis.js
           node --check scripts/exchange.mjs
           node --check assets/engine.js

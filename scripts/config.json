@@ -7,9 +7,9 @@
   "historyDays": 365,
   "universe": {
     "quickCoins": 40,
-    "fullCoins": 300,
+    "fullCoins": 600,
     "minQuoteVolumeUsd": 2000000,
-    "fullMinQuoteVolumeUsd": 100000,
+    "fullMinQuoteVolumeUsd": 50000,
     "excludedSymbols": [
       "NVDABUSDT",
       "SOXLBUSDT",

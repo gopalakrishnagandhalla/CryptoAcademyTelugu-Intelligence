@@ -1,12 +1,21 @@
 [
   {
+    "v": "V3.5",
+    "date": "2026-12-13",
+    "commit": "",
+    "change": "Universe: every Bitget USDT-M crypto perpetual with at least $50k of 24h volume (about 315 coins, was about 230). The 'listed on 4+ exchanges' hard filter is replaced by CoinGecko data (name, rank, market cap) on every coin and a market-cap check in the gate; tradability is decided by the gate's spread and order-book slippage checks.",
+    "reason": "Owner asked for all coins, filtered with CoinGecko data.",
+    "test": "Local full scan: 315 coins in 7.8 minutes; 421 Bitget coins matched in CoinGecko's top 1,250. The daily backtest picks its coins with the same CoinGecko rule.",
+    "status": "live"
+  },
+  {
     "v": "V3.4",
     "date": "2026-12-13",
     "commit": "",
     "change": "Core stop widened from 2× to 2.5× ATR. Entry, targets, filters and position sizing logic unchanged (a wider stop means a smaller position for the same money at risk).",
     "reason": "Stop 2.5× ATR beat 2× in all five walk-forward runs, in bull, bear and sideways BTC regimes.",
     "test": "GitHub daily run: +0.21R per trade, PF 1.48, OOS +0.28R (2× ATR: +0.19R, PF 1.43, OOS +0.24R). Four local runs: +0.18 to +0.24R vs +0.15 to +0.20R. Win rate about the same (~58%); max drawdown about 6R deeper.",
-    "status": "live"
+    "status": "live (rule); universe now V3.5"
   },
   {
     "v": "V3.3",
