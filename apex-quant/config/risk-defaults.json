@@ -1,0 +1,14 @@
+{
+  "mode": "paper",
+  "live_execution_enabled": false,
+  "risk_per_trade_pct": 0.25,
+  "max_open_positions": 3,
+  "max_total_open_risk_pct": 0.75,
+  "daily_loss_limit_pct": 1.0,
+  "consecutive_loss_pause": 3,
+  "minimum_net_reward_risk": 2.0,
+  "require_closed_candle": true,
+  "reject_stale_market_data": true,
+  "require_fee_and_slippage_estimate": true,
+  "notes": "Research defaults only. Validate with out-of-sample tests and paper trading; not financial advice or a guarantee."
+}
