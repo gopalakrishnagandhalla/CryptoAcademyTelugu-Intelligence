@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Trade Journal · Crypto Academy Telugu</title>
-<meta name="description" content="Free crypto trade journal and paper trading: practise the 1:3 setups with virtual money, log real trades and track results in R.">
+<meta name="description" content="Free crypto trade journal and paper trading: practise the live setups with virtual money, log real trades and track results in R.">
 <meta name="theme-color" content="#070b10">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=12">
+<link rel="stylesheet" href="assets/style.css?v=13">
 </head>
 <body>
 <header class="top" id="top"></header>
 <main>
 <section class="band"><div class="wrap">
   <h1 data-i18n="journal.h1">Trade journal and paper trading</h1>
-  <p class="lede">Practise the setups without real money. Paper trades follow the live Bitget futures price: TP1 closes half at 1R and moves the stop to entry, the rest runs to TP2 at 3R. If one candle touches both the stop and a target, the stop is counted first. Fees and slippage are estimated; funding is not included. Your journal is saved in this browser only, so download a backup now and then.</p>
+  <p class="lede">Practise the setups without real money. Paper trades follow the live Bitget futures price: TP1 closes half at 1R and moves the stop to entry, the rest runs to the setup's TP2 (2R to 5R; older setups 3R). If one candle touches both the stop and a target, the stop is counted first. Fees and slippage are estimated; funding is not included. Your journal is saved in this browser only, so download a backup now and then.</p>
   <div class="ctrl" style="margin-bottom:16px"><button type="button" id="bkDown">Download backup</button><label class="btn" style="background:var(--panel2);color:var(--ink);border:1px solid var(--line);cursor:pointer">Restore backup<input type="file" id="bkUp" accept=".json,application/json" hidden></label><span class="mut" id="bkMsg" style="font-size:14px"></span></div>
   <h2>Paper trading</h2>
   <div class="stats" id="pstats"></div>
@@ -60,11 +60,11 @@
 </div></section>
 </main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=12"></script>
-<script src="assets/engine.js?v=12"></script>
-<script src="assets/analysis.js?v=12"></script>
-<script src="assets/i18n.js?v=12"></script>
-<script src="assets/core.js?v=12"></script>
+<script src="assets/bitget.js?v=13"></script>
+<script src="assets/engine.js?v=13"></script>
+<script src="assets/analysis.js?v=13"></script>
+<script src="assets/i18n.js?v=13"></script>
+<script src="assets/core.js?v=13"></script>
 <script>
 {
 const {E, TF, S, RISK, $, esc, fp, fR, cls, money, dmy, store, bget, paperBook, watch, toggleWatch, activeMarket, marketPath, t} = CAT, A = window.CATAnalysis;

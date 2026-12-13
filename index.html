@@ -4,18 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Live Crypto Trading Setups · Crypto Academy Telugu</title>
-<meta name="description" content="Free live crypto trading setups on 4H and daily Bitget futures charts at 1:3 risk-reward, with position sizing, BTC and news filters, and a public track record. Educational only.">
-<meta property="og:title" content="Live Crypto Trading Setups · Crypto Academy Telugu"><meta property="og:description" content="Free 1:3 crypto setups with risk management and a public track record."><meta property="og:type" content="website"><meta name="theme-color" content="#070b10">
+<meta name="description" content="Free live crypto trading setups on 4H and daily Bitget futures charts with targets at the next swing level (2R to 5R), position sizing, BTC and news filters, and a public track record. Educational only.">
+<meta property="og:title" content="Live Crypto Trading Setups · Crypto Academy Telugu"><meta property="og:description" content="Free crypto setups with swing-level targets, risk management and a public track record."><meta property="og:type" content="website"><meta name="theme-color" content="#070b10">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png"><link rel="apple-touch-icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=12">
+<link rel="stylesheet" href="assets/style.css?v=13">
 </head>
 <body>
 <header class="top" id="top"></header>
 <main><section class="band"><div class="wrap">
   <div class="hero">
-    <div><h1 data-i18n="set.h1">Live trading setups at 1 : 3</h1>
+    <div><h1 data-i18n="set.h1">Live trading setups</h1>
     <p class="lede" style="margin:0" data-i18n="set.lede"></p>
     <details class="how"><summary data-i18n="set.howT">How it works</summary><p data-i18n="set.how"></p></details></div>
     <div class="ctrl">
@@ -51,10 +51,10 @@
   </div>
 </div></section></main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=12"></script>
-<script src="assets/engine.js?v=12"></script>
-<script src="assets/i18n.js?v=12"></script>
-<script src="assets/core.js?v=12"></script>
+<script src="assets/bitget.js?v=13"></script>
+<script src="assets/engine.js?v=13"></script>
+<script src="assets/i18n.js?v=13"></script>
+<script src="assets/core.js?v=13"></script>
 <script>
 {
 const {CFG, LIMITS, TF, S, RISK, E, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, t, store, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, watch, toggleWatch, paperOpen, openChart, openImage} = CAT;
@@ -64,8 +64,11 @@ const seen = new Set(store.get('cat-seen', []));
 let alertsOn = store.get('cat-alerts', false) && 'Notification' in window && Notification.permission === 'granted';
 
 /* risk settings */
-// result of the whole position when both targets are hit: half at 1R, half at 3R = 2R before fees
-const BLEND = +(E.CONF.partialPct * E.CONF.partial + (1 - E.CONF.partialPct) * E.CONF.rr).toFixed(2);
+/* each setup has its own final target (next swing level, 2R to 5R); older setups without tpR used 3R */
+const rrOf = s => s.tpR > 0 ? +s.tpR : +((s.tp2 - s.entry) * s.dir / s.R).toFixed(1) || E.CONF.rr;
+// result of the whole position when both targets are hit: half at 1R, the rest at the setup's target
+const blendOf = rr => +(E.CONF.partialPct * E.CONF.partial + (1 - E.CONF.partialPct) * rr).toFixed(2);
+const BLEND = blendOf(E.CONF.minRoomR);   // the smallest possible blended result, used in the general risk line
 $('#acct').value = RISK.acct; $('#pct').value = RISK.pct; $('#lev').value = RISK.lev;
 $('#maxOpenTrades').value = RISK.maxOpenTrades; $('#maxOpenRiskPct').value = RISK.maxPortfolioRiskPct; $('#maxDailyLossPct').value = RISK.maxDailyLossPct;
 function readRisk() {
@@ -98,7 +101,7 @@ function live(s) {
   const prog = p ? (p - s.entry) * s.dir / s.R : null;
   if (p && (status === 'active' || status === 'tp1')) {
     if (status === 'active' && prog <= -1) status = 'sl';
-    else if (prog >= E.CONF.rr) status = 'tp';
+    else if (prog >= rrOf(s)) status = 'tp';
     else if (status === 'tp1' && prog <= 0) status = 'be';
     else if (status === 'active' && prog > E.CONF.entryTolR) status = 'missed';
   }
@@ -122,7 +125,7 @@ function warnText(w) {
 }
 const validTo = s => s.entry + s.dir * E.CONF.entryTolR * s.R;
 function riskBlock(s, L) {
-  const k = riskCalc(s.entry, s.sl), w = [];
+  const rr = rrOf(s), k = riskCalc(s.entry, s.sl, undefined, undefined, rr), w = [];
   if (k.capped) w.push(t('w.capped', {a: money(k.risk), b: money(k.want)}));
   if (k.liqWarn) w.push(t('w.liq', {x: k.lev}));
   if (k.feeR > 0.15) w.push(t('w.fees', {p: Math.round(k.feeR * 100) + '%'}));
@@ -133,15 +136,15 @@ function riskBlock(s, L) {
   if (s.stopAtrMult != null) w.push('Stop distance: ' + s.stopAtrMult + ' ATR');
   for (const x of s.warn || []) w.push(warnText(x));
   return `<div class="risk">
-   <div class="rr"><span>${t('c.rr')} <b class="up">1 : 3</b> <small class="mut" title="${esc(t('c.blendTip'))}">${esc(t('c.blend', {r: BLEND}))}</small></span><span class="mut">${esc(t('c.stopaway', {p: (k.stopPct * 100).toFixed(2) + '%'}))}</span></div>
+   <div class="rr"><span>${t('c.rr')} <b class="up">1 : ${rr}</b> <small class="mut" title="${esc(t('c.blendTip', {rr, r: blendOf(rr)}))}">${esc(t('c.blend', {r: blendOf(rr)}))}</small></span><span class="mut">${esc(t('c.stopaway', {p: (k.stopPct * 100).toFixed(2) + '%'}))}</span></div>
    <div class="kv"><div><span>${t('c.maxloss')}</span><b class="num dn">${money(k.risk)}</b></div><div><span>${t('c.planprofit')}</span><b class="num up">${money(k.plan)}</b></div>
    <div><span>${t('c.position')}</span><b class="num">${money(k.size)}</b></div><div><span>${t('c.qty')}</span><b class="num">${k.qty >= 10000 ? new Intl.NumberFormat('en-US', {notation: 'compact', maximumFractionDigits: 1}).format(k.qty) : fp(k.qty)}</b></div>
    <div><span>${t('c.lev')}</span><b class="num">${k.lev}x</b></div><div><span>${t('c.margin')}</span><b class="num">${money(k.margin)}</b></div>
-   <div><span>${t('c.fees')}</span><b class="num">${money(k.fees)}</b></div><div><span>${t('c.fullprofit')}</span><b class="num">${money(k.profit)}</b></div></div>
+   <div><span>${t('c.fees')}</span><b class="num">${money(k.fees)}</b></div><div><span>${t('c.fullprofit', {rr})}</span><b class="num">${money(k.profit)}</b></div></div>
    ${w.length ? `<ul class="warns">${w.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
    <details class="plan"><summary>${t('plan.title')}</summary><ol>
     <li>${esc(t('plan.1', {e: fp(s.entry), x: fp(validTo(s))}))}</li><li>${esc(t('plan.2', {s: fp(s.sl)}))}</li>
-    <li>${esc(t('plan.3', {p: fp(s.tp1), e: fp(s.entry)}))}</li><li>${esc(t('plan.4', {t: fp(s.tp2)}))}</li>
+    <li>${esc(t('plan.3', {p: fp(s.tp1), e: fp(s.entry)}))}</li><li>${esc(t('plan.4', {t: fp(s.tp2), rr}))}</li>
     <li>${esc(t('plan.5', {tf: TF[s.tf].label}))}</li><li>${esc(t('plan.6'))}</li></ol></details>
   </div>`;
 }
@@ -159,7 +162,7 @@ function card(s, stats) {
   <div class="meta"><span>${t('c.signal')} <b class="num">${dmy(s.t)}</b> (${ago(Date.now() - s.t)})</span><span>${t('c.expires')} <b class="num">${dmy(expAt(s))}</b></span><span>${t('c.source')}: ${esc(mkt)}</span></div>
   <div class="spark">${spark(s)}</div>
   <dl class="lv"><div><dt>${t('c.entry')}</dt><dd class="num">${fp(s.entry)}</dd></div><div><dt>${t('c.stop')}</dt><dd class="num dn">${fp(s.sl)}</dd></div><div><dt>${t('c.live')}</dt><dd class="num">${fp(L.p)}</dd></div>
-  <div><dt>${t('c.tp1lbl')}</dt><dd class="num up">${fp(s.tp1)}</dd></div><div><dt>${t('c.tp2lbl')}</dt><dd class="num up">${fp(s.tp2)}</dd></div><div><dt>${t('c.validTo')}</dt><dd class="num">${fp(validTo(s))}</dd></div></dl>
+  <div><dt>${t('c.tp1lbl')}</dt><dd class="num up">${fp(s.tp1)}</dd></div><div><dt>${t('c.tp2lbl', {rr: rrOf(s)})}</dt><dd class="num up">${fp(s.tp2)}</dd></div><div><dt>${t('c.validTo')}</dt><dd class="num">${fp(validTo(s))}</dd></div></dl>
   ${riskBlock(s, L)}
   <div class="bt">${bt ? esc(t('c.bt', {p: Math.round(bt.wr * 100) + '%', n: bt.n, r: fR(bt.b.pnet / bt.b.n)})) : t('c.bt.none')}</div>
   <ul class="rs">${s.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>
@@ -183,7 +186,7 @@ function render() {
 /* no setup on the board: say what the scanner checked and which rule held each trade back */
 function noTrade(sc) {
   const bl = sc.blocked || [], by = k => bl.filter(b => String(b.blocked).startsWith(k)).length, x = sc.sentiment, b = sc.btc || {};
-  const why = [['Sentiment', 'nt.r.sent'], ['Next timeframe', 'nt.r.htf'], ['BTC daily', 'nt.r.btc']].map(([k, key]) => by(k) ? t(key, {n: by(k)}) : '').filter(Boolean).join(' · ');
+  const why = [['Sentiment', 'nt.r.sent'], ['Next timeframe', 'nt.r.htf'], ['BTC daily', 'nt.r.btc'], ['Not enough room', 'nt.r.room']].map(([k, key]) => by(k) ? t(key, {n: by(k)}) : '').filter(Boolean).join(' · ');
   const li = [t('nt.scanned', {n: sc.universeSize || sc.coins})];
   li.push(bl.length ? t('nt.blocked', {n: bl.length}) + (why ? ' ' + why : '') : t('nt.none'));
   if (x && x.used != null) { if (x.used < x.shortMin) li.push(t('nt.fear', {v: x.used})); else if (x.used >= x.longMax) li.push(t('nt.greed', {v: x.used})); }
@@ -295,12 +298,12 @@ document.addEventListener('click', async e => {
   if (act === 'image') return openImage(s);
   if (act === 'paper') { const ok = paperOpen(s); if (ok) { b.textContent = t('c.papered'); b.disabled = true; } else { b.textContent = 'Entry unavailable'; b.disabled = true; b.title = 'This setup is no longer valid at the current executable price. Wait for a new scan.'; } return; }
   if (act === 'copy') {
-    const k = riskCalc(s.entry, s.sl), v = BT && BT.combos ? BT.combos[s.tf + '|' + s.type] : null;
+    const rr = rrOf(s), k = riskCalc(s.entry, s.sl, undefined, undefined, rr), v = BT && BT.combos ? BT.combos[s.tf + '|' + s.type] : null;
     const st = live(s).status, p1 = +(Math.abs(s.tp1 - s.entry) / Math.abs(s.entry - s.sl)).toFixed(1), base = s.sym.replace(/USDT$/, '');
     const txt = [`${base} / USDT${S.scan.market === 'futures' ? ' PERP (Bitget USDT-M)' : ''}`, `DIRECTION: ${s.dir > 0 ? 'LONG' : 'SHORT'}`, `TIMEFRAME: ${TF[s.tf].label}`, `STRATEGY: ${s.type}`,
       `ENTRY: ${fp(s.entry)} (valid up to ${fp(validTo(s))}, until ${dmy(expAt(s))})`, `STOP LOSS: ${fp(s.sl)} (${(k.stopPct * 100).toFixed(2)}% away)`,
-      `TP1: ${fp(s.tp1)} (${p1}R): close ${Math.round(E.CONF.partialPct * 100)}%, move stop to entry`, `TP2: ${fp(s.tp2)} (${E.CONF.rr}R)`,
-      `RISK: 1R = the stop distance, plus fees`, `REWARD: about ${BLEND}R if both targets hit (${E.CONF.rr}R is the final target)`,
+      `TP1: ${fp(s.tp1)} (${p1}R): close ${Math.round(E.CONF.partialPct * 100)}%, move stop to entry`, `TP2: ${fp(s.tp2)} (${rr}R, just before the next swing level)`,
+      `RISK: 1R = the stop distance, plus fees`, `REWARD: about ${blendOf(rr)}R if both targets hit (${rr}R is the final target)`,
       `SIGNAL TIME: ${dmy(s.t)}`, `CURRENT STATUS: ${t((STAT[st] || STAT.missed)[1])}`, `SCORE: ${s.score}/100 (a ranking, not a win probability)`,
       ...(v ? [`BACKTEST (out-of-sample): ${v.oos.n} trades, ${fR(v.oos.avgR)} per trade after fees`] : []),
       '', `Risk at most 1% of your capital per trade. Crypto futures can lose more than you expect.`, `Educational only, not financial advice.`, CFG.brand].join('\n');

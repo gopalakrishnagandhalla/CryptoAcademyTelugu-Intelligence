@@ -39,6 +39,8 @@ const fpct = (x, d = 2) => x == null || !isFinite(x) ? '–' : (x > 0 ? '+' : ''
 const fR = x => x == null || !isFinite(x) ? '–' : (x > 0 ? '+' : '') + x.toFixed(2) + 'R';
 // TP1 level of a setup in R (1R now, 1.5R on older setups)
 const p1R = s => (+(Math.abs(s.tp1 - s.entry) / Math.abs(s.entry - s.sl)).toFixed(1)) + 'R';
+// final target in R: the setup's own (next swing level) or, for older setups, what its TP2 works out to
+const rrOf = s => s.tpR > 0 ? +s.tpR : +(Math.abs(s.tp2 - s.entry) / Math.abs(s.entry - s.sl)).toFixed(1) || E.CONF.rr;
 const cls = x => x > 0 ? 'up' : x < 0 ? 'dn' : 'mut';
 const fusd = x => x == null || !isFinite(x) ? '–' : '$' + new Intl.NumberFormat('en-US', {notation: 'compact', maximumFractionDigits: 1}).format(x);
 const money = x => x == null || !isFinite(x) ? '–' : (x < 0 ? '-$' : '$') + Math.abs(x).toLocaleString('en-US', {maximumFractionDigits: Math.abs(x) >= 100 ? 0 : 2, minimumFractionDigits: Math.abs(x) >= 100 ? 0 : 2});
@@ -167,7 +169,7 @@ const RISK = Object.assign({acct: 1000, pct: 1, lev: 5, maxOpenTrades: 3, maxPor
 RISK.pct = Math.min(+RISK.pct || 1, LIMITS.pct); RISK.lev = Math.min(Math.round(+RISK.lev || 5), LIMITS.lev);
 const saveRisk = () => store.set('cat-risk', RISK);
 /* size so that the loss at the stop, fees and slippage included, equals the planned risk */
-const riskCalc = (entry, sl, r = RISK, feePct = CFG.feePct) => E.sizePosition(r, entry, sl, feePct);   // one formula, tested in tests/analysis.mjs
+const riskCalc = (entry, sl, r = RISK, feePct = CFG.feePct, rr = E.CONF.rr) => E.sizePosition(r, entry, sl, feePct, rr);   // one formula, tested in tests/analysis.mjs
 
 /* ---------- watchlist + paper trades (this browser only) ---------- */
 const watch = new Set(store.get('cat-watch', []));
@@ -190,7 +192,7 @@ function paperOpen(s) {
   const dailyNet = b.trades.filter(x => x.status !== 'open' && (+x.closedAt || 0) >= dayStart.getTime())
     .reduce((a, x) => a + (+x.pnl || 0), 0);
   if (dailyNet <= -(bal * RISK.maxDailyLossPct / 100)) return false;
-  const k = riskCalc(p, s.sl, {acct: bal, pct: RISK.pct, lev: RISK.lev});
+  const rr = rrOf(s), k = riskCalc(p, s.sl, {acct: bal, pct: RISK.pct, lev: RISK.lev}, undefined, rr);
   if (dailyNet - k.risk <= -(bal * RISK.maxDailyLossPct / 100)) return false;
   const openRisk = open.reduce((a, x) => a + (+x.risk || +x.grossRiskUsd || 0), 0);
   if (openRisk + k.risk > bal * RISK.maxPortfolioRiskPct / 100) return false;
@@ -199,7 +201,7 @@ function paperOpen(s) {
   b.trades.unshift({
     id:s.id,sym:s.sym,tf:s.tf,dir:s.dir,type:s.type,market,
     signalEntry:s.entry,entry:p,sl:s.sl,R,
-    tp1:p+s.dir*E.CONF.partial*R,tp2:p+s.dir*E.CONF.rr*R,
+    tp1:p+s.dir*E.CONF.partial*R,tp2:p+s.dir*rr*R,tpR:rr,
     opened:now,rec:now,t:s.t,size:k.size,qty,grossRiskUsd,
     risk:k.risk,estimatedFees:k.fees,status:'open',tp1Hit:false,
     monitorState:null,lastMonitoredAt:0
@@ -275,7 +277,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal()
 let lwcP;
 function loadLWC() { if (window.LightweightCharts) return Promise.resolve(); return lwcP || (lwcP = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); })); }
 async function openChart(s) {
-  const body = modal(`${s.sym.replace(/USDT$/, '')}/USDT · ${TF[s.tf].label} · ${s.type}`, '<div id="lwc" style="height:min(62vh,520px)"></div><p class="mut" style="font-size:14px;margin:10px 0 0">Entry (cyan), stop (red), partial and 3R target (green), swing level (amber).</p>');
+  const body = modal(`${s.sym.replace(/USDT$/, '')}/USDT · ${TF[s.tf].label} · ${s.type}`, '<div id="lwc" style="height:min(62vh,520px)"></div><p class="mut" style="font-size:14px;margin:10px 0 0">Entry (cyan), stop (red), partial and final target (green), swing level (amber).</p>');
   try {
     await loadLWC();
     let raw = null; try { raw = await bget(`${marketPath('klines', activeMarket())}?symbol=${s.sym}&interval=${s.tf}&limit=300`); } catch (e) {}
@@ -287,7 +289,7 @@ async function openChart(s) {
     se.applyOptions({autoscaleInfoProvider: orig => { const r = orig(); if (r && r.priceRange) { r.priceRange.minValue = Math.min(r.priceRange.minValue, lo); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, hi); } return r; }});
     se.setData(data);
     const line = (price, color, title, style) => se.createPriceLine({price, color, lineWidth: 2, lineStyle: style || 0, axisLabelVisible: true, title});
-    line(s.entry, '#3fc6ec', 'Entry', 2); line(s.sl, '#ff5d61', 'Stop'); line(s.tp1, '#22c47e', p1R(s), 2); line(s.tp2, '#22c47e', '3R');
+    line(s.entry, '#3fc6ec', 'Entry', 2); line(s.sl, '#ff5d61', 'Stop'); line(s.tp1, '#22c47e', p1R(s), 2); line(s.tp2, '#22c47e', rrOf(s) + 'R');
     if (s.wall) line(s.wall, '#f2b84b', 'Level', 1);
     ch.timeScale().fitContent();
   } catch (e) { body.querySelector('#lwc').innerHTML = '<p class="mut">The chart library could not load. <a href="https://www.tradingview.com/chart/?symbol=BITGET:' + esc(s.sym) + '.P" target="_blank" rel="noopener">Open on TradingView</a></p>'; }
@@ -318,7 +320,7 @@ function drawImage(cv, s, fmt) {
   x.fillStyle = col; x.globalAlpha = 0.18; rr(x, tx, py, pw, 6 * U, 3 * U); x.fill(); x.globalAlpha = 1; x.fillStyle = col; x.fillText(pill, tx + 2 * U, py + 4.4 * U);
   x.fillStyle = '#8b9ca4'; x.font = `500 ${3.2 * U}px ${sans}`; x.fillText(`${s.type} · ${TF[s.tf].label}`, tx + pw + 2 * U, py + 4.4 * U);
   /* levels */
-  const rows = [['TP2 3R', s.tp2, '#22c47e'], ['TP1 ' + p1R(s) + ' (half)', s.tp1, '#22c47e'], ['Entry', s.entry, '#3fc6ec'], ['Stop loss', s.sl, '#ff5d61']];
+  const rows = [['TP2 ' + rrOf(s) + 'R', s.tp2, '#22c47e'], ['TP1 ' + p1R(s) + ' (half)', s.tp1, '#22c47e'], ['Entry', s.entry, '#3fc6ec'], ['Stop loss', s.sl, '#ff5d61']];
   const ly = land ? py + 13 * U : chart.y + chart.h + 6 * U, rh = (land ? 9.5 : 8.5) * U;
   rows.forEach(([lab, v, c], k) => {
     const yy = ly + k * rh; x.fillStyle = '#18242a'; rr(x, tx, yy, tw, rh - 1.4 * U, 1.4 * U); x.fill();
@@ -326,7 +328,7 @@ function drawImage(cv, s, fmt) {
     x.fillStyle = c; x.font = `600 ${4.2 * U}px ${mono}`; x.textAlign = 'right'; x.fillText(fp(v), tx + tw - 2.4 * U, yy + rh * 0.6); x.textAlign = 'left';
   });
   const ry = ly + 4 * rh + 2 * U;
-  x.fillStyle = '#e7eef1'; x.font = `600 ${3.6 * U}px ${sans}`; x.fillText('Risk : Reward  1 : 3', tx, ry + 3 * U);
+  x.fillStyle = '#e7eef1'; x.font = `600 ${3.6 * U}px ${sans}`; x.fillText('Risk : Reward  1 : ' + rrOf(s), tx, ry + 3 * U);
   x.fillStyle = '#8b9ca4'; x.font = `500 ${3 * U}px ${sans}`; x.fillText(`Score ${s.score}/100 · Stop ${(Math.abs(s.entry - s.sl) / s.entry * 100).toFixed(2)}% away`, tx, ry + 8 * U);
   /* chart */
   const cs = s.candles.slice(-60), lv = [s.sl, s.tp2]; for (const k of cs) lv.push(k[2], k[3]);
@@ -337,7 +339,7 @@ function drawImage(cv, s, fmt) {
   const cw = (chart.w - 14 * U) / cs.length;
   cs.forEach((k, i) => { const up = k[4] >= k[1], cx = chart.x + 1.5 * U + i * cw + cw / 2; x.strokeStyle = x.fillStyle = up ? '#22c47e' : '#ff5d61'; x.lineWidth = Math.max(1, cw * 0.12); x.beginPath(); x.moveTo(cx, Y(k[2])); x.lineTo(cx, Y(k[3])); x.stroke(); const y1 = Y(Math.max(k[1], k[4])), y2 = Y(Math.min(k[1], k[4])); x.fillRect(cx - cw * 0.32, y1, cw * 0.64, Math.max(1, y2 - y1)); });
   const hline = (v, c, lab, dash) => { const yy = Y(v); x.strokeStyle = c; x.lineWidth = Math.max(2, 0.3 * U); x.setLineDash(dash ? [U, U] : []); x.beginPath(); x.moveTo(chart.x, yy); x.lineTo(chart.x + chart.w - 12 * U, yy); x.stroke(); x.setLineDash([]); x.fillStyle = c; x.font = `600 ${2.4 * U}px ${sans}`; x.fillText(lab, chart.x + chart.w - 11 * U, yy + U); };
-  hline(s.tp2, '#22c47e', '3R'); hline(s.tp1, '#22c47e', p1R(s), 1); hline(s.entry, '#3fc6ec', 'Entry', 1); hline(s.sl, '#ff5d61', 'Stop');
+  hline(s.tp2, '#22c47e', rrOf(s) + 'R'); hline(s.tp1, '#22c47e', p1R(s), 1); hline(s.entry, '#3fc6ec', 'Entry', 1); hline(s.sl, '#ff5d61', 'Stop');
   /* footer */
   x.fillStyle = '#8b9ca4'; x.font = `500 ${2.3 * U}px ${sans}`; x.fillText('Educational only. Not financial advice. Risk max 1% per trade.', P, H - P + U);
   function rr(c, a, b, w, h, r) { c.beginPath(); c.moveTo(a + r, b); c.arcTo(a + w, b, a + w, b + h, r); c.arcTo(a + w, b + h, a, b + h, r); c.arcTo(a, b + h, a, b, r); c.arcTo(a, b, a + w, b, r); c.closePath(); }

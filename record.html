@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=12">
+<link rel="stylesheet" href="assets/style.css?v=13">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -17,7 +17,7 @@
 <section class="band"><div class="wrap">
   <h1 data-i18n="rec.h1">Track record</h1>
   <h2 data-i18n="rec.live.h2" style="margin-top:6px">Live record of published setups</h2>
-  <p class="lede">Every validated setup with a score of 60 or more is saved by the server the moment it appears, at the price the server saw, and followed automatically with the published plan: half closed at 1R with the stop moved to entry, the rest at 3R. Nothing is edited or removed. Results are in R after fees, slippage and funding.</p>
+  <p class="lede">Every validated setup with a score of 60 or more is saved by the server the moment it appears, at the price the server saw, and followed automatically with the published plan: half closed at 1R with the stop moved to entry, the rest at TP2 (3R until 13 December 2026, since then just before the next swing level, 2R to 5R). Nothing is edited or removed. Results are in R after fees, slippage and funding.</p>
   <div class="seg" role="group" id="system" aria-label="Strategy version" style="margin-bottom:10px"><button type="button" data-s="v3" aria-pressed="true">New system (Bitget, from 12 Dec 2026)</button><button type="button" data-s="old" aria-pressed="false">Old system</button><button type="button" data-s="all" aria-pressed="false">All</button></div>
   <div class="seg" role="group" id="period" style="margin-bottom:14px"><button type="button" data-d="7" aria-pressed="false">7 days</button><button type="button" data-d="30" aria-pressed="true">30 days</button><button type="button" data-d="90" aria-pressed="false">90 days</button><button type="button" data-d="0" aria-pressed="false">All</button></div>
   <div id="live"><div class="empty">Loading…</div></div>
@@ -38,10 +38,10 @@
 </div></section>
 </main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=12"></script>
-<script src="assets/engine.js?v=12"></script>
-<script src="assets/i18n.js?v=12"></script>
-<script src="assets/core.js?v=12"></script>
+<script src="assets/bitget.js?v=13"></script>
+<script src="assets/engine.js?v=13"></script>
+<script src="assets/i18n.js?v=13"></script>
+<script src="assets/core.js?v=13"></script>
 <script>
 {
 const {CFG, TF, TFS, BASE, $, $$, esc, fp, fR, cls, dmy, hhmm, getScan, getHistory, getBacktest, btOf} = CAT;
@@ -84,7 +84,7 @@ function renderLive() {
    <div><span>Win (TP2) · BE · loss</span><b style="font-size:18px">${closed.length ? `${pct(closed.filter(r => r.status === 'win').length / closed.length)} · ${pct(closed.filter(r => r.status === 'be').length / closed.length)} · ${pct(closed.filter(r => r.status === 'loss').length / closed.length)}` : '–'}</b></div>
    <div><span>Total (plan)</span><b class="${cls(m.tot)}">${fR(m.tot)}</b></div><div><span>Per trade</span><b class="${cls(m.tot)}">${closed.length ? fR(m.tot / closed.length) : '–'}</b></div>
    <div><span>Profit factor</span><b>${m.pf == null ? '–' : m.pf.toFixed(2)}</b></div><div><span>Max drawdown</span><b class="dn">${closed.length ? '-' + m.dd.toFixed(2) + 'R' : '–'}</b></div>
-   <div><span>Longest losing run</span><b>${m.worst}</b></div><div><span>Same trades, all at 3R</span><b class="${cls(fullTot)}">${full.length ? fR(fullTot) : '–'}</b></div><div><span>Still open</span><b>${open.length}</b></div></div>
+   <div><span>Longest losing run</span><b>${m.worst}</b></div><div><span>Same trades, all at TP2</span><b class="${cls(fullTot)}">${full.length ? fR(fullTot) : '–'}</b></div><div><span>Still open</span><b>${open.length}</b></div></div>
   ${curve(pts, 'cumulative result, plan')}
   <div class="earn" style="margin-bottom:18px">${groupTable('By strategy', closed, r => r.type, 'Strategy')}${groupTable('By timeframe', closed, r => TF[r.tf].label, 'Timeframe')}${groupTable('By coin', closed, r => r.sym.replace(/USDT$/, ''), 'Coin')}</div>
   <div class="scroll"><table class="stack"><thead><tr><th>Published</th><th>Coin</th><th>Setup</th><th class="r">Entry</th><th class="r">Stop</th><th class="r">TP1</th><th class="r">TP2</th><th>Status</th><th class="r">Plan</th><th class="r">All at 3R</th></tr></thead><tbody>
@@ -92,7 +92,7 @@ function renderLive() {
   </tbody></table></div>`;
 }
 function sRow(label, s) { return s && s.n ? `<tr><td>${esc(label)}</td><td class="r num">${s.n}</td><td class="r num">${pct(s.hit3R)} <small class="mut">(${pct(s.hit3Rci[0])}–${pct(s.hit3Rci[1])})</small></td><td class="r num ${cls(s.avgR)}">${fR(s.avgR)} <small class="mut">(${fR(s.avgRci[0])} to ${fR(s.avgRci[1])})</small></td><td class="r num">${s.pf ?? '–'}</td><td class="r num dn">-${s.maxDD}R</td><td class="r num">${s.maxLossRun}</td></tr>` : ''; }
-const HEAD = '<thead><tr><th></th><th class="r">Trades</th><th class="r">Hit 3R (95% range)</th><th class="r">Plan R per trade (95% range)</th><th class="r">Profit factor</th><th class="r">Max DD</th><th class="r">Losing run</th></tr></thead>';
+const HEAD = '<thead><tr><th></th><th class="r">Trades</th><th class="r">Hit TP2 (95% range)</th><th class="r">Plan R per trade (95% range)</th><th class="r">Profit factor</th><th class="r">Max DD</th><th class="r">Losing run</th></tr></thead>';
 function renderDeep(bt) {
   const el = $('#deep');
   if (!bt) { el.innerHTML = '<div class="empty">The 12-month backtest runs once a day on the server. It appears here after its first run (Actions → Deep backtest → Run workflow).</div>'; return; }

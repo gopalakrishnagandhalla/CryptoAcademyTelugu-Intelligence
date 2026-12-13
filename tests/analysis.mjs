@@ -182,4 +182,18 @@ test('execution keeps the live 3R target unless a research rule sets its own', (
   assert.equal(A.btStats([{xt: 1, res: 'L', net: -1, pres: 'loss', pnet: -1}, {xt: 2, res: 'W', net: 3, pres: 'win', pnet: 2}]).posRate, 0.5);
 });
 
+test('live target: next swing level beyond 1.2R, 0.1R before it, at most 5R; under 2R the setup is blocked', () => {
+  // a swing high at 110 (candle 20, confirmed at 23), then a pullback; entry 100 with R 2 → level at 5R → target 4.9R
+  const mk = hs => hs.map((h, i) => [i * 144e5, h - 1, h, h - 2, h - 1, 10, (i + 1) * 144e5 - 1]);
+  const hs = Array.from({length: 40}, (_, i) => i === 20 ? 110 : 101);
+  const d = E.prep(mk(hs), E.TF['4h']);
+  near(E.swingTarget(d, 35, 1, 100, 2), 4.9, 1e-9, 'level at 5R');
+  near(E.swingTarget(d, 35, 1, 100, 4), 2.4, 1e-9, 'level at 2.5R');
+  near(E.swingTarget(d, 35, 1, 100, 6), 5 / 3 - 0.1, 1e-9, 'level at 1.67R: under 2R, sig() blocks it');
+  near(E.swingTarget(d, 35, 1, 100, 1), 5, 1e-9, 'level at 10R: capped at 5R');
+  near(E.swingTarget(d, 22, 1, 100, 2), 5, 1e-9, 'swing not yet confirmed at candle 22: not used (no look-ahead)');
+  const k = E.sizePosition({acct: 1000, pct: 1, lev: 5}, 100, 98, 0.1, 4);
+  near(k.plan, k.atR(0.5 + 0.5 * 4), 1e-9, 'plan uses the trade target'); assert.equal(k.rr, 4);
+});
+
 console.log(`Analysis tests passed: ${n}`);

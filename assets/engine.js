@@ -7,7 +7,8 @@
    with the next timeframe up and the BTC daily trend (200 EMA) pointing the same way,
    and market sentiment (Crypto Fear & Greed index) not stretched: no long breakouts once the
    index is 55+ (greed), no short breakdowns below 20 (extreme fear, late shorts get squeezed).
-   Stop 2 × ATR. Trade plan: half closed at 1R with the stop moved to entry, the rest at 3R.
+   Stop 2 × ATR. Trade plan: half closed at 1R with the stop moved to entry, the rest at the next swing level
+   (2R to 5R; fewer than 2R of room = no trade). Chosen by the walk-forward research of December 2026.
    15M / 1H / 1W and the old pullback / reversal rules lost money after costs, so they are not traded. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -19,7 +20,10 @@
 const CONF = {
   market: 'futures',  // Bitget USDT-M perpetual futures (the only market used)
   coins: 40,          // top-volume USDT pairs to scan
-  rr: 3,              // final target in R (risk : reward = 1 : 3)
+  rr: 3,              // fixed final target in R: used only for older records and the research comparison
+  minRoomR: 2,        // final target = the next older swing level the trade must get through (0.1R before it);
+  maxTargetR: 5,      //   no trade if that leaves less than 2R, capped at 5R, 5R when no swing level is in reach
+  swingLook: 300,     //   swing levels from the last 300 candles count
   partial: 1,         // partial profit level in R (stop goes to entry once it is hit)
   partialPct: 0.5,    // share of the position closed at the partial level
   stopAtr: 2,         // stop distance in ATR(14)
@@ -83,13 +87,13 @@ function adx(h, l, c, p = 14) {
    r = {acct, pct, lev}; feePct = fee + slippage per side in % of notional (the same costPct the backtest uses).
    Leverage never changes the price risk: it only lowers the margin. If the account cannot carry the size at the
    leverage cap, the size is capped and the real risk is lower than planned (capped = true). */
-function sizePosition(r, entry, sl, feePct = CONF.costPct) {
+function sizePosition(r, entry, sl, feePct = CONF.costPct, rr = CONF.rr) {
   const want = r.acct * r.pct / 100, stopPct = Math.abs(entry - sl) / entry, costPct = 2 * feePct / 100;
   let size = want / (stopPct + costPct); const maxSize = r.acct * r.lev, capped = size > maxSize; if (capped) size = maxSize;
   const lev = Math.max(1, Math.min(r.lev, Math.ceil(size / r.acct))), fees = size * costPct, risk = size * stopPct + fees;
   const atR = m => size * stopPct * m - fees;   // net result if the whole position exits at m R
   return {want, risk, size, qty: size / entry, lev, margin: size / lev, stopPct, fees, feeR: fees / (size * stopPct), capped,
-    profit: atR(CONF.rr), plan: atR(CONF.partialPct * CONF.partial + (1 - CONF.partialPct) * CONF.rr), atR,
+    profit: atR(rr), plan: atR(CONF.partialPct * CONF.partial + (1 - CONF.partialPct) * rr), atR, rr,
     // rough isolated-margin check only: the exact liquidation price needs Bitget's maintenance margin tiers
     liqWarn: lev > 1 && stopPct > (1 / lev - 0.005) * 0.8};
 }
@@ -149,7 +153,18 @@ function retest(d, i, dir) {
   return null;
 }
 
-/* ---------- setup rule (1 : 3) with all filters ----------
+/* final target in R for a trade from c with risk R: the nearest older confirmed swing high (long) / low (short)
+   beyond 1.2R, 0.1R before it, capped at maxTargetR; maxTargetR when no swing of the last swingLook candles is
+   in the way. Swings are confirmed 3 candles after they form, so nothing here looks ahead. */
+function swingTarget(d, i, dir, c, R) {
+  const piv = dir > 0 ? d.ph : d.pl, cnt = dir > 0 ? d.phc[i] : d.plc[i], arr = dir > 0 ? d.h : d.l;
+  let best = null;
+  for (let k = cnt - 1; k >= 0; k--) { const j = piv[k]; if (j < i - CONF.swingLook) break; const r = (arr[j] - c) * dir / R; if (r >= 1.2 && (best == null || r < best)) best = r; }
+  return best == null ? CONF.maxTargetR : Math.min(CONF.maxTargetR, best - 0.1);
+}
+
+/* ---------- setup rule with all filters ----------
+   ctx.fixedR: research only, the earlier fixed 3R target without the room check
    ctx: {hd: next timeframe up, hd2: two up, bd: BTC same timeframe, reg: BTC daily vs its 200 EMA, isBTC, f: filters, explain} */
 function sig(d, i, ctx) {
   const n = CONF.brkLen;
@@ -165,14 +180,16 @@ function sig(d, i, ctx) {
   s.sl = c - s.dir * CONF.stopAtr * a;
   const block = why => ctx.explain ? {blocked: why, dir: s.dir, type: s.type, t: d.ct[i]} : null;
   const R = Math.abs(c - s.sl);
-  if (s.dir < 0 && c - CONF.rr * R <= 0) return null;
   const S = structure(d, i);
   /* filters that block */
   if (ctx.hd != null && ctx.htf && ctx.hd !== s.dir) return block('Next timeframe up is not ' + (s.dir > 0 ? 'bullish' : 'bearish'));
   if (ctx.reg != null && ctx.reg !== s.dir) return block('BTC daily trend (200 EMA) is ' + (ctx.reg > 0 ? 'up' : ctx.reg < 0 ? 'down' : 'unclear'));
   if (ctx.fng != null && s.dir > 0 && ctx.fng >= CONF.fngLongMax) return block(`Sentiment: Fear & Greed ${ctx.fng} (greed), long breakouts fail here`);
   if (ctx.fng != null && s.dir < 0 && ctx.fng < CONF.fngShortMin) return block(`Sentiment: Fear & Greed ${ctx.fng} (extreme fear), late shorts get squeezed`);
-  const tp1 = c + s.dir * CONF.partial * R, tp2 = c + s.dir * CONF.rr * R;
+  const tpR = ctx.fixedR ? CONF.rr : +swingTarget(d, i, s.dir, c, R).toFixed(2);
+  if (tpR < CONF.minRoomR) return block(`Not enough room: the next swing level is only ${tpR.toFixed(1)}R away (needs ${CONF.minRoomR}R)`);
+  if (s.dir < 0 && c - tpR * R <= 0) return null;
+  const tp1 = c + s.dir * CONF.partial * R, tp2 = c + s.dir * tpR * R;
   /* nearest older swing level before the target: shown as a warning only */
   let wall = null;
   const piv = s.dir > 0 ? d.ph : d.pl, cnt = s.dir > 0 ? d.phc[i] : d.plc[i], arr = s.dir > 0 ? d.h : d.l;
@@ -196,9 +213,10 @@ function sig(d, i, ctx) {
   else if (ax < 18) { score -= 5; warn.push({k: 'adx', v: Math.round(ax || 0)}); }
   if (vr >= 1.2) { score += 5; why.push('Volume ' + vr.toFixed(1) + '× the 20-candle average'); }
   why.push('RSI ' + r.toFixed(0));
+  if (!ctx.fixedR) why.push(tpR >= CONF.maxTargetR ? `Target ${tpR}R: no swing level in the way` : `Target ${tpR}R: just before the next swing level`);
   if (wall != null && wr < 2) { score -= 5; warn.push({k: 'wall', v: wall, r: wr}); }
   return {
-    i, dir: s.dir, type: s.type, entry: c, sl: s.sl, R, tp1, tp2, score, why, warn, wall, lvl: s.lvl,
+    i, dir: s.dir, type: s.type, entry: c, sl: s.sl, R, tp1, tp2, tpR, score, why, warn, wall, lvl: s.lvl,
     atr: a, adx: ax, stopAtrMult: +(R / a).toFixed(3),
     stopMethod: CONF.stopAtr + ' × ATR(14) from the entry',
     conf: {st: S.st, hd: ctx.hd, hd2: ctx.hd2, reg: ctx.reg, fng: ctx.fng}, t: d.ct[i]
@@ -245,7 +263,7 @@ function execute(d, s, i) {
   const k0 = i + 1; if (k0 >= d.n) return null;
   const E = d.o[k0], R = (E - s.sl) * s.dir;
   if (!(R > 0) || R > 4 * d.a[i] || Math.abs(E - s.entry) > CONF.entryTolR * s.R) return null;
-  const rr = s.tpR > 0 ? s.tpR : CONF.rr;   // research rules may set their own final target in R; live sig() does not
+  const rr = s.tpR > 0 ? s.tpR : CONF.rr;   // the signal's target in R, applied to the risk at the real entry
   return {dir: s.dir, entry: E, sl: s.sl, R, tp1: E + s.dir * CONF.partial * R, tp2: E + s.dir * rr * R, k0};
 }
 /* opt.sig: another signal rule with the same output shape (research strategies in scripts/research.mjs);
@@ -312,6 +330,7 @@ function universe(tick, opts = {}) {
     !STABLE.test(t.symbol.slice(0, -4)) &&
     !/^USD|USD$/.test(t.symbol.slice(0, -4)) &&          // dollar-pegged tokens (RWUSD, USDG...) barely move
     !excluded.has(t.symbol) &&
+    (!opts.allow || opts.allow(t.symbol)) &&
     +t.count > 0 &&
     +t.quoteVolume >= minVolume &&
     (!t.closeTime || +t.closeTime > now - 36e5)
@@ -342,7 +361,7 @@ async function scanMarket(get, opts = {}) {
   try { const b = await get(P.book); bookRows = Array.isArray(b) ? b : [b]; } catch (e) {}
   const bookBySymbol = new Map(bookRows.filter(Boolean).map(x => [x.symbol, x]));
   const liquidityVerified = bookBySymbol.size > 0;
-  let syms = universe(tick, {minQuoteVolumeUsd, excludedSymbols})
+  let syms = universe(tick, {minQuoteVolumeUsd, excludedSymbols, allow: opts.allow})
     .sort((a, b) => +b.quoteVolume - +a.quoteVolume)
     .slice(0, opts.coins || CONF.coins).map(t => t.symbol);
   for (const s of opts.extraSyms || []) if (tickBySymbol.has(s) && !syms.includes(s)) syms.push(s);
@@ -535,5 +554,5 @@ function resolveIntrabarRecord(rec, raw, now = Date.now()) {
   return {state, part: !!state.part, plan: state.plan, full: state.full};
 }
 
-return {CONF, TF, TFS, LOAD_TFS, BASE, TREND, STABLE, PATHS, ema, sma, rsi, atr, macdH, adx, sizePosition, prep, mapDir, regime, fngLookup, parseFng, FNG_URL, structure, sweep, retest, sig, execute, simulate, backtest, addStat, costR, makeCtx, universe, scanMarket, applyDerivs, applyNews, parseFF, resolveRecord, resolveIntrabarRecord, pool};
+return {CONF, TF, TFS, LOAD_TFS, BASE, TREND, STABLE, PATHS, ema, sma, rsi, atr, macdH, adx, sizePosition, swingTarget, prep, mapDir, regime, fngLookup, parseFng, FNG_URL, structure, sweep, retest, sig, execute, simulate, backtest, addStat, costR, makeCtx, universe, scanMarket, applyDerivs, applyNews, parseFF, resolveRecord, resolveIntrabarRecord, pool};
 });

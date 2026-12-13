@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const E = require('../assets/engine.js');
 
-assert.equal(E.CONF.rr, 3, 'final target must remain 3R');
+assert.equal(E.CONF.rr, 3, 'fixed 3R kept for older records'); assert.equal(E.CONF.minRoomR, 2); assert.equal(E.CONF.maxTargetR, 5);
 assert.equal(E.CONF.partial, 1, 'partial target is 1R');
 assert.equal(E.CONF.stopAtr, 2, 'stop is 2 x ATR');
 assert.deepEqual(E.TFS, ['4h', '1d'], 'only the timeframes with a backtested edge are traded');
@@ -102,7 +102,10 @@ const up = {hd: 1, hd2: 1, bd: 1, reg: 1, htf: true, isBTC: false, explain: true
 const s = E.sig(d, last, up);
 assert.equal(s.type, 'Breakout'); assert.equal(s.dir, 1);
 assert.ok(Math.abs(s.R - 2 * d.a[last]) < 1e-9, 'stop is 2 x ATR from the signal close');
-assert.ok(Math.abs(s.tp1 - (s.entry + s.R)) < 1e-9 && Math.abs(s.tp2 - (s.entry + 3 * s.R)) < 1e-9);
+assert.ok(Math.abs(s.tp1 - (s.entry + s.R)) < 1e-9, 'TP1 at 1R');
+// new highs, no older swing high in the way: the final target is the 5R cap
+assert.equal(s.tpR, E.CONF.maxTargetR); assert.ok(Math.abs(s.tp2 - (s.entry + s.tpR * s.R)) < 1e-9, 'TP2 at the signal target');
+const fx3 = E.sig(d, last, {...up, fixedR: true}); assert.ok(Math.abs(fx3.tp2 - (fx3.entry + 3 * fx3.R)) < 1e-9, 'research fixed 3R');
 assert.match(E.sig(d, last, {...up, reg: -1}).blocked, /BTC daily trend/);
 assert.match(E.sig(d, last, {...up, hd: -1}).blocked, /Next timeframe up/);
 assert.equal(E.sig(d, last - 5, up), null, 'no signal inside the range');

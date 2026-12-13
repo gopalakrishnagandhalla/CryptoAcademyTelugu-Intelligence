@@ -8,6 +8,7 @@ import {readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync} from '
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {get, getJSON, pickMarket} from './exchange.mjs';
+import {listings} from './listings.mjs';
 
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -33,7 +34,7 @@ function setupText(r, s, v, market) {
   const base = r.sym.replace(/USDT$/, ''), stopPct = (Math.abs(r.entry - r.sl) / r.entry * 100).toFixed(2), tf = E.TF[r.tf].label;
   const warn = (s.warn || []).map(w => w.k === 'wall' ? `Swing level at ${fp(w.v)} (${w.r.toFixed(1)}R) before the target` : w.k === 'crowd' ? 'Funding shows a crowded trade' : w.k === 'oi' ? 'Open interest jumped' : w.k === 'news' ? 'High-impact news soon: ' + w.v : '').filter(Boolean);
   return `${r.dir > 0 ? '🟢' : '🔴'} <b>${esc(base)}USDT ${market === 'futures' ? 'PERP ' : ''}${r.dir > 0 ? 'LONG' : 'SHORT'}</b> · ${esc(r.type)} · ${tf}\n\n` +
-    `Entry: <code>${fp(r.entry)}</code> (valid up to <code>${fp(r.entry + r.dir * E.CONF.entryTolR * r.R)}</code>)\nStop loss: <code>${fp(r.sl)}</code> (${stopPct}%)\nTP1 (${E.CONF.partial}R, close half, stop to entry): <code>${fp(r.tp1)}</code>\nTP2 (${E.CONF.rr}R): <code>${fp(r.tp2)}</code>\n\n` +
+    `Entry: <code>${fp(r.entry)}</code> (valid up to <code>${fp(r.entry + r.dir * E.CONF.entryTolR * r.R)}</code>)\nStop loss: <code>${fp(r.sl)}</code> (${stopPct}%)\nTP1 (${E.CONF.partial}R, close half, stop to entry): <code>${fp(r.tp1)}</code>\nTP2 (${r.tpR || E.CONF.rr}R, just before the next swing level): <code>${fp(r.tp2)}</code>\n\n` +
     `Score ${r.score}/100 (a ranking, not a win probability)` +
     (r.costR != null ? `\nEstimated round-trip cost: ${r.costR}R` : '') +
     (r.spreadBps != null ? ` · Live spread: ${r.spreadBps} bps` : '') +
@@ -60,12 +61,27 @@ async function main() {
   const full = process.env.CAT_FULL === '1' || !prevLatest?.fullScanAt || prevLatest.fullScanAt < last4h;
   const extraSyms = full ? [] : [...new Set((prevLatest?.setups || []).filter(s => ['active', 'tp1'].includes(s.status)).map(s => s.sym))];
   log(full ? `full scan: up to ${U.fullCoins || 300} coins` : `quick scan: top ${U.quickCoins || 40} + ${extraSyms.length} coins with setups`);
+  /* coin rule: only coins listed on most major exchanges (checked on every full scan, reused by quick scans for
+     up to a day). If too few exchanges answer, the filter is skipped and latest.json says so. */
+  let listing = prevLatest?.listing && now - prevLatest.listing.at < 864e5 && Array.isArray(prevLatest.listing.allowed) ? prevLatest.listing : null;
+  if (full || !listing) {
+    try {
+      const L = await listings();
+      if (L.answered >= 2) {
+        const minListed = 1 + Math.ceil(0.75 * L.answered), tick = await get(E.PATHS[pm.market].tick);
+        listing = {at: now, minListed, status: L.status, allowed: tick.map(t => t.symbol).filter(sym => /USDT$/.test(sym) && L.count(sym.slice(0, -4)) >= minListed)};
+      } else log('exchange listings: too few exchanges answered', JSON.stringify(L.status));
+    } catch (e) { log('exchange listings failed:', e.message); }
+  }
+  const allowSet = listing ? new Set(listing.allowed) : null;
+  log(listing ? `listing filter: ${listing.allowed.length} coins on ${listing.minListed}+ exchanges` : 'listing filter skipped this run');
   const scan = await E.scanMarket(get, {
     market: pm.market, fng, keepData: false, concurrency: full ? 8 : 6,
     coins: full ? (U.fullCoins || 300) : (U.quickCoins || 40), extraSyms,
     filters: bt?.filters?.enabled, validation: bt, maxCostR: bt?.maxCostR ?? null,
     minQuoteVolumeUsd: full ? (U.fullMinQuoteVolumeUsd ?? U.minQuoteVolumeUsd) : U.minQuoteVolumeUsd,
     excludedSymbols: CFG.universe?.excludedSymbols,
+    allow: allowSet ? sym => allowSet.has(sym) : null,
     maxSpreadBps: CFG.liquidity?.maxSpreadBps,
     requireLiveBook: CFG.liquidity?.requireLiveBook,
     onProg: (d, n) => { if (d % 25 === 0) log(`coins ${d}/${n}`); }
@@ -99,7 +115,7 @@ async function main() {
     const r = {
       id:s.id,sym:s.sym,tf:s.tf,dir:s.dir,type:s.type,market:scan.market,
       entry:round(p),sl:s.sl,R:round(R),
-      tp1:round(p+s.dir*E.CONF.partial*R),tp2:round(p+s.dir*E.CONF.rr*R),
+      tp1:round(p+s.dir*E.CONF.partial*R),tp2:round(p+s.dir*(s.tpR||E.CONF.rr)*R),tpR:s.tpR||E.CONF.rr,
       score:s.score,valid:s.valid??null,t:s.t,rec:now,status:'open',
       costR:round(recordCostR),spreadBps:s.spreadBps,quoteVolume:s.quoteVolume,
       marketRegime:s.marketRegime,stopAtrMult:s.stopAtrMult,
@@ -150,7 +166,7 @@ async function main() {
     if (t.postResults) for (const r of hist.records.filter(r => r.msg)) {
       if (r.status === 'tp1' && !r.toldTp1) { if (await tg('sendMessage', {text: `🟡 TP1 hit (${+((r.tp1 - r.entry) / (r.entry - r.sl)).toFixed(1)}R): half closed, stop moved to entry ${fp(r.entry)}. The rest is now risk-free.`, reply_to_message_id: r.msg})) r.toldTp1 = true; }
       if (!['open', 'tp1'].includes(r.status) && !r.told) {
-        const txt = r.status === 'win' ? `✅ TP2 hit (3R). Plan result: +${r.r}R after fees.` : r.status === 'be' ? `⚪ Rest stopped at entry after TP1. Plan result: +${r.r}R after fees.` : r.status === 'loss' ? `❌ Stopped out. ${r.r}R after fees.` : `⏱ Time limit reached without stop or TP2. Plan result: ${r.r > 0 ? '+' : ''}${r.r}R.`;
+        const txt = r.status === 'win' ? `✅ TP2 hit (${r.tpR || +((r.tp2 - r.entry) / (r.entry - r.sl)).toFixed(1)}R). Plan result: +${r.r}R after fees.` : r.status === 'be' ? `⚪ Rest stopped at entry after TP1. Plan result: +${r.r}R after fees.` : r.status === 'loss' ? `❌ Stopped out. ${r.r}R after fees.` : `⏱ Time limit reached without stop or TP2. Plan result: ${r.r > 0 ? '+' : ''}${r.r}R.`;
         if (await tg('sendMessage', {text: txt, reply_to_message_id: r.msg})) r.told = true;
       }
     }
@@ -158,7 +174,7 @@ async function main() {
   } else log('telegram: no token / chat id set');
 
   /* ---- write ---- */
-  const latest = {t: now, fullScanAt: full ? now : prevLatest?.fullScanAt ?? null, universeSize: full ? scan.coins : prevLatest?.universeSize ?? scan.coins, scanKind: full ? 'full' : 'quick', market: scan.market, note: pm.note, coins: scan.coins, syms: scan.syms, setups: scan.setups, blocked: scan.blocked.slice(0, 40), stats: scan.stats, btc: scan.btc, marketRegime: scan.marketRegime, liquidity: scan.liquidity, maxCostR: scan.maxCostR, derivs: scan.derivs, filters: scan.filters, sentiment: scan.sentiment, validated: bt ? Object.keys(bt.combos).filter(k => bt.combos[k].on) : null, events,
+  const latest = {t: now, listing: listing ? {at: listing.at, minListed: listing.minListed, status: listing.status, allowed: listing.allowed} : null, fullScanAt: full ? now : prevLatest?.fullScanAt ?? null, universeSize: full ? scan.coins : prevLatest?.universeSize ?? scan.coins, scanKind: full ? 'full' : 'quick', market: scan.market, note: pm.note, coins: scan.coins, syms: scan.syms, setups: scan.setups, blocked: scan.blocked.slice(0, 40), stats: scan.stats, btc: scan.btc, marketRegime: scan.marketRegime, liquidity: scan.liquidity, maxCostR: scan.maxCostR, derivs: scan.derivs, filters: scan.filters, sentiment: scan.sentiment, validated: bt ? Object.keys(bt.combos).filter(k => bt.combos[k].on) : null, events,
     chg: Object.fromEntries(scan.syms.map(s => [s, scan.chg[s]])), prices: Object.fromEntries(scan.syms.map(s => [s, scan.prices[s]]))};
   writeFileSync(join(OUT, 'latest.json'), JSON.stringify(latest));
   hist.t = now; writeFileSync(join(OUT, 'history.json'), JSON.stringify(hist));

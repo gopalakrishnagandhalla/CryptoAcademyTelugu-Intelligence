@@ -73,9 +73,16 @@ async function main() {
   if (pm.note) log(pm.note);
   pace(process.env.CAT_NOPACE ? 0 : market === 'futures' ? 250 : 120);
   const tick = await get(P.tick);
+  /* same coin rule as the live scan: only coins listed on most of the exchanges that answer */
+  let LIST = null;
+  try { LIST = await listings(); log('exchange listings', JSON.stringify(LIST.status)); } catch (e) { log('listings failed', e.message); }
+  const minListed = LIST && LIST.answered >= 2 ? 1 + Math.ceil(0.75 * LIST.answered) : null;
+  const allow = minListed == null ? null : sym => LIST.count(sym.replace(/USDT$/, '')) >= minListed;
+  if (minListed == null) log('exchange listings unavailable: coin listing filter skipped in this run');
   const syms = ['BTCUSDT', ...E.universe(tick, {
     minQuoteVolumeUsd: CFG.universe?.minQuoteVolumeUsd,
-    excludedSymbols: CFG.universe?.excludedSymbols
+    excludedSymbols: CFG.universe?.excludedSymbols,
+    allow
   }).sort((a, b) => b.quoteVolume - a.quoteVolume).map(t => t.symbol).filter(s => s !== 'BTCUSDT')].slice(0, BT.coins);
   log(`market ${market}, ${syms.length} coins, ${BT.months} months`);
 
@@ -171,9 +178,6 @@ async function main() {
   const spreadStress = [0, 0.02, 0.05, 0.1].map(extra => ({extraPerSidePct: extra, ...stats(valid.map(t => ({...t, pnet: t.pnet - t.cost * extra / E.CONF.costPct, net: t.net - t.cost * extra / E.CONF.costPct})))}));
 
   /* research rules: same data, same execution, same walk-forward split; never used live */
-  let LIST = null;
-  try { LIST = await listings(); log('exchange listings', JSON.stringify(LIST.status)); } catch (e) { log('listings failed', e.message); }
-  const minListed = LIST && LIST.answered >= 2 ? 1 + Math.ceil(0.75 * LIST.answered) : null;
   const research = [];
   for (const st of strategies(E)) {
     log(`research: ${st.id}…`);
@@ -197,8 +201,8 @@ async function main() {
   }
 
   /* every trade of the final run, so the Lab page can filter by coin, timeframe, side and regime */
-  const tradeCols = ['sym', 'tf', 'type', 'dir', 't', 'xt', 'res', 'net', 'pres', 'pnet', 'cost', 'score', 'regime', 'valid', 'oos'];
-  const trades = final.slice().sort((a, b) => a.t - b.t).map(t => [t.sym, t.tf, t.type, t.dir, t.t, t.xt, t.res, t.net, t.pres, t.pnet, t.cost, t.score, regimeAt(t.t), combos[t.tf + '|' + t.type]?.on ? 1 : 0, t.t >= cut[t.tf] ? 1 : 0]);
+  const tradeCols = ['sym', 'tf', 'type', 'dir', 't', 'xt', 'res', 'net', 'pres', 'pnet', 'cost', 'score', 'regime', 'valid', 'oos', 'rr'];
+  const trades = final.slice().sort((a, b) => a.t - b.t).map(t => [t.sym, t.tf, t.type, t.dir, t.t, t.xt, t.res, t.net, t.pres, t.pnet, t.cost, t.score, regimeAt(t.t), combos[t.tf + '|' + t.type]?.on ? 1 : 0, t.t >= cut[t.tf] ? 1 : 0, t.rr]);
 
   const out = {
     t: now, market, note: pm.note, coins: Object.keys(DATA).length, months: BT.months,
@@ -215,7 +219,8 @@ async function main() {
     universe: {
       minQuoteVolumeUsd: CFG.universe?.minQuoteVolumeUsd ?? E.CONF.minQuoteVolumeUsd,
       excludedSymbols: CFG.universe?.excludedSymbols || E.CONF.excludedSymbols,
-      selectionBasis: 'current 24h quote volume; historical universe survivorship bias remains'
+      selectionBasis: 'current 24h quote volume; historical universe survivorship bias remains',
+      listingFilter: minListed == null ? 'unavailable this run' : {minExchanges: minListed, status: LIST.status}
     },
     filters: {enabled, tests},
     maxCostR: selectedCostR,
