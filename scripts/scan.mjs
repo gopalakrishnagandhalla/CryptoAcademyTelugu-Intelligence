@@ -30,19 +30,26 @@ async function tg(method, body) {
     const j = await r.json(); if (!j.ok) log('telegram error:', j.description); return j.ok ? j.result : null;
   } catch (e) { log('telegram failed:', e.message); return null; }
 }
-function setupText(r, s, v, market) {
+/* Telegram post in the published format: every level, the net reward : risk after costs, and the gate checks */
+const LAYER = {A: 'Trend', B: 'Structure', C: 'Liquidity', D: 'Volume & momentum', E: 'Derivatives', F: 'Risk', G: 'Data quality'};
+function setupText(r, s, v, market, g) {
   const base = r.sym.replace(/USDT$/, ''), stopPct = (Math.abs(r.entry - r.sl) / r.entry * 100).toFixed(2), tf = E.TF[r.tf].label;
+  const rr = r.tpR || E.CONF.rr, c = r.costR || 0, netRR = ((rr - c) / (1 + c)).toFixed(2), blend = (E.CONF.partialPct * E.CONF.partial + (1 - E.CONF.partialPct) * rr).toFixed(2);
   const warn = (s.warn || []).map(w => w.k === 'wall' ? `Swing level at ${fp(w.v)} (${w.r.toFixed(1)}R) before the target` : w.k === 'crowd' ? 'Funding shows a crowded trade' : w.k === 'oi' ? 'Open interest jumped' : w.k === 'news' ? 'High-impact news soon: ' + w.v : '').filter(Boolean);
-  return `${r.dir > 0 ? '🟢' : '🔴'} <b>${esc(base)}USDT ${market === 'futures' ? 'PERP ' : ''}${r.dir > 0 ? 'LONG' : 'SHORT'}</b> · ${esc(r.type)} · ${tf}\n\n` +
-    `Entry: <code>${fp(r.entry)}</code> (valid up to <code>${fp(r.entry + r.dir * E.CONF.entryTolR * r.R)}</code>)\nStop loss: <code>${fp(r.sl)}</code> (${stopPct}%)\nTP1 (${E.CONF.partial}R, close half, stop to entry): <code>${fp(r.tp1)}</code>\nTP2 (${r.tpR || E.CONF.rr}R, just before the next swing level): <code>${fp(r.tp2)}</code>\n\n` +
-    `Score ${r.score}/100 (a ranking, not a win probability)` +
-    (r.costR != null ? `\nEstimated round-trip cost: ${r.costR}R` : '') +
-    (r.spreadBps != null ? ` · Live spread: ${r.spreadBps} bps` : '') +
-    (r.marketRegime ? `\nBTC daily regime: ${r.marketRegime}` : '') +
-    (s.conf?.fng != null ? `\nMarket sentiment: Fear & Greed ${s.conf.fng}` : '') +
-    (v ? `\nBacktest, out-of-sample: ${v.oos.n} trades, ${(v.oos.avgR >= 0 ? '+' : '') + v.oos.avgR}R per trade after estimated fees/slippage` : '') +
+  const layers = g ? Object.keys(LAYER).map(L => { const xs = g.checks.filter(x => x.layer === L && x.pass != null); if (!xs.length) return null; const ok = xs.every(x => x.pass); const man = xs.some(x => x.mandatory); return `• ${LAYER[L]}: ${ok ? 'PASS' : man ? 'FAIL' : 'weak (optional)'}`; }).filter(Boolean) : [];
+  return `<b>CRYPTO ACADEMY TELUGU INTELLIGENCE</b>\n\n` +
+    `PAIR: <b>${esc(base)}USDT${market === 'futures' ? ' PERP' : ''}</b>\nDIRECTION: <b>${r.dir > 0 ? '🟢 LONG' : '🔴 SHORT'}</b>\nSTRATEGY: ${esc(r.type)} (V3) · ${tf}\n\n` +
+    `ENTRY: <code>${fp(r.entry)}</code> (valid up to <code>${fp(r.entry + r.dir * E.CONF.entryTolR * r.R)}</code>)\nSTOP LOSS: <code>${fp(r.sl)}</code> (${stopPct}%)\n` +
+    `TP1: <code>${fp(r.tp1)}</code> (${E.CONF.partial}R · close ${Math.round(E.CONF.partialPct * 100)}%, stop to entry)\nTP2: <code>${fp(r.tp2)}</code> (${rr}R · just before the next swing level)\n\n` +
+    `RISK/REWARD: 1 : ${rr} (net after est. costs 1 : ${netRR}; about ${blend}R if both targets hit)\nQUALITY SCORE: ${r.score}/100 (a ranking, not a win probability)\n` +
+    (r.marketRegime ? `MARKET REGIME: BTC daily ${r.marketRegime}\n` : '') +
+    (s.conf?.fng != null ? `SENTIMENT: Fear & Greed ${s.conf.fng}\n` : '') +
+    (layers.length ? `\nCONFIRMATION:\n${layers.join('\n')}\n` : '') +
+    `\nINVALIDATION: price trades through ${fp(r.sl)}.` +
+    (v ? `\nBACKTEST (out-of-sample): ${v.oos.n} trades, ${(v.oos.avgR >= 0 ? '+' : '') + v.oos.avgR}R per trade after costs` : '') +
     (warn.length ? '\n⚠️ ' + warn.map(esc).join('\n⚠️ ') : '') +
-    `\n\nData: Bitget USDT-M futures (last price). Set the stop trigger to Last Price. Risk max 1% of capital per trade. Educational only, not financial advice.` + (CFG.siteUrl ? `\n<a href="${esc(CFG.siteUrl)}">${esc(CFG.brand)}</a>` : `\n${esc(CFG.brand)}`);
+    `\n\nSIGNAL ID: <code>${esc(r.id)}</code>` +
+    `\nData: Bitget USDT-M futures (last price). Risk at most 0.5–1% of capital per trade. Crypto products are unregulated and can be highly risky. Educational only, not financial advice.` + (CFG.siteUrl ? `\n<a href="${esc(CFG.siteUrl)}">${esc(CFG.brand)}</a>` : `\n${esc(CFG.brand)}`);
 }
 
 async function main() {
@@ -84,9 +91,11 @@ async function main() {
     allow: allowSet ? sym => allowSet.has(sym) : null,
     maxSpreadBps: CFG.liquidity?.maxSpreadBps,
     requireLiveBook: CFG.liquidity?.requireLiveBook,
+    minScore: CFG.minScoreToRecord,
     onProg: (d, n) => { if (d % 25 === 0) log(`coins ${d}/${n}`); }
   });
   log(`scanned ${scan.coins} coins: ${scan.setups.length} setups, ${scan.blocked.length} blocked by filters`);
+  { const v = {}; for (const g of scan.candidates || []) v[g.verdict] = (v[g.verdict] || 0) + 1; log(`gate: ${(scan.candidates || []).length} candidates`, JSON.stringify(v)); }
   const livePrices = {};
   try {
     const rows = await get('/fapi/v1/ticker/price');
@@ -160,7 +169,7 @@ async function main() {
     const t = CFG.telegram; let posted = 0;
     for (const {r, s} of fresh.filter(x => x.s.tradeable === true && x.r.score >= t.minScore && t.timeframes.includes(x.r.tf)).sort((a, b) => b.r.score - a.r.score)) {
       if (posted >= t.maxPostsPerRun) break;
-      const m = await tg('sendMessage', {text: setupText(r, s, bt?.combos?.[r.tf + '|' + r.type], scan.market), parse_mode: 'HTML', disable_web_page_preview: true});
+      const m = await tg('sendMessage', {text: setupText(r, s, bt?.combos?.[r.tf + '|' + r.type], scan.market, (scan.candidates || []).find(g => g.sym === r.sym && g.tf === r.tf && g.t === s.t)), parse_mode: 'HTML', disable_web_page_preview: true});
       if (m) { r.msg = m.message_id; posted++; }
     }
     if (t.postResults) for (const r of hist.records.filter(r => r.msg)) {
@@ -174,7 +183,7 @@ async function main() {
   } else log('telegram: no token / chat id set');
 
   /* ---- write ---- */
-  const latest = {t: now, listing: listing ? {at: listing.at, minListed: listing.minListed, status: listing.status, allowed: listing.allowed} : null, fullScanAt: full ? now : prevLatest?.fullScanAt ?? null, universeSize: full ? scan.coins : prevLatest?.universeSize ?? scan.coins, scanKind: full ? 'full' : 'quick', market: scan.market, note: pm.note, coins: scan.coins, syms: scan.syms, setups: scan.setups, blocked: scan.blocked.slice(0, 40), stats: scan.stats, btc: scan.btc, marketRegime: scan.marketRegime, liquidity: scan.liquidity, maxCostR: scan.maxCostR, derivs: scan.derivs, filters: scan.filters, sentiment: scan.sentiment, validated: bt ? Object.keys(bt.combos).filter(k => bt.combos[k].on) : null, events,
+  const latest = {t: now, listing: listing ? {at: listing.at, minListed: listing.minListed, status: listing.status, allowed: listing.allowed} : null, fullScanAt: full ? now : prevLatest?.fullScanAt ?? null, universeSize: full ? scan.coins : prevLatest?.universeSize ?? scan.coins, scanKind: full ? 'full' : 'quick', market: scan.market, note: pm.note, coins: scan.coins, syms: scan.syms, setups: scan.setups, blocked: scan.blocked.slice(0, 40), candidates: scan.candidates || [], rows: scan.rows || [], minScore: scan.minScore, stats: scan.stats, btc: scan.btc, marketRegime: scan.marketRegime, liquidity: scan.liquidity, maxCostR: scan.maxCostR, derivs: scan.derivs, filters: scan.filters, sentiment: scan.sentiment, validated: bt ? Object.keys(bt.combos).filter(k => bt.combos[k].on) : null, events,
     chg: Object.fromEntries(scan.syms.map(s => [s, scan.chg[s]])), prices: Object.fromEntries(scan.syms.map(s => [s, scan.prices[s]]))};
   writeFileSync(join(OUT, 'latest.json'), JSON.stringify(latest));
   hist.t = now; writeFileSync(join(OUT, 'history.json'), JSON.stringify(hist));

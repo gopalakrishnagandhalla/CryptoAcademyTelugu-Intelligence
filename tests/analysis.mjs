@@ -141,7 +141,10 @@ test('backtest statistics match a hand calculation', () => {
     {xt: 3, res: 'W', net: 3, pres: 'win', pnet: 2}, {xt: 4, res: 'L', net: -1.04, pres: 'loss', pnet: -1.04}];
   const s = A.btStats(tr);
   assert.equal(s.n, 4); near(s.avgR, 0.24, 1e-9, 'avg'); near(s.totalR, 0.96, 1e-9, 'total'); near(s.pf, 1.47, 1e-9, 'pf 3 / 2.04');
-  near(s.maxDD, 1.04, 1e-9, 'peak 2 → 0.96'); assert.equal(s.maxLossRun, 1); near(s.hit3R, 0.5, 1e-9, 'hit rate'); near(s.planLoss, 0.5, 1e-9, 'plan loss');
+  near(s.maxDD, 1.04, 1e-9, 'peak 2 → 0.96'); assert.equal(s.maxLossRun, 1);
+  near(s.avgWin, 1.5, 1e-9, 'avg win (1+2)/2'); near(s.avgLoss, 1.02, 1e-9, 'avg loss'); assert.equal(s.maxWinRun, 1); near(s.recovery, 0.92, 1e-9, 'recovery 0.96/1.04');
+  near(s.sharpe, 0.24 / Math.sqrt((1 + 1 + 4 + 1.0816) / 4 - 0.0576), 1e-3, 'sharpe'); near(s.sortino, 0.24 / Math.sqrt((1 + 1.0816) / 4), 1e-3, 'sortino'); assert.equal(s.grossAvgR, null, 'gross needs costs');
+  near(A.btStats(tr.map(t => ({...t, cost: 0.1}))).grossAvgR, 0.34, 1e-9, 'gross = net + cost'); near(s.hit3R, 0.5, 1e-9, 'hit rate'); near(s.planLoss, 0.5, 1e-9, 'plan loss');
   assert.deepEqual(A.btStats([]), {n: 0});
   const eq = A.equityCurve(tr); assert.deepEqual(eq.map(x => x[1]), [1, 0, 2, 0.96]); near(eq[3][2], -1.04, 1e-9, 'drawdown series');
 });
@@ -194,6 +197,37 @@ test('live target: next swing level beyond 1.2R, 0.1R before it, at most 5R; und
   near(E.swingTarget(d, 22, 1, 100, 2), 5, 1e-9, 'swing not yet confirmed at candle 22: not used (no look-ahead)');
   const k = E.sizePosition({acct: 1000, pct: 1, lev: 5}, 100, 98, 0.1, 4);
   near(k.plan, k.atR(0.5 + 0.5 * 4), 1e-9, 'plan uses the trade target'); assert.equal(k.rr, 4);
+});
+
+test('Intelligence Gate agrees with the live rule on every candle of real data, for every filter context', () => {
+  const rows = fx('btcusdt-4h.json').map(r => [...r, r[0] + 144e5 - 1]), d = E.prep(rows, E.TF['4h']);
+  const ctxs = [{hd: 1, reg: 1, fng: 30}, {hd: -1, reg: -1, fng: 30}, {hd: 1, reg: -1, fng: 60}, {hd: -1, reg: -1, fng: 10}, {hd: null, reg: null, fng: null}];
+  let cands = 0, agreed = 0;
+  for (const c0 of ctxs) {
+    const ctx = Object.assign({htf: true, isBTC: true, f: E.CONF.filters, explain: true}, c0);
+    for (let i = d.start; i < d.n - 1; i++) {
+      const g = E.gateCheck(d, i, ctx), s = E.sig(d, i, ctx);
+      if (!g) assert.equal(s, null, 'no gate candidate but sig fired, candle ' + i);
+      else assert.ok(s || g.failed.includes('priceFloor'), 'gate candidate but sig saw nothing, candle ' + i);
+      if (!g) continue; cands++;
+      const trendRoom = g.checks.filter(x => x.mandatory && ['A', 'F'].includes(x.layer));
+      const pass = trendRoom.every(x => x.pass !== false);
+      if (s) { assert.equal(!s.blocked, pass, 'candle ' + i + ' ' + JSON.stringify(g.failed) + ' vs ' + s.blocked); agreed++; }
+      if (s && !s.blocked) near(s.tpR, g.tpR, 1e-9, 'same target');
+    }
+  }
+  assert.ok(cands > 20 && agreed === cands, `checked ${cands} candidates`);
+});
+test('gate data checks: gaps, unclosed candles and illiquid coins are mandatory failures', () => {
+  const rows = fx('btcusdt-4h.json').map(r => [...r, r[0] + 144e5 - 1]);
+  const d = E.prep(rows, E.TF['4h']), ctx = {hd: null, reg: null, fng: null, htf: false};
+  let i = d.n - 2; while (i > d.start && !E.gateCheck(d, i, ctx)) i--;
+  const ok = E.gateCheck(d, i, ctx, {quoteVolume: 5e6, spreadBps: 2, minQuoteVolumeUsd: 1e6, maxSpreadBps: 25, now: d.ct[i] + 1});
+  assert.ok(!ok.failed.includes('gaps') && !ok.failed.includes('closed') && !ok.failed.includes('volume24h'));
+  const thin = E.gateCheck(d, i, ctx, {quoteVolume: 1e5, spreadBps: 60, minQuoteVolumeUsd: 1e6, maxSpreadBps: 25, now: d.ct[i] - 1});
+  for (const k of ['volume24h', 'spread', 'closed']) assert.ok(thin.failed.includes(k), k);
+  const gapRows = rows.slice(); gapRows.splice(i - 5, 1); const dg = E.prep(gapRows, E.TF['4h']);
+  const gg = E.gateCheck(dg, i - 1, ctx); if (gg) assert.ok(gg.failed.includes('gaps'), 'missing candle detected');
 });
 
 console.log(`Analysis tests passed: ${n}`);

@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=15">
+<link rel="stylesheet" href="assets/style.css?v=16">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -31,6 +31,7 @@
   <p class="mut src" id="fNote"></p>
 
   <div class="kpis g6" id="kpi"></div>
+  <div class="kpis g6" id="kpi2" style="margin-top:10px"></div>
 
   <div class="dash2" style="margin-top:18px">
    <section class="pnl"><h2 data-i18n="lab.eq">Equity and drawdown</h2><p class="mut" data-i18n="lab.eq.p"></p><div class="chartbox" id="eqChart"></div></section>
@@ -52,17 +53,24 @@
    <section class="pnl"><h2 data-i18n="lab.cap">Cost cap test</h2><p class="mut" data-i18n="lab.cap.p"></p><div class="scroll"><table class="bt" id="tCap"></table></div></section>
   </div>
 
+  <div class="dash2" style="margin-top:18px">
+   <section class="pnl"><h2 data-i18n="lab.mc">Monte Carlo: 2,000 reshuffles</h2><p class="mut" data-i18n="lab.mc.p"></p><div id="mc"></div></section>
+   <section class="pnl"><h2 data-i18n="lab.cal">Score calibration</h2><p class="mut" data-i18n="lab.cal.p"></p><div class="scroll"><table class="bt" id="cal"></table></div></section>
+  </div>
+
   <section class="pnl" style="margin-top:18px"><h2 data-i18n="lab.research">Research rules</h2><p class="mut" data-i18n="lab.research.p"></p>
    <div id="research"></div></section>
+
+  <section class="pnl" style="margin-top:18px"><h2 data-i18n="lab.ver">Strategy versions</h2><p class="mut" data-i18n="lab.ver.p"></p><div class="scroll"><table class="bt" id="ver"></table></div></section>
 
   <section class="pnl note" style="margin-top:18px"><h2 data-i18n="lab.read">How to read this</h2><ul class="method" id="readme"></ul></section>
 </div></section></main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=15"></script>
-<script src="assets/engine.js?v=15"></script>
-<script src="assets/analysis.js?v=15"></script>
-<script src="assets/i18n.js?v=15"></script>
-<script src="assets/core.js?v=15"></script>
+<script src="assets/bitget.js?v=16"></script>
+<script src="assets/engine.js?v=16"></script>
+<script src="assets/analysis.js?v=16"></script>
+<script src="assets/i18n.js?v=16"></script>
+<script src="assets/core.js?v=16"></script>
 <script>
 {
 const {E, $, $$, esc, fR, fpct, dmy, t, getJSON} = CAT, A = window.CATAnalysis;
@@ -128,6 +136,13 @@ function paint() {
     kpi(t('lab.plan'), `${pct(s.planWin)} / ${pct(s.planBE)} / ${pct(s.planLoss)}`, esc(t('lab.planSub'))) +
     kpi(t('lab.hit'), pct(s.hit3R), esc(t('lab.hitSub', {a: pct(s.hit3Rci[0]), b: pct(s.hit3Rci[1])})))
     : `<div class="kpi" style="grid-column:1/-1"><span>${esc(t('lab.noTrades'))}</span></div>`;
+  $('#kpi2').innerHTML = s.n ? kpi(t('lab.avgWL'), `${fR(s.avgWin)} / −${num(s.avgLoss)}R`, esc(t('lab.avgWLSub'))) +
+    kpi(t('lab.sharpe'), `${num(s.sharpe)} / ${num(s.sortino)}`, esc(t('lab.sharpeSub'))) +
+    kpi(t('lab.recovery'), num(s.recovery), esc(t('lab.recoverySub'))) +
+    kpi(t('lab.gross'), s.grossAvgR == null ? '–' : `${fR(s.grossAvgR)} → ${fR(s.avgR)}`, esc(t('lab.grossSub', {c: s.grossAvgR == null ? '–' : num(s.grossAvgR - s.avgR, 3)}))) +
+    kpi(t('lab.winRateK'), pct(s.posRate), esc(t('lab.winRateSub'))) +
+    kpi(t('lab.runs'), `${s.maxWinRun} / ${s.maxLossRun}`, esc(t('lab.runsSub'))) : '';
+  mc(tr); calib(tr);
   $('#eqChart').innerHTML = eqSvg(A.equityCurve(tr));
   const mo = Object.fromEntries(Object.entries(groupBy(tr, x => new Date(x.xt).toISOString().slice(0, 7))).map(([k, v]) => [k, A.btStats(v)]));
   $('#moChart').innerHTML = moSvg(mo);
@@ -161,6 +176,31 @@ function paintStatic() {
   }
   $('#readme').innerHTML = ['lab.r1', 'lab.r2', 'lab.r3', 'lab.r4', 'lab.r5'].map(k => `<li>${esc(t(k))}</li>`).join('');
 }
+/* Monte Carlo: reshuffle the same trades 2,000 times (with replacement) to see the range of totals and drawdowns
+   that luck alone could have produced from this edge. Seeded, so the numbers stay the same between reloads. */
+function mc(tr) {
+  const r = tr.map(x => x.pnet), n = r.length;
+  if (n < 30) { $('#mc').innerHTML = `<p class="mut">${esc(t('lab.mcFew'))}</p>`; return; }
+  let seed = 12345; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const tot = [], dds = []; let neg = 0;
+  for (let k = 0; k < 2000; k++) { let c = 0, pk = 0, dd = 0; for (let j = 0; j < n; j++) { c += r[Math.floor(rnd() * n)]; pk = Math.max(pk, c); dd = Math.max(dd, pk - c); } tot.push(c); dds.push(dd); if (c < 0) neg++; }
+  tot.sort((a, b) => a - b); dds.sort((a, b) => a - b); const q = (a, p) => a[Math.min(a.length - 1, Math.floor(p * a.length))];
+  $('#mc').innerHTML = `<table class="bt"><thead><tr><th></th><th class="r">5%</th><th class="r">${esc(t('lab.median'))}</th><th class="r">95%</th></tr></thead><tbody>
+    <tr><td>${esc(t('lab.mcTot', {n}))}</td><td class="r num ${q(tot, .05) > 0 ? 'up' : 'dn'}">${fR(q(tot, .05))}</td><td class="r num">${fR(q(tot, .5))}</td><td class="r num">${fR(q(tot, .95))}</td></tr>
+    <tr><td>${esc(t('lab.mcDD'))}</td><td class="r num">${num(q(dds, .05), 1)}R</td><td class="r num">${num(q(dds, .5), 1)}R</td><td class="r num dn">${num(q(dds, .95), 1)}R</td></tr></tbody></table>
+    <p class="mut" style="font-size:13.5px;margin:8px 0 0">${esc(t('lab.mcNeg', {p: (neg / 20).toFixed(1)}))}</p>`;
+}
+/* calibration: what each score band actually did in the backtest (the score is not a probability) */
+function calib(tr) {
+  const B = [[0, 59], [60, 69], [70, 79], [80, 89], [90, 100]];
+  $('#cal').innerHTML = `<thead><tr><th>${esc(t('lab.band'))}</th><th class="r">${esc(t('lab.trades'))}</th><th class="r">${esc(t('lab.winRateK'))}</th><th class="r">${esc(t('lab.hit'))}</th><th class="r">${esc(t('lab.avgR'))}</th></tr></thead><tbody>` +
+    B.map(([a, b]) => { const v = tr.filter(x => x.score >= a && x.score <= b), s = A.btStats(v); return s.n ? `<tr><td>${a}–${b}</td><td class="r num">${s.n}${small(s.n)}</td><td class="r num">${pct(s.posRate)}</td><td class="r num">${pct(s.hit3R)}</td><td class="r num ${s.avgR > 0 ? 'up' : 'dn'}">${fR(s.avgR)}</td></tr>` : `<tr><td>${a}–${b}</td><td class="r num">0</td><td colspan="3" class="mut">–</td></tr>`; }).join('') + '</tbody>';
+}
+async function versions() {
+  try { const V = await getJSON('data/versions.json'); $('#ver').innerHTML = `<thead><tr><th>${esc(t('lab.verV'))}</th><th>${esc(t('lab.verChange'))}</th><th>${esc(t('lab.verTest'))}</th><th>${esc(t('lab.verStatus'))}</th></tr></thead><tbody>` + V.map(x => `<tr><td><b>${esc(x.v)}</b><br><small class="mut">${esc(x.date)}${x.commit ? ' · ' + esc(x.commit) : ''}</small></td><td style="white-space:normal;min-width:260px">${esc(x.change)}${x.reason ? `<br><small class="mut">${esc(x.reason)}</small>` : ''}</td><td style="white-space:normal;min-width:220px"><small>${esc(x.test)}</small></td><td>${esc(x.status)}</td></tr>`).join('') + '</tbody>'; }
+  catch (e) { $('#ver').innerHTML = `<tbody><tr><td class="mut">–</td></tr></tbody>`; }
+}
+versions();
 /* fallback while the published report has no trade list (older report format) */
 function paintFallback() {
   $('#filters').style.display = 'none';

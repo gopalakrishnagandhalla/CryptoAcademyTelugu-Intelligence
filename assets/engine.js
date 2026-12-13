@@ -223,6 +223,47 @@ function sig(d, i, ctx) {
   };
 }
 
+/* ---------- Intelligence Gate: every check of the live rule for a breakout candle, without stopping early ----------
+   sig() stops at the first filter that fails; this lists all of them, so the site can show exactly why a candidate
+   was approved or rejected. Mandatory checks are the live rule's blocking filters (a failure rejects); optional
+   checks are the evidence that only moves the score. It does not change any decision: tests check that it agrees
+   with sig() on every candle. extra: {spreadBps, quoteVolume, minQuoteVolumeUsd, maxSpreadBps, maxCostR, now, priceAt}
+   Layers: A trend · B structure · C liquidity · D volume & momentum · E derivatives (added later) · F risk · G data */
+function gateCheck(d, i, ctx, extra = {}) {
+  const n = CONF.brkLen;
+  if (i < d.start || i < n + 1) return null;
+  const c = d.c[i], a = d.a[i], es = d.es[i];
+  if (!(a > 0) || isNaN(es) || isNaN(d.r[i])) return null;
+  const hh = mx(d.h, i - n, i - 1), ll = mn(d.l, i - n, i - 1);
+  const dir = c > hh && c > es ? 1 : c < ll && c < es ? -1 : 0;
+  if (!dir) return null;
+  const R = CONF.stopAtr * a, side = dir > 0 ? 'bullish' : 'bearish', S = structure(d, i), ax = d.adx[i];
+  const vr = d.vs[i - 1] > 0 ? d.v[i] / d.vs[i - 1] : 1, tpR = +swingTarget(d, i, dir, c, R).toFixed(2), costRv = costR(c, R);
+  const ck = [];
+  const add = (layer, key, mandatory, pass, value) => ck.push({layer, key, mandatory, pass: pass == null ? null : !!pass, value});
+  add('A', 'ema200', true, true, (dir > 0 ? 'above' : 'below') + ' EMA200');
+  add('A', 'htf', true, !(ctx.hd != null && ctx.htf) || ctx.hd === dir, ctx.htf ? (ctx.hd > 0 ? 'up' : ctx.hd < 0 ? 'down' : 'flat') : 'n/a');
+  add('A', 'btc', true, ctx.reg == null || ctx.reg === dir, ctx.reg == null ? 'n/a' : ctx.reg > 0 ? 'up' : ctx.reg < 0 ? 'down' : 'unclear');
+  add('A', 'fng', true, ctx.fng == null || (dir > 0 ? ctx.fng < CONF.fngLongMax : ctx.fng >= CONF.fngShortMin), ctx.fng == null ? 'n/a' : ctx.fng);
+  add('B', 'structure', false, S.st === dir, S.st > 0 ? 'HH/HL' : S.st < 0 ? 'LH/LL' : 'mixed');
+  if (extra.quoteVolume != null) add('C', 'volume24h', true, extra.quoteVolume >= (extra.minQuoteVolumeUsd ?? CONF.minQuoteVolumeUsd), Math.round(extra.quoteVolume));
+  add('C', 'spread', true, extra.spreadBps == null ? null : extra.spreadBps <= (extra.maxSpreadBps ?? CONF.maxSpreadBps), extra.spreadBps == null ? 'n/a' : +extra.spreadBps.toFixed(1));
+  add('D', 'relVolume', false, vr >= 1.2, +vr.toFixed(2));
+  add('D', 'adx', false, ax >= 25, Number.isFinite(ax) ? Math.round(ax) : 'n/a');
+  add('F', 'room', true, tpR >= CONF.minRoomR, tpR);
+  add('F', 'cost', true, extra.maxCostR == null || costRv <= extra.maxCostR, +costRv.toFixed(3));
+  if (dir < 0) add('F', 'priceFloor', true, c - tpR * R > 0, null);
+  // data quality: the candle is closed, the recent candles have no gaps, the live price is fresh
+  const ms = d.n > 1 ? d.t[1] - d.t[0] : 0; let gaps = 0;
+  for (let k = Math.max(1, i - 60); k <= i; k++) if (d.t[k] - d.t[k - 1] !== ms) gaps++;
+  add('G', 'closed', true, extra.now == null || d.ct[i] < extra.now, null);
+  add('G', 'gaps', true, gaps === 0, gaps);
+  if (extra.priceAt != null && extra.now != null) add('G', 'freshPrice', true, extra.now - extra.priceAt < 5 * 60000, Math.round((extra.now - extra.priceAt) / 1000));
+  const failed = ck.filter(x => x.mandatory && x.pass === false);
+  return {dir, type: dir > 0 ? 'Breakout' : 'Breakdown', t: d.ct[i], entry: c, R, tpR, checks: ck,
+    mandatoryPass: !failed.length, failed: failed.map(x => x.key), optionalPass: ck.filter(x => !x.mandatory && x.pass).length, optionalTotal: ck.filter(x => !x.mandatory).length};
+}
+
 /* ---------- execution ----------
    x: {dir, entry, sl, R, tp1, tp2}. Walk candles k0..k1. Same-candle ambiguity is settled against the trade.
    Returns full (all at TP2) and plan (half at TP1, stop to entry) outcomes in R, after costs and funding. */
@@ -377,14 +418,31 @@ async function scanMarket(get, opts = {}) {
     adx: Number.isFinite(bd.adx[bi]) ? +bd.adx[bi].toFixed(1) : null,
     candleCloseTime: bd.ct[bi]
   };
-  let done = 1, ok = 0; const stats = {}, coinStats = {}, setups = [], blocked = [], data = {};
+  let done = 1, ok = 0; const stats = {}, coinStats = {}, setups = [], blocked = [], data = {}, candidates = [], rows = [];
+  const now = Date.now();
   onProg(done, syms.length);
   await pool(syms, opts.concurrency || 6, async sym => {
     try {
       const D = sym === 'BTCUSDT' ? BTC : await loadCoin(sym), isBTC = sym === 'BTCUSDT';
       if (opts.keepData) data[sym] = D;
+      /* scanner row: closed-candle readings per coin (4H primary, 1D trend), plus liquidity from the ticker / book */
+      {
+        const tk = tickBySymbol.get(sym), bk = bookBySymbol.get(sym), bid = +(bk?.bidPrice || 0), ask = +(bk?.askPrice || 0);
+        const h = D['4h'], k = h.n - 2, dd = D['1d'], kd = dd.n - 2;
+        const tr = (x, j) => isNaN(x.es[j]) ? 0 : x.c[j] > x.em[j] && x.em[j] > x.es[j] ? 1 : x.c[j] < x.em[j] && x.em[j] < x.es[j] ? -1 : 0;
+        rows.push({sym, price: round(+tk?.lastPrice || h.c[h.n - 1]), chg: +(+tk?.priceChangePercent || 0).toFixed(2), vol: Math.round(+tk?.quoteVolume || 0),
+          spreadBps: bid > 0 && ask >= bid ? +(((ask - bid) / ((ask + bid) / 2)) * 1e4).toFixed(1) : null,
+          t4h: tr(h, k), t1d: tr(dd, kd), rsi: Number.isFinite(h.r[k]) ? Math.round(h.r[k]) : null, adx: Number.isFinite(h.adx[k]) ? Math.round(h.adx[k]) : null,
+          atrPct: h.a[k] > 0 ? +(h.a[k] / h.c[k] * 100).toFixed(2) : null, setup: null});
+      }
       for (const tf of TFS) {
         const d = D[tf], cfg = TF[tf], ctxAt = makeCtx(D, BTC, tf, isBTC, filters, false, fngAt), ctxX = makeCtx(D, BTC, tf, isBTC, filters, true, fngAt);
+        {
+          const tk = tickBySymbol.get(sym), bk = bookBySymbol.get(sym), bid = +(bk?.bidPrice || 0), ask = +(bk?.askPrice || 0);
+          const g = gateCheck(d, d.n - 2, ctxX(d.n - 2), {quoteVolume: +(tk?.quoteVolume || 0), spreadBps: bid > 0 && ask >= bid ? ((ask - bid) / ((ask + bid) / 2)) * 1e4 : null,
+            minQuoteVolumeUsd, maxSpreadBps, maxCostR, now});
+          if (g) candidates.push(Object.assign({sym, tf}, g, {entry: round(g.entry), R: round(g.R)}));
+        }
         for (const tr of backtest(d, ctxAt, cfg, {maxCostR})) { addStat(stats, tf + '|' + tr.type, tr); addStat(coinStats, sym + '|' + tf + '|' + tr.type, tr); }
         for (let i = d.n - 2; i >= Math.max(d.start, d.n - 4); i--) {
           const s = sig(d, i, ctxX(i)); if (!s) continue;
@@ -426,6 +484,7 @@ async function scanMarket(get, opts = {}) {
   });
   if (!ok) throw new Error('no candle data');
   const val = opts.validation && opts.validation.combos;
+  const minScore = opts.minScore ?? 60;
   for (const s of setups) {
     const cs = coinStats[s.sym + '|' + s.tf + '|' + s.type];
     if (cs && cs.n >= 4) { const avg = cs.pnet / cs.n; if (avg > 0.2) { s.score += 5; s.why.push(`Plan made ${avg.toFixed(2)}R per trade on this coin (${cs.n} trades)`); } else if (avg < -0.2) { s.score -= 10; s.why.push(`Weak on this coin: ${avg.toFixed(2)}R per trade (${cs.n} trades)`); } }
@@ -435,8 +494,23 @@ async function scanMarket(get, opts = {}) {
     for (const k of ['entry', 'sl', 'R', 'tp1', 'tp2', 'wall', 'atr']) if (s[k] != null) s[k] = round(s[k]);
     if (s.adx != null) s.adx = Math.round(s.adx);
   }
+  /* gate verdict per candidate on the last closed candle:
+     REJECTED = a mandatory check failed (or execution / walk-forward validation said no);
+     CONDITIONAL = every mandatory check passed but the score is below the publishing threshold;
+     APPROVED = it would be published to the record and Telegram */
+  for (const g of candidates) {
+    const s = setups.find(x => x.sym === g.sym && x.tf === g.tf && x.t === g.t);
+    const v = val ? val[g.tf + '|' + g.type] : null;
+    if (val) g.checks.push({layer: 'F', key: 'validated', mandatory: true, pass: !!(v && v.on), value: v && v.oos ? v.oos.avgR : null});
+    if (val && !(v && v.on)) g.failed.push('validated');
+    if (g.failed.length) { g.verdict = 'REJECTED'; g.mandatoryPass = false; }
+    else if (!s) { g.verdict = 'REJECTED'; g.failed.push('execution'); g.mandatoryPass = false; }
+    else if (s.tradeable === false) { g.verdict = 'REJECTED'; g.failed.push('liquidity'); g.mandatoryPass = false; }
+    else { g.verdict = s.score >= minScore ? 'APPROVED' : 'CONDITIONAL'; g.score = s.score; g.id = s.id; }
+    const row = rows.find(r => r.sym === g.sym); if (row && (!row.setup || g.verdict === 'APPROVED')) row.setup = {tf: g.tf, dir: g.dir, verdict: g.verdict, rr: g.tpR};
+  }
   return {
-    t: Date.now(), market, syms, setups, blocked, stats, coins: ok, btc, prices, chg, filters,
+    t: Date.now(), market, syms, setups, blocked, candidates, rows, stats, coins: ok, btc, prices, chg, filters, minScore,
     sentiment: opts.fng && opts.fng.length ? {fng: +opts.fng[opts.fng.length - 1][1], at: +opts.fng[opts.fng.length - 1][0], used: fngAt(Date.now()), longMax: CONF.fngLongMax, shortMin: CONF.fngShortMin} : null,
     marketRegime, maxCostR,
     liquidity: {verified: liquidityVerified, requireLiveBook, minQuoteVolumeUsd, maxSpreadBps, excludedSymbols: [...excludedSymbols]},
@@ -451,6 +525,12 @@ async function applyDerivs(scan, get) {
   for (const x of pi) fund[x.symbol] = +x.lastFundingRate;
   let info = []; try { info = await get('/fapi/v1/fundingInfo'); } catch (e) {}
   const iv = {}; for (const x of info) iv[x.symbol] = +x.fundingIntervalHours;
+  for (const r of scan.rows || []) { const f = fund[r.sym]; r.funding = f == null ? null : f; }
+  for (const g of scan.candidates || []) {
+    const f = fund[g.sym]; if (f == null) { g.checks.push({layer: 'E', key: 'funding', mandatory: false, pass: null, value: 'n/a'}); continue; }
+    const f8 = f * 8 / (iv[g.sym] || 8);
+    g.checks.push({layer: 'E', key: 'funding', mandatory: false, pass: !(f8 * g.dir > CONF.fundHigh), value: f}); g.optionalTotal++; if (!(f8 * g.dir > CONF.fundHigh)) g.optionalPass++;
+  }
   const syms = [...new Set(scan.setups.filter(s => s.status === 'active').map(s => s.sym))], oi = {};
   await pool(syms, 4, async sym => { const h = await get(`/futures/data/openInterestHist?symbol=${sym}&period=1h&limit=25`); if (h && h.length > 1) oi[sym] = (+h[h.length - 1].sumOpenInterest / +h[0].sumOpenInterest - 1) * 100; });
   for (const s of scan.setups) {
@@ -554,5 +634,5 @@ function resolveIntrabarRecord(rec, raw, now = Date.now()) {
   return {state, part: !!state.part, plan: state.plan, full: state.full};
 }
 
-return {CONF, TF, TFS, LOAD_TFS, BASE, TREND, STABLE, PATHS, ema, sma, rsi, atr, macdH, adx, sizePosition, swingTarget, prep, mapDir, regime, fngLookup, parseFng, FNG_URL, structure, sweep, retest, sig, execute, simulate, backtest, addStat, costR, makeCtx, universe, scanMarket, applyDerivs, applyNews, parseFF, resolveRecord, resolveIntrabarRecord, pool};
+return {CONF, TF, TFS, LOAD_TFS, BASE, TREND, STABLE, PATHS, ema, sma, rsi, atr, macdH, adx, sizePosition, swingTarget, gateCheck, prep, mapDir, regime, fngLookup, parseFng, FNG_URL, structure, sweep, retest, sig, execute, simulate, backtest, addStat, costR, makeCtx, universe, scanMarket, applyDerivs, applyNews, parseFF, resolveRecord, resolveIntrabarRecord, pool};
 });

@@ -239,11 +239,13 @@ function levelStatusAfter(d, x) {
    version, with a Wilson 95% interval; avgRci is a normal 95% interval on the mean. */
 function btStats(tr) {
   const n = tr.length; if (!n) return {n: 0};
-  let pos = 0, w = 0, l = 0, pw = 0, be = 0, pl = 0, sum = 0, sumF = 0, sq = 0, gp = 0, gl = 0, run = 0, worst = 0, cum = 0, peak = 0, dd = 0;
+  let pos = 0, sw = 0, nw = 0, sl = 0, nl = 0, dsq = 0, wrun = 0, wbest = 0, gsum = 0, gknown = 0, w = 0, l = 0, pw = 0, be = 0, pl = 0, sum = 0, sumF = 0, sq = 0, gp = 0, gl = 0, run = 0, worst = 0, cum = 0, peak = 0, dd = 0;
   for (const t of [...tr].sort((a, b) => a.xt - b.xt)) {
     if (t.res === 'W') w++; else if (t.res === 'L') l++;
     if (t.pres === 'win') pw++; else if (t.pres === 'be') be++; else if (t.pres === 'loss') pl++;
-    if (t.pnet > 0) pos++;
+    if (t.pnet > 0) { pos++; sw += t.pnet; nw++; wrun++; wbest = Math.max(wbest, wrun); } else { wrun = 0; if (t.pnet < 0) { sl -= t.pnet; nl++; } }
+    if (t.pnet < 0) dsq += t.pnet * t.pnet;
+    if (Number.isFinite(t.cost)) { gsum += t.pnet + t.cost; gknown++; }
     sum += t.pnet; sumF += t.net; sq += t.pnet * t.pnet; if (t.pnet > 0) gp += t.pnet; else gl -= t.pnet;
     run = t.pres === 'loss' ? run + 1 : 0; worst = Math.max(worst, run);
     cum += t.pnet; peak = Math.max(peak, cum); dd = Math.max(dd, peak - cum);
@@ -252,7 +254,10 @@ function btStats(tr) {
   const p = w + l ? w / (w + l) : 0, z = 1.96, m = w + l, wil = m ? [(p + z * z / (2 * m) - z * Math.sqrt(p * (1 - p) / m + z * z / (4 * m * m))) / (1 + z * z / m), (p + z * z / (2 * m) + z * Math.sqrt(p * (1 - p) / m + z * z / (4 * m * m))) / (1 + z * z / m)] : [0, 0];
   const f2 = x => +x.toFixed(2), f3 = x => +x.toFixed(3);
   // posRate: share of trades that ended with a profit after costs (the plain "win rate")
-  return {n, posRate: f3(pos / n), hit3R: f3(p), hit3Rci: wil.map(f3), planWin: f3(pw / n), planBE: f3(be / n), planLoss: f3(pl / n), avgR: f3(avg), avgRci: [f3(avg - ci), f3(avg + ci)], avgFullR: f3(sumF / n), totalR: f2(sum), pf: gl ? f2(gp / gl) : null, maxDD: f2(dd), maxLossRun: worst};
+  // per-trade Sharpe (mean / standard deviation) and Sortino (mean / downside deviation); not annualised
+  const extra = {avgWin: nw ? f3(sw / nw) : 0, avgLoss: nl ? f3(sl / nl) : 0, maxWinRun: wbest, sharpe: sd ? f3(avg / sd) : null, sortino: dsq ? f3(avg / Math.sqrt(dsq / n)) : null,
+    recovery: dd ? f2(sum / dd) : null, grossAvgR: gknown === n ? f3(gsum / n) : null};
+  return {n, ...extra, posRate: f3(pos / n), hit3R: f3(p), hit3Rci: wil.map(f3), planWin: f3(pw / n), planBE: f3(be / n), planLoss: f3(pl / n), avgR: f3(avg), avgRci: [f3(avg - ci), f3(avg + ci)], avgFullR: f3(sumF / n), totalR: f2(sum), pf: gl ? f2(gp / gl) : null, maxDD: f2(dd), maxLossRun: worst};
 }
 /* equity and drawdown series (cumulative plan R in exit order) */
 function equityCurve(tr) {

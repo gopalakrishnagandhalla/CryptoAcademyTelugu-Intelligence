@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=15">
+<link rel="stylesheet" href="assets/style.css?v=16">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -19,6 +19,7 @@
   <p class="lede">Practise the setups without real money. Paper trades follow the live Bitget futures price: TP1 closes half at 1R and moves the stop to entry, the rest runs to the setup's TP2 (2R to 5R; older setups 3R). If one candle touches both the stop and a target, the stop is counted first. Fees and slippage are estimated; funding is not included. Your journal is saved in this browser only, so download a backup now and then.</p>
   <div class="ctrl" style="margin-bottom:16px"><button type="button" id="bkDown">Download backup</button><label class="btn" style="background:var(--panel2);color:var(--ink);border:1px solid var(--line);cursor:pointer">Restore backup<input type="file" id="bkUp" accept=".json,application/json" hidden></label><span class="mut" id="bkMsg" style="font-size:14px"></span></div>
   <h2>Paper trading</h2>
+  <div class="nt" id="review" hidden style="margin-bottom:12px"></div>
   <div class="stats" id="pstats"></div>
   <div class="ctrl" style="margin-bottom:12px"><label for="pstart" class="mut" style="font-size:14px">Starting balance (USDT)</label><input id="pstart" type="number" min="100" step="100" style="width:140px"><button type="button" id="preset">Reset paper account</button><span class="mut" id="pstatus" style="font-size:14px"></span></div>
   <div class="scroll"><table class="stack" id="ptable"><thead><tr><th>Opened</th><th>Market</th><th>Coin / side</th><th>Setup</th><th class="r">Entry</th><th class="r">Stop</th><th class="r">TP1</th><th class="r">TP2</th><th class="r">Notional</th><th>Status</th><th class="r">Net P&amp;L</th><th></th></tr></thead><tbody></tbody></table></div>
@@ -60,11 +61,11 @@
 </div></section>
 </main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=15"></script>
-<script src="assets/engine.js?v=15"></script>
-<script src="assets/analysis.js?v=15"></script>
-<script src="assets/i18n.js?v=15"></script>
-<script src="assets/core.js?v=15"></script>
+<script src="assets/bitget.js?v=16"></script>
+<script src="assets/engine.js?v=16"></script>
+<script src="assets/analysis.js?v=16"></script>
+<script src="assets/i18n.js?v=16"></script>
+<script src="assets/core.js?v=16"></script>
 <script>
 {
 const {E, TF, S, RISK, $, esc, fp, fR, cls, money, dmy, store, bget, paperBook, watch, toggleWatch, activeMarket, marketPath, t} = CAT, A = window.CATAnalysis;
@@ -102,6 +103,16 @@ const paperNetRAt = (x, p) => {
   return grossR - paperCostR(x);
 };
 function saveBook(b) { store.set('cat-paper', b); }
+/* after N paper losses in a row new paper trades pause until the trader confirms a review (risk engine in core.js) */
+function reviewNote(b) {
+  const el = $('#review'); if (!el) return;
+  const closed = b.trades.filter(x => x.status !== 'open' && x.closedAt).sort((x, y) => y.closedAt - x.closedAt);
+  let streak = 0; for (const x of closed) { if ((+x.pnl || 0) < 0) streak++; else break; }
+  const need = RISK.maxLossStreak && streak >= RISK.maxLossStreak && (closed[0]?.closedAt || 0) > (store.get('cat-reviewed', 0) || 0);
+  el.hidden = !need;
+  if (need) el.innerHTML = `<b>${esc(t('j.rev.h', {n: streak}))}</b> ${esc(t('j.rev.p'))} <button type="button" id="revOk">${esc(t('j.rev.btn'))}</button>`;
+  const btn = $('#revOk'); if (btn) btn.onclick = () => { store.set('cat-reviewed', Date.now()); renderPaper(); };
+}
 function renderPaper() {
   const b = paperBook();
   const closed = b.trades.filter(x => x.status !== 'open');
@@ -115,6 +126,7 @@ function renderPaper() {
   }, 0);
   const equity = b.start + pnl + openPnl;
   if (document.activeElement !== $('#pstart')) $('#pstart').value = b.start;
+  reviewNote(b);
   $('#pstats').innerHTML =
     `<div><span>Starting balance</span><b>${money(b.start)}</b></div>
      <div><span>Closed net P&amp;L</span><b class="${cls(pnl)}">${money(pnl)}</b></div>

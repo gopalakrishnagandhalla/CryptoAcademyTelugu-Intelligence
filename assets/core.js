@@ -165,7 +165,8 @@ async function getHistory() { if (!CFG.dataUrl) return null; try { return await 
 const btOf = (stats, tf, type) => { const b = stats[tf + '|' + type]; return b && b.w + b.l ? {wr: b.w / (b.w + b.l), n: b.w + b.l, avg: b.n ? b.net / b.n : 0, b} : null; };
 
 /* ---------- risk ---------- */
-const RISK = Object.assign({acct: 1000, pct: 1, lev: 5, maxOpenTrades: 3, maxPortfolioRiskPct: 3, maxDailyLossPct: 3}, store.get('cat-risk', {}));
+/* conservative starting limits (research defaults, not proven optimal); a visitor's saved settings win */
+const RISK = Object.assign({acct: 1000, pct: 0.5, lev: 5, maxOpenTrades: 3, maxPortfolioRiskPct: 1.5, maxDailyLossPct: 2, maxWeeklyLossPct: 5, maxLossStreak: 3, maxSameDir: 2}, store.get('cat-risk', {}));
 RISK.pct = Math.min(+RISK.pct || 1, LIMITS.pct); RISK.lev = Math.min(Math.round(+RISK.lev || 5), LIMITS.lev);
 const saveRisk = () => store.set('cat-risk', RISK);
 /* size so that the loss at the stop, fees and slippage included, equals the planned risk */
@@ -175,29 +176,42 @@ const riskCalc = (entry, sl, r = RISK, feePct = CFG.feePct, rr = E.CONF.rr) => E
 const watch = new Set(store.get('cat-watch', []));
 const toggleWatch = sym => { watch.has(sym) ? watch.delete(sym) : watch.add(sym); store.set('cat-watch', [...watch]); return watch.has(sym); };
 function paperBook() { return Object.assign({start: 10000, trades: []}, store.get('cat-paper', {})); }
+/* paper entry: every guard says why it refused (CAT.paperWhy), so the page can tell the visitor */
+let paperWhy = '';
+const refuse = k => { paperWhy = k; return false; };
 function paperOpen(s) {
-  if (!s || s.status !== 'active' || s.tradeable === false || s.paused || (s.age ?? 99) > 1) return false;
+  paperWhy = '';
+  if (!s || s.status !== 'active' || s.tradeable === false || s.paused || (s.age ?? 99) > 1) return refuse('notValid');
   const b = paperBook(), market = activeMarket();
-  if (b.trades.some(x => x.id === s.id)) return false;
+  if (b.trades.some(x => x.id === s.id)) return refuse('already');
   const p = S.marketPrices[market]?.[s.sym];
   const quoteAge = Date.now() - (S.priceAt[market]?.[s.sym] || 0);
-  if (!(Number.isFinite(p) && p > 0 && quoteAge >= 0 && quoteAge <= 60000)) return false;
+  if (!(Number.isFinite(p) && p > 0 && quoteAge >= 0 && quoteAge <= 60000)) return refuse('stalePrice');
   const R = (p - s.sl) * s.dir;
-  if (!(R > 0) || !(s.R > 0) || (p - s.entry) * s.dir > E.CONF.entryTolR * s.R) return false;
+  if (!(R > 0) || !(s.R > 0) || (p - s.entry) * s.dir > E.CONF.entryTolR * s.R) return refuse('ranAway');
   const bal = b.start + b.trades.filter(x => x.status !== 'open').reduce((a, x) => a + (x.pnl || 0), 0);
   const open = b.trades.filter(x => x.status === 'open');
-  if (open.length >= RISK.maxOpenTrades) return false;
-  if (open.some(x => x.sym === s.sym)) return false;
+  if (open.length >= RISK.maxOpenTrades) return refuse('maxOpen');
+  // altcoins mostly move with BTC: several trades in one direction are closer to one big trade than to independent ones
+  if (open.filter(x => x.dir === s.dir).length >= (RISK.maxSameDir || 99)) return refuse('sameDir');
+  if (open.some(x => x.sym === s.sym)) return refuse('sameCoin');
   const now = Date.now(), dayStart = new Date(now); dayStart.setHours(0, 0, 0, 0);
   const dailyNet = b.trades.filter(x => x.status !== 'open' && (+x.closedAt || 0) >= dayStart.getTime())
     .reduce((a, x) => a + (+x.pnl || 0), 0);
-  if (dailyNet <= -(bal * RISK.maxDailyLossPct / 100)) return false;
+  if (dailyNet <= -(bal * RISK.maxDailyLossPct / 100)) return refuse('dayStop');
+  const weekStart = new Date(dayStart); weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));   // Monday
+  const weekNet = b.trades.filter(x => x.status !== 'open' && (+x.closedAt || 0) >= weekStart.getTime()).reduce((a, x) => a + (+x.pnl || 0), 0);
+  if (RISK.maxWeeklyLossPct && weekNet <= -(bal * RISK.maxWeeklyLossPct / 100)) return refuse('weekStop');
+  // after N losses in a row, no new paper trade until the visitor confirms they reviewed them (Journal page)
+  const closedDesc = b.trades.filter(x => x.status !== 'open' && x.closedAt).sort((x, y) => y.closedAt - x.closedAt);
+  let streak = 0; for (const x of closedDesc) { if ((+x.pnl || 0) < 0) streak++; else break; }
+  if (RISK.maxLossStreak && streak >= RISK.maxLossStreak && (closedDesc[0].closedAt || 0) > (store.get('cat-reviewed', 0) || 0)) return refuse('streak');
   const rr = rrOf(s), k = riskCalc(p, s.sl, {acct: bal, pct: RISK.pct, lev: RISK.lev}, undefined, rr);
-  if (dailyNet - k.risk <= -(bal * RISK.maxDailyLossPct / 100)) return false;
+  if (dailyNet - k.risk <= -(bal * RISK.maxDailyLossPct / 100)) return refuse('dayStop');
   const openRisk = open.reduce((a, x) => a + (+x.risk || +x.grossRiskUsd || 0), 0);
-  if (openRisk + k.risk > bal * RISK.maxPortfolioRiskPct / 100) return false;
+  if (openRisk + k.risk > bal * RISK.maxPortfolioRiskPct / 100) return refuse('riskCap');
   const qty = k.size / p, grossRiskUsd = qty * R;
-  if (!(qty > 0) || !(grossRiskUsd > 0)) return false;
+  if (!(qty > 0) || !(grossRiskUsd > 0)) return refuse('size');
   b.trades.unshift({
     id:s.id,sym:s.sym,tf:s.tf,dir:s.dir,type:s.type,market,
     signalEntry:s.entry,entry:p,sl:s.sl,R,
@@ -356,7 +370,7 @@ async function openImage(s) {
 }
 
 /* ---------- page shell ---------- */
-const PAGES = [['index.html', 'nav.setups', 'setups'], ['market.html', 'nav.market', 'market'], ['record.html', 'nav.record', 'record'], ['lab.html', 'nav.lab', 'lab'], ['gems.html', 'nav.gems', 'gems'], ['earn.html', 'nav.earn', 'earn'], ['journal.html', 'nav.journal', 'journal'], ['risk.html', 'nav.risk', 'risk']];
+const PAGES = [['index.html', 'nav.setups', 'setups'], ['gate.html', 'nav.gate', 'gate'], ['market.html', 'nav.market', 'market'], ['record.html', 'nav.record', 'record'], ['lab.html', 'nav.lab', 'lab'], ['gems.html', 'nav.gems', 'gems'], ['earn.html', 'nav.earn', 'earn'], ['journal.html', 'nav.journal', 'journal'], ['risk.html', 'nav.risk', 'risk']];
 function shell(active) {
   const top = $('#top');
   const ICO = {
@@ -401,5 +415,5 @@ function boot(active) {
 
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document, {childList: true, subtree: true});
 
-window.CAT = {CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, cgGlobal, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
+window.CAT = {paperWhy: () => paperWhy, CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, cgGlobal, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
 })();

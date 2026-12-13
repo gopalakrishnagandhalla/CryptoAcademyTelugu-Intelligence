@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Intelligence Gate · Crypto Academy Telugu Intelligence</title>
+<meta name="description" content="Every breakout candidate on Bitget USDT-M futures, checked layer by layer: trend, structure, liquidity, volume, derivatives, risk and data quality, with the reason each one was approved or rejected. Plus the full market scanner. Educational only.">
+<link rel="canonical" href="https://gopalakrishnagandhalla.github.io/CryptoAcademyTelugu-Intelligence/gate.html">
+<meta property="og:title" content="Intelligence Gate · Crypto Academy Telugu Intelligence"><meta property="og:description" content="Every trade candidate checked in seven layers, with the reasons it passed or failed."><meta property="og:type" content="website"><meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#070b10">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=16">
+</head>
+<body>
+<header class="top" id="top"></header>
+<main><section class="band"><div class="wrap">
+  <h1 data-i18n="gt.h1">Intelligence Gate</h1>
+  <p class="lede" data-i18n="gt.lede"></p>
+  <div id="banner"></div>
+  <div class="kpis g6" id="kpi"><div class="kpi ld"></div><div class="kpi ld"></div><div class="kpi ld"></div><div class="kpi ld"></div><div class="kpi ld"></div><div class="kpi ld"></div></div>
+  <p class="mut src" id="src"></p>
+
+  <h2 class="sec" data-i18n="gt.cands">Candidates on the last closed candle</h2>
+  <p class="mut" data-i18n="gt.cands.p"></p>
+  <div class="gates" id="gates"></div>
+
+  <div class="dash2" style="margin-top:18px">
+   <section class="pnl"><h2 data-i18n="gt.why">Why candidates were rejected</h2><p class="mut" data-i18n="gt.why.p"></p><div class="scroll"><table class="bt" id="why"></table></div></section>
+   <section class="pnl"><h2 data-i18n="gt.health">System health</h2><p class="mut" data-i18n="gt.health.p"></p><div class="scroll"><table class="bt" id="health"></table></div></section>
+  </div>
+
+  <section class="pnl" style="margin-top:18px"><h2 data-i18n="gt.scan">Market scanner</h2><p class="mut" data-i18n="gt.scan.p"></p>
+   <div class="ctrl labf" style="margin:8px 0 10px">
+    <div class="seg" role="group" aria-label="Filter" id="flt">
+     <button type="button" data-f="" aria-pressed="true" data-i18n="gt.f.all">All</button><button type="button" data-f="up" aria-pressed="false" data-i18n="gt.f.up">Uptrend</button><button type="button" data-f="down" aria-pressed="false" data-i18n="gt.f.down">Downtrend</button><button type="button" data-f="trend" aria-pressed="false" data-i18n="gt.f.trend">Trending</button><button type="button" data-f="range" aria-pressed="false" data-i18n="gt.f.range">Range-bound</button><button type="button" data-f="hivol" aria-pressed="false" data-i18n="gt.f.hivol">High volume</button><button type="button" data-f="hivola" aria-pressed="false" data-i18n="gt.f.hivola">High volatility</button><button type="button" data-f="lovola" aria-pressed="false" data-i18n="gt.f.lovola">Low volatility</button><button type="button" data-f="cand" aria-pressed="false" data-i18n="gt.f.cand">Candidates</button>
+    </div>
+    <label class="mut" style="display:inline-flex;gap:8px;align-items:center;font-size:14px"><span data-i18n="gt.search">Search</span> <input id="q" type="search" maxlength="20" style="width:120px" placeholder="BTC"></label>
+   </div>
+   <div class="scroll"><table class="bt sortable" id="scan"></table></div>
+   <p class="mut" style="font-size:13.5px;margin:10px 0 0" data-i18n="gt.scan.note"></p>
+  </section>
+
+  <section class="pnl note" style="margin-top:18px"><h2 data-i18n="gt.method">How the gate decides</h2><ul class="method" id="method"></ul></section>
+</div></section></main>
+<footer id="foot"></footer>
+<script src="assets/bitget.js?v=16"></script>
+<script src="assets/engine.js?v=16"></script>
+<script src="assets/i18n.js?v=16"></script>
+<script src="assets/core.js?v=16"></script>
+<script>
+{
+const {E, TF, S, $, $$, esc, fp, fpct, fR, fusd, dmy, hhmm, ago, t, getScan, getHistory, getBacktest, getJSON} = CAT;
+CAT.boot('gate');
+const LAYERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+let SC = null, flt = '', sortK = 'vol', sortD = -1;
+const kpi = (label, value, sub, tone) => `<div class="kpi"><span>${esc(label)}</span><b class="${tone || ''}">${value}</b><small>${sub || ''}</small></div>`;
+const val = (k, v) => v == null || v === 'n/a' ? 'n/a' : k === 'volume24h' ? fusd(v) : k === 'spread' ? v + ' bps' : k === 'funding' ? (v * 100).toFixed(4) + '%' : k === 'fng' ? 'F&G ' + v : k === 'room' ? v + 'R' : k === 'cost' ? v + 'R' : k === 'relVolume' ? v + '×' : k === 'freshPrice' ? v + 's' : k === 'validated' ? (v >= 0 ? '+' : '') + v + 'R OOS' : String(v);
+const mark = p => p == null ? '<span class="mut">n/a</span>' : p ? '<span class="up">PASS</span>' : '<span class="dn">FAIL</span>';
+const VER = {APPROVED: 'l', CONDITIONAL: 'wn', REJECTED: 's'};
+
+async function load() {
+  const src = new URLSearchParams(location.search).get('src');
+  if (src && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /^[\w./-]+\.json$/.test(src) && !src.includes('..')) return getJSON(src);
+  return getScan(() => {}, false);
+}
+
+function paint(H) {
+  const sc = SC, C = sc.candidates;
+  if (!Array.isArray(C)) { $('#gates').innerHTML = `<div class="empty">${esc(t('gt.old'))}</div>`; }
+  const cs = C || [], n = v => cs.filter(g => g.verdict === v).length;
+  const open = H ? H.records.filter(r => r.status === 'open' || r.status === 'tp1').length : null;
+  const done30 = H ? H.records.filter(r => !['open', 'tp1'].includes(r.status) && r.r != null && (r.closedAt || r.rec) > Date.now() - 30 * 864e5).length : null;
+  const act = (sc.setups || []).filter(s => s.status === 'active').length;
+  $('#banner').innerHTML = cs.length && !n('APPROVED') || !cs.length ? `<div class="nt gatebanner"><h3>${esc(t('gt.none'))}</h3><p>${esc(t(cs.length ? 'gt.none.p' : 'gt.none.p0', {n: cs.length}))}</p></div>` : '';
+  $('#kpi').innerHTML = kpi(t('gt.k.scanned'), sc.coins ?? '–', esc(t('gt.k.scannedSub', {u: sc.universeSize || sc.coins}))) +
+    kpi(t('gt.k.cands'), cs.length, esc(t('gt.k.candsSub', {l: cs.filter(g => g.dir > 0).length, s: cs.filter(g => g.dir < 0).length}))) +
+    kpi(t('gt.k.appr'), n('APPROVED'), esc(t('gt.k.apprSub', {c: n('CONDITIONAL')})), n('APPROVED') ? 'up' : '') +
+    kpi(t('gt.k.rej'), n('REJECTED'), esc(t('gt.k.rejSub')), n('REJECTED') ? 'dn' : '') +
+    kpi(t('gt.k.live'), act, esc(t('gt.k.liveSub'))) +
+    kpi(t('gt.k.rec'), open ?? '–', esc(t('gt.k.recSub', {d: done30 ?? '–'})));
+  $('#src').textContent = t('gt.src', {time: dmy(sc.t), age: ago(Date.now() - sc.t), kind: sc.scanKind || sc.source || ''});
+  const order = {APPROVED: 0, CONDITIONAL: 1, REJECTED: 2};
+  $('#gates').innerHTML = cs.length ? cs.slice().sort((a, b) => order[a.verdict] - order[b.verdict] || b.optionalPass - a.optionalPass).map(card).join('') : `<div class="empty">${esc(t('gt.noCand'))}</div>`;
+  // rejection analysis
+  const cnt = {}; for (const g of cs) for (const k of g.failed || []) cnt[k] = (cnt[k] || 0) + 1;
+  const tot = cs.length || 1;
+  $('#why').innerHTML = `<thead><tr><th>${esc(t('gt.check'))}</th><th class="r">${esc(t('gt.cands.n'))}</th><th class="r">%</th></tr></thead><tbody>` + (Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(t('gt.c.' + k))}</td><td class="r num">${v}</td><td class="r num">${Math.round(v / tot * 100)}%</td></tr>`).join('') || `<tr><td class="mut" colspan="3">${esc(t('gt.noRej'))}</td></tr>`) + '</tbody>';
+  health();
+  scanner();
+}
+function card(g) {
+  const by = L => g.checks.filter(x => x.layer === L);
+  return `<article class="gate ${g.verdict.toLowerCase()}"><header><b>${esc(g.sym.replace(/USDT$/, ''))}</b> <span class="tag ${g.dir > 0 ? 'l' : 's'}">${g.dir > 0 ? 'LONG' : 'SHORT'}</span> <span class="mut">${(TF[g.tf] || {}).label || esc(g.tf)} · ${esc(g.type)}</span><span class="pill ${VER[g.verdict]}">${esc(t('gt.v.' + g.verdict))}</span></header>
+   <div class="layers">${LAYERS.map(L => { const xs = by(L); if (!xs.length) return ''; const man = xs.some(x => x.mandatory), bad = xs.some(x => x.mandatory && x.pass === false), weak = xs.some(x => !x.mandatory && x.pass === false);
+     return `<div class="layer ${bad ? 'bad' : weak ? 'weak' : 'ok'}"><span class="ln">${L} · ${esc(t('gt.L.' + L))}${man ? ' <small class="mut">' + esc(t('gt.must')) + '</small>' : ''}</span>${xs.map(x => `<span class="ck"><span>${esc(t('gt.c.' + x.key))}</span><span class="num">${esc(val(x.key, x.value))} ${mark(x.pass)}</span></span>`).join('')}</div>`; }).join('')}</div>
+   <footer>${g.verdict === 'REJECTED' ? `<span class="dn">${esc(t('gt.reason'))}: ${esc(g.failed.map(k => t('gt.c.' + k)).join(', '))}</span>` : g.verdict === 'CONDITIONAL' ? `<span class="wn">${esc(t('gt.cond', {s: g.score, m: SC.minScore || 60}))}</span>` : `<span class="up">${esc(t('gt.appr', {s: g.score}))}</span>`} <span class="mut">· ${esc(t('gt.opt', {p: g.optionalPass, n: g.optionalTotal}))} · ${esc(t('gt.tgt', {r: g.tpR}))}</span></footer></article>`;
+}
+async function health() {
+  const sc = SC, bt = await getBacktest(), age = Date.now() - sc.t, row = (k, ok, v) => `<tr><td>${esc(t(k))}</td><td>${ok == null ? '<span class="mut">n/a</span>' : ok ? '<span class="up">OK</span>' : '<span class="dn">' + esc(t('gt.h.check')) + '</span>'}</td><td class="mut">${v}</td></tr>`;
+  const gapsFail = (sc.candidates || []).filter(g => (g.failed || []).includes('gaps')).length;
+  const L = sc.listing, ans = L ? Object.values(L.status || {}).filter(x => typeof x === 'number').length : null;
+  const wsTxt = ($('#liveTxt') || {}).textContent || '';
+  $('#health').innerHTML = `<thead><tr><th>${esc(t('gt.h.item'))}</th><th>${esc(t('gt.h.state'))}</th><th>${esc(t('gt.h.detail'))}</th></tr></thead><tbody>` +
+    row('gt.h.scan', age < 25 * 60000, esc(t('gt.h.scanV', {time: hhmm(sc.t), age: ago(age)}))) +
+    row('gt.h.book', sc.liquidity ? !!sc.liquidity.verified : null, esc(t(sc.liquidity && sc.liquidity.verified ? 'gt.h.bookOk' : 'gt.h.bookNo'))) +
+    row('gt.h.fng', sc.sentiment ? true : false, sc.sentiment ? esc('alternative.me · ' + sc.sentiment.fng + ' · ' + dmy(sc.sentiment.at)) : esc(t('gt.h.unavail'))) +
+    row('gt.h.list', L ? ans >= 2 : null, L ? esc(Object.entries(L.status).map(([k, v]) => typeof v === 'number' ? k : k + ' ✕').join(', ')) : esc(t('gt.h.unavail'))) +
+    row('gt.h.deriv', sc.derivs ? true : sc.derivs === false ? false : null, esc(t(sc.derivs ? 'gt.h.derivOk' : 'gt.h.derivNo'))) +
+    row('gt.h.gaps', gapsFail === 0, esc(t('gt.h.gapsV', {n: gapsFail}))) +
+    row('gt.h.bt', bt ? Date.now() - bt.t < 36 * 36e5 : false, bt ? esc(dmy(bt.t) + ' · ' + bt.coins + ' coins · ' + bt.months + ' months') : esc(t('gt.h.unavail'))) +
+    row('gt.h.ws', /live/i.test(wsTxt) && !/delay/i.test(wsTxt) ? true : wsTxt ? false : null, esc(wsTxt || '–')) + '</tbody>';
+}
+function scanner() {
+  const R = SC.rows; if (!Array.isArray(R)) { $('#scan').innerHTML = `<tbody><tr><td class="mut">${esc(t('gt.old'))}</td></tr></tbody>`; return; }
+  const q = ($('#q').value || '').trim().toUpperCase();
+  const vols = R.map(r => r.vol).sort((a, b) => b - a), v80 = vols[Math.floor(vols.length * 0.2)] || 0;
+  const atrs = R.map(r => r.atrPct).filter(x => x != null).sort((a, b) => a - b), aLo = atrs[Math.floor(atrs.length * 0.2)] ?? 0, aHi = atrs[Math.floor(atrs.length * 0.8)] ?? 99;
+  const F = {up: r => r.t4h > 0, down: r => r.t4h < 0, trend: r => r.adx >= 25, range: r => r.adx != null && r.adx < 20, hivol: r => r.vol >= v80, hivola: r => r.atrPct >= aHi, lovola: r => r.atrPct != null && r.atrPct <= aLo, cand: r => !!r.setup};
+  let list = R.filter(r => (!flt || F[flt](r)) && (!q || r.sym.includes(q)));
+  const key = {sym: r => r.sym, price: r => r.price, chg: r => r.chg, vol: r => r.vol, spread: r => r.spreadBps ?? 1e9, trend: r => r.t4h * 2 + r.t1d, rsi: r => r.rsi ?? -1, adx: r => r.adx ?? -1, atr: r => r.atrPct ?? -1, fund: r => r.funding ?? -1, setup: r => r.setup ? ({APPROVED: 3, CONDITIONAL: 2, REJECTED: 1})[r.setup.verdict] : 0}[sortK];
+  list.sort((a, b) => { const x = key(a), y = key(b); return (x > y ? 1 : x < y ? -1 : 0) * sortD; });
+  const tr = v => v > 0 ? '<span class="up">▲</span>' : v < 0 ? '<span class="dn">▼</span>' : '<span class="mut">–</span>';
+  const H = [['sym', 'gt.t.sym'], ['price', 'gt.t.price'], ['chg', '24h'], ['vol', 'gt.t.vol'], ['spread', 'gt.t.spread'], ['trend', 'gt.t.trend'], ['rsi', 'RSI'], ['adx', 'ADX'], ['atr', 'ATR %'], ['fund', 'gt.t.fund'], ['oi', 'gt.t.oi'], ['setup', 'gt.t.setup']];
+  $('#scan').innerHTML = `<thead><tr>${H.map(([k, l]) => `<th class="${k === 'sym' || k === 'setup' ? '' : 'r'}${k === 'oi' ? '' : ' srt'}" data-k="${k}">${esc(l.startsWith('gt.') ? t(l) : l)}${sortK === k ? (sortD > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>` +
+    (list.slice(0, 300).map(r => `<tr><td><b>${esc(r.sym.replace(/USDT$/, ''))}</b></td><td class="r num">${fp(r.price)}</td><td class="r num ${r.chg > 0 ? 'up' : r.chg < 0 ? 'dn' : ''}">${fpct(r.chg)}</td><td class="r num">${fusd(r.vol)}</td><td class="r num ${r.spreadBps > 25 ? 'dn' : ''}">${r.spreadBps == null ? 'n/a' : r.spreadBps}</td><td class="r">${tr(r.t4h)} ${tr(r.t1d)}</td><td class="r num">${r.rsi ?? '–'}</td><td class="r num">${r.adx ?? '–'}</td><td class="r num">${r.atrPct ?? '–'}</td><td class="r num">${r.funding == null ? 'n/a' : (r.funding * 100).toFixed(4) + '%'}</td><td class="r mut">n/a</td><td>${r.setup ? `<span class="tag ${r.setup.dir > 0 ? 'l' : 's'}">${r.setup.dir > 0 ? 'L' : 'S'}</span> ${(TF[r.setup.tf] || {}).label || ''} <span class="pill ${VER[r.setup.verdict]}">${esc(t('gt.v.' + r.setup.verdict))}</span> <small class="mut">${r.setup.rr}R</small>` : ''}</td></tr>`).join('') || `<tr><td colspan="12" class="mut">${esc(t('gt.noRows'))}</td></tr>`) + '</tbody>';
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('#flt button'); if (b) { flt = b.dataset.f; for (const x of $$('#flt button')) x.setAttribute('aria-pressed', String(x === b)); scanner(); return; }
+  const h = e.target.closest('#scan th.srt'); if (h) { const k = h.dataset.k; if (sortK === k) sortD = -sortD; else { sortK = k; sortD = k === 'sym' ? 1 : -1; } scanner(); }
+});
+$('#q').addEventListener('input', scanner);
+$('#method').innerHTML = ['gt.m1', 'gt.m2', 'gt.m3', 'gt.m4', 'gt.m5', 'gt.m6'].map(k => `<li>${esc(t(k, {m: 60}))}</li>`).join('');
+(async () => {
+  try { SC = await load(); } catch (e) { SC = null; }
+  if (!SC) { $('#gates').innerHTML = `<div class="empty">${esc(t('gt.noData'))}</div>`; return; }
+  let H = null; try { H = await getHistory(); } catch (e) {}
+  paint(H);
+  setInterval(health, 15000);
+})();
+}
+</script>
+</body>
+</html>

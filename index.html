@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png"><link rel="apple-touch-icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=15">
+<link rel="stylesheet" href="assets/style.css?v=16">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -34,6 +34,9 @@
     <div><label for="maxOpenTrades" data-i18n="set.maxpos">Max open paper positions</label><input id="maxOpenTrades" type="number" min="1" max="10" step="1"></div>
     <div><label for="maxOpenRiskPct" data-i18n="set.riskcap">Combined open-risk cap (%)</label><input id="maxOpenRiskPct" type="number" min="0.5" max="10" step="0.5"></div>
     <div><label for="maxDailyLossPct" data-i18n="set.daystop">Daily realised loss stop (%)</label><input id="maxDailyLossPct" type="number" min="0.5" max="10" step="0.5"></div>
+    <div><label for="maxWeeklyLossPct" data-i18n="set.weekstop">Weekly realised loss stop (%)</label><input id="maxWeeklyLossPct" type="number" min="1" max="20" step="0.5"></div>
+    <div><label for="maxLossStreak" data-i18n="set.streak">Pause after losses in a row</label><input id="maxLossStreak" type="number" min="2" max="10" step="1"></div>
+    <div><label for="maxSameDir" data-i18n="set.samedir">Max trades in one direction</label><input id="maxSameDir" type="number" min="1" max="10" step="1"></div>
     <p id="rsum"></p>
   </form></details>
   <div class="info" id="info"></div>
@@ -51,10 +54,10 @@
   </div>
 </div></section></main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=15"></script>
-<script src="assets/engine.js?v=15"></script>
-<script src="assets/i18n.js?v=15"></script>
-<script src="assets/core.js?v=15"></script>
+<script src="assets/bitget.js?v=16"></script>
+<script src="assets/engine.js?v=16"></script>
+<script src="assets/i18n.js?v=16"></script>
+<script src="assets/core.js?v=16"></script>
 <script>
 {
 const {CFG, LIMITS, TF, S, RISK, E, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, t, store, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, watch, toggleWatch, paperOpen, openChart, openImage} = CAT;
@@ -71,6 +74,7 @@ const blendOf = rr => +(E.CONF.partialPct * E.CONF.partial + (1 - E.CONF.partial
 const BLEND = blendOf(E.CONF.minRoomR);   // the smallest possible blended result, used in the general risk line
 $('#acct').value = RISK.acct; $('#pct').value = RISK.pct; $('#lev').value = RISK.lev;
 $('#maxOpenTrades').value = RISK.maxOpenTrades; $('#maxOpenRiskPct').value = RISK.maxPortfolioRiskPct; $('#maxDailyLossPct').value = RISK.maxDailyLossPct;
+$('#maxWeeklyLossPct').value = RISK.maxWeeklyLossPct; $('#maxLossStreak').value = RISK.maxLossStreak; $('#maxSameDir').value = RISK.maxSameDir;
 function readRisk() {
   const a = +$('#acct').value, p = +$('#pct').value, l = +$('#lev').value;
   const mt = +$('#maxOpenTrades').value, mr = +$('#maxOpenRiskPct').value, md = +$('#maxDailyLossPct').value;
@@ -78,6 +82,8 @@ function readRisk() {
   if (mt >= 1) RISK.maxOpenTrades = Math.min(10, Math.round(mt));
   if (mr > 0) RISK.maxPortfolioRiskPct = Math.min(10, mr);
   if (md > 0) RISK.maxDailyLossPct = Math.min(10, md);
+  const mw = +$('#maxWeeklyLossPct').value, ms = +$('#maxLossStreak').value, mdir = +$('#maxSameDir').value;
+  if (mw > 0) RISK.maxWeeklyLossPct = Math.min(20, mw); if (ms >= 2) RISK.maxLossStreak = Math.min(10, Math.round(ms)); if (mdir >= 1) RISK.maxSameDir = Math.min(10, Math.round(mdir));
   saveRisk();
   $('#rsumShort').textContent = '· ' + t('set.riskline', {risk: money(RISK.acct * RISK.pct / 100), reward: money(RISK.acct * RISK.pct / 100 * BLEND), full: money(RISK.acct * RISK.pct / 100 * E.CONF.rr)});
   $('#rsum').innerHTML = esc(t('set.riskline', {risk: money(RISK.acct * RISK.pct / 100), reward: money(RISK.acct * RISK.pct / 100 * BLEND), full: money(RISK.acct * RISK.pct / 100 * E.CONF.rr)})) + (RISK.pct > 2 ? ' <span class="wn">' + esc(t('set.riskhigh')) + '</span>' : '') +
@@ -296,7 +302,7 @@ document.addEventListener('click', async e => {
   const act = b.dataset.act;
   if (act === 'chart') return openChart(s);
   if (act === 'image') return openImage(s);
-  if (act === 'paper') { const ok = paperOpen(s); if (ok) { b.textContent = t('c.papered'); b.disabled = true; } else { b.textContent = 'Entry unavailable'; b.disabled = true; b.title = 'This setup is no longer valid at the current executable price. Wait for a new scan.'; } return; }
+  if (act === 'paper') { const ok = paperOpen(s); if (ok) { b.textContent = t('c.papered'); b.disabled = true; } else { b.textContent = t('pw.' + (CAT.paperWhy() || 'notValid')); b.disabled = true; b.title = t('pw.' + (CAT.paperWhy() || 'notValid') + '.tip'); } return; }
   if (act === 'copy') {
     const rr = rrOf(s), k = riskCalc(s.entry, s.sl, undefined, undefined, rr), v = BT && BT.combos ? BT.combos[s.tf + '|' + s.type] : null;
     const st = live(s).status, p1 = +(Math.abs(s.tp1 - s.entry) / Math.abs(s.entry - s.sl)).toFixed(1), base = s.sym.replace(/USDT$/, '');
