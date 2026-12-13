@@ -62,6 +62,32 @@ export function strategies(E) {
         return (s.dir > 0 && bear) || (s.dir < 0 && bull) ? null : s;
       }
     },
+    // ---- frequency: ways to get more signals per day, each measured on its own ----
+    {
+      id: 'v3-fear-shorts', tfs: ['4h', '1d'],
+      name: 'V3 with shorts allowed in extreme fear',
+      rule: 'The live V3 rule, but shorts are allowed even when Fear & Greed is below 20 (the greed filter on longs stays).',
+      sig: (d, i, ctx) => { const old = C.fngShortMin; C.fngShortMin = 0; try { return v3(d, i, ctx); } finally { C.fngShortMin = old; } }
+    },
+    {
+      id: 'v3-1h-strict', tfs: ['1h'],
+      name: 'V3 on 1H with 4H and 1D agreeing and ADX 25+',
+      rule: 'The V3 breakout on 1H candles, taken only when both the 4H and the 1D trend agree with it and 1H ADX is 25 or more. BTC daily and sentiment filters as live.',
+      sig: (d, i, ctx) => { if (ctx.hd2 == null || ctx.hd2 !== ctx.hd || !(d.adx[i] >= 25)) return null; return v3(d, i, ctx); }
+    },
+    {
+      id: 'v3-1h-strict-soft', tfs: ['1h'], needsBtc: true,
+      name: 'V3 on 1H, 4H and 1D agreeing, ADX 25+, BTC as soft context',
+      rule: 'As the strict 1H rule, but BTC blocks only a clear opposite BTC daily trend.',
+      sig: (d, i, ctx) => {
+        if (ctx.hd2 == null || ctx.hd2 !== ctx.hd || !(d.adx[i] >= 25)) return null;
+        const s = v3(d, i, Object.assign({}, ctx, {reg: null})); if (!s || !ctx.btc1d) return null;
+        const B = ctx.btc1d; let j = -1, lo = 0, hi = B.n - 1; while (lo <= hi) { const m = (lo + hi) >> 1; if (B.ct[m] <= d.ct[i]) { j = m; lo = m + 1; } else hi = m - 1; }
+        if (j < 0 || isNaN(B.es[j])) return s;
+        const bear = B.c[j] < B.es[j] && B.em[j] < B.es[j], bull = B.c[j] > B.es[j] && B.em[j] > B.es[j];
+        return (s.dir > 0 && bear) || (s.dir < 0 && bull) ? null : s;
+      }
+    },
     {
       id: 'v3-no-btc-fng', tfs: ['4h', '1d'],
       name: 'V3 without BTC block and without the sentiment filter',
