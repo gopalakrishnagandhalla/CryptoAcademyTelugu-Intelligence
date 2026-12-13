@@ -29,9 +29,6 @@ jobs:
           node --check scripts/exchange.mjs
           node --check assets/bitget.js
           node --check assets/analysis.js
-          node --check scripts/access.mjs
-          node --check scripts/listings.mjs
-          node --check scripts/research.mjs
       - name: Check every inline JavaScript block in HTML
         run: |
           python - <<'PY'
@@ -55,4 +52,3 @@ jobs:
         run: |
           node tests/engine-smoke.mjs
           node tests/analysis.mjs
-          node tests/access.mjs

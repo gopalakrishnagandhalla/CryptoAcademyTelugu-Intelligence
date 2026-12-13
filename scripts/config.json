@@ -23,7 +23,6 @@
     "maxSpreadBps": 25,
     "requireLiveBook": true
   },
-  "access": {"paywall": false, "note": "true = open signals sealed in public files, subscribers read them from Supabase (PAYWALL-SETUP.md)"},
   "telegram": {
     "minScore": 70,
     "timeframes": [

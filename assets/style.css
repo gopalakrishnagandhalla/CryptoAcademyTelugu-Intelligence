@@ -283,8 +283,3 @@ table.bt td,table.bt th{padding:8px 7px;white-space:nowrap}table.bt td small{whi
 #research td:first-child{white-space:normal;min-width:260px;max-width:460px}
 .jmist{border:1px solid var(--line);border-radius:10px;padding:8px 12px 10px;margin:0}.jmist legend{font-size:13px;color:var(--ink2);padding:0 6px}
 #jMist{display:flex;flex-wrap:wrap;gap:6px 16px}.chk{display:inline-flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}.chk input{width:16px;height:16px;min-height:0}
-
-/* paid access */
-.lockbox{border-color:rgba(56,208,245,.35)}.lockbox h3{margin-top:0}
-tr.sealed td{background:rgba(255,255,255,.02)}tr.sealed code{font-size:12px}
-.vf{font-weight:700;margin-left:4px}

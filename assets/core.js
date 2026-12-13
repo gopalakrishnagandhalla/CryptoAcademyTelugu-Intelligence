@@ -108,66 +108,6 @@ async function serverLatest() {
   try { const j = await dataJSON('latest.json', 7 * 60000); if (j && j.setups) { lastServer = j; if (Date.now() - j.t < 25 * 60000) { j.source = 'server'; S.market = j.market || S.market; return j; } } } catch (e) {}
   return null;
 }
-/* ---------- accounts and paid access (Supabase Auth + row-level security, see supabase/schema.sql) ----------
-   The site only holds the public "anon" key, which is meant to be public; the database decides what each visitor
-   may read. With the paywall on, live setups come only from the subscribers-only table; the public files carry
-   them sealed. Sign-in is by e-mail link, so no password is ever handled here. */
-const AUTH = 'cat-auth';
-const accessCfg = () => { const a = (lastServer && lastServer.access) || store.get('cat-access', null); if (lastServer && lastServer.access) store.set('cat-access', lastServer.access); return a && a.supabaseUrl && a.anonKey ? a : null; };
-async function supa(path, opt = {}, token) {
-  const a = accessCfg(); if (!a) throw new Error('not configured');
-  const r = await fetch(a.supabaseUrl.replace(/\/$/, '') + path, Object.assign({}, opt, {headers: Object.assign({apikey: a.anonKey, Authorization: 'Bearer ' + (token || a.anonKey), 'Content-Type': 'application/json'}, opt.headers || {})}));
-  if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; try { e.body = await r.json(); } catch (x) {} throw e; }
-  return r.status === 204 ? null : r.json();
-}
-function saveSession(j) { const sess = {access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + (+j.expires_in || 3600) * 1000, email: j.user?.email || store.get(AUTH, {})?.email || null}; store.set(AUTH, sess); return sess; }
-async function session() {
-  const s0 = store.get(AUTH, null); if (!s0 || !s0.refresh_token) return null;
-  if (Date.now() < s0.expires_at - 60000) return s0;
-  try { return saveSession(await supa('/auth/v1/token?grant_type=refresh_token', {method: 'POST', body: JSON.stringify({refresh_token: s0.refresh_token})})); }
-  catch (e) { if (e.status === 400 || e.status === 401) store.set(AUTH, null); return null; }
-}
-const auth = {
-  configured: () => !!accessCfg(),
-  // e-mail sign-in link; it brings the visitor back to the Account page signed in
-  async signIn(email) { await supa('/auth/v1/otp?redirect_to=' + encodeURIComponent(location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, 'account.html')), {method: 'POST', body: JSON.stringify({email, create_user: true})}); },
-  // the link returns with the session in the URL fragment: keep it and remove it from the address bar
-  async fromRedirect() {
-    const h = new URLSearchParams(location.hash.slice(1)); if (!h.get('access_token') && !h.get('error')) return null;
-    history.replaceState(null, '', location.pathname + location.search);
-    if (h.get('error')) throw new Error(h.get('error_description') || h.get('error'));
-    const sess = saveSession({access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_in: h.get('expires_in')});
-    try { const u = await supa('/auth/v1/user', {}, sess.access_token); sess.email = u.email; store.set(AUTH, sess); } catch (e) {}
-    return sess;
-  },
-  session,
-  async signOut() { const s0 = await session(); if (s0) { try { await supa('/auth/v1/logout', {method: 'POST'}, s0.access_token); } catch (e) {} } store.set(AUTH, null); liveCache = null; },
-  async subscription() { const s0 = await session(); if (!s0) return null; const rows = await supa('/rest/v1/subscriptions?select=plan,status,current_period_end', {}, s0.access_token); return rows[0] || null; }
-};
-// the Supabase address and public key come with the server scan file
-const accessReady = async () => { if (!accessCfg()) await serverLatest(); return !!accessCfg(); };
-let liveCache = null;
-// the subscribers-only copy of the live setups; null when signed out or not subscribed (the policy returns no row)
-async function liveState() {
-  if (liveCache && Date.now() - liveCache.at < 60000) return liveCache.v;
-  let v = null;
-  try { const s0 = await session(); if (s0) { const rows = await supa('/rest/v1/live_state?select=t,data&id=eq.1', {}, s0.access_token); v = rows[0] ? Object.assign({t: Date.parse(rows[0].t)}, rows[0].data) : null; } } catch (e) {}
-  liveCache = {at: Date.now(), v}; return v;
-}
-// public scan with the paywall on: swap in the subscriber copy, or keep only the count of locked setups
-async function unlock(sc) {
-  if (!sc || !sc.paywall) return sc;
-  const live = await liveState();
-  if (live && Array.isArray(live.setups)) return Object.assign({}, sc, {setups: live.setups, unlocked: true, openTrades: live.open || []});
-  return Object.assign({}, sc, {setups: [], unlocked: false, locked: (sc.setups || []).filter(s => s.status === 'active' || s.status === 'tp1')});
-}
-/* the same text the scanner hashes (scripts/access.mjs commitString); used to check revealed records */
-const commitString = r => [r.id, r.sym, r.tf, r.dir, r.entry, r.sl, r.tp1, r.tp2, r.rec].join('|');
-async function verifyCommit(r) {
-  if (!r.commit || !crypto.subtle) return null;
-  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(commitString(r)));
-  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('') === r.commit;
-}
 let btLoad = null;   // one shared request: callers that ask at the same time all get the same answer
 async function getBacktest() {
   if (S.bt !== undefined) return S.bt;
@@ -198,11 +138,9 @@ function adoptPrices(sc) {
 async function getScan(onProg, force, onStale) {
   if (!force) {
     const c = cacheGet('cat-scan-v6', CFG.rescanMin * 60000 - 20000);
-    if (c) { const u = await unlock(c); S.scan = u; S.market = c.market || S.market; startWS(); return u; }
+    if (c) { S.scan = c; S.market = c.market || S.market; startWS(); return c; }
   }
   let sc = await serverLatest();
-  // with the paywall on, the page never computes setups itself: it shows the last server scan, even if late
-  if (!sc && lastServer && lastServer.paywall) sc = Object.assign({}, lastServer, {source: 'stale'});
   if (!sc) {
     if (onStale && !S.scan && lastServer && Date.now() - lastServer.t < STALE_MAX) {
       const old = Object.assign({}, lastServer, {source: 'stale'});
@@ -221,7 +159,7 @@ async function getScan(onProg, force, onStale) {
   }
   S.market = sc.market || S.market;
   adoptPrices(sc);
-  cacheSet('cat-scan-v6', sc); sc = await unlock(sc); S.scan = sc; startWS(); return sc;
+  cacheSet('cat-scan-v6', sc); S.scan = sc; startWS(); return sc;
 }
 async function getHistory() { if (!CFG.dataUrl) return null; try { return await dataJSON('history.json', 10 * 60000); } catch (e) { return null; } }
 const btOf = (stats, tf, type) => { const b = stats[tf + '|' + type]; return b && b.w + b.l ? {wr: b.w / (b.w + b.l), n: b.w + b.l, avg: b.n ? b.net / b.n : 0, b} : null; };
@@ -418,7 +356,7 @@ async function openImage(s) {
 }
 
 /* ---------- page shell ---------- */
-const PAGES = [['index.html', 'nav.setups', 'setups'], ['market.html', 'nav.market', 'market'], ['record.html', 'nav.record', 'record'], ['lab.html', 'nav.lab', 'lab'], ['gems.html', 'nav.gems', 'gems'], ['earn.html', 'nav.earn', 'earn'], ['journal.html', 'nav.journal', 'journal'], ['risk.html', 'nav.risk', 'risk'], ['account.html', 'nav.account', 'account']];
+const PAGES = [['index.html', 'nav.setups', 'setups'], ['market.html', 'nav.market', 'market'], ['record.html', 'nav.record', 'record'], ['lab.html', 'nav.lab', 'lab'], ['gems.html', 'nav.gems', 'gems'], ['earn.html', 'nav.earn', 'earn'], ['journal.html', 'nav.journal', 'journal'], ['risk.html', 'nav.risk', 'risk']];
 function shell(active) {
   const top = $('#top');
   const ICO = {
@@ -463,5 +401,5 @@ function boot(active) {
 
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document, {childList: true, subtree: true});
 
-window.CAT = {auth, accessReady, liveState, verifyCommit, CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, cgGlobal, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
+window.CAT = {CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, cgGlobal, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
 })();

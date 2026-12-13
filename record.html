@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=14">
+<link rel="stylesheet" href="assets/style.css?v=15">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -38,13 +38,13 @@
 </div></section>
 </main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=14"></script>
-<script src="assets/engine.js?v=14"></script>
-<script src="assets/i18n.js?v=14"></script>
-<script src="assets/core.js?v=14"></script>
+<script src="assets/bitget.js?v=15"></script>
+<script src="assets/engine.js?v=15"></script>
+<script src="assets/i18n.js?v=15"></script>
+<script src="assets/core.js?v=15"></script>
 <script>
 {
-const {CFG, TF, TFS, BASE, $, $$, esc, fp, fR, cls, dmy, hhmm, getScan, getHistory, getBacktest, btOf, t} = CAT;
+const {CFG, TF, TFS, BASE, $, $$, esc, fp, fR, cls, dmy, hhmm, getScan, getHistory, getBacktest, btOf} = CAT;
 CAT.boot('record');
 let H = null, days = 30, sys = 'v3', BTD = null;
 // switch to Bitget futures + the backtested breakout strategy (commit 4c4a5ac)
@@ -88,21 +88,8 @@ function renderLive() {
   ${curve(pts, 'cumulative result, plan')}
   <div class="earn" style="margin-bottom:18px">${groupTable('By strategy', closed, r => r.type, 'Strategy')}${groupTable('By timeframe', closed, r => TF[r.tf].label, 'Timeframe')}${groupTable('By coin', closed, r => r.sym.replace(/USDT$/, ''), 'Coin')}</div>
   <div class="scroll"><table class="stack"><thead><tr><th>Published</th><th>Coin</th><th>Setup</th><th class="r">Entry</th><th class="r">Stop</th><th class="r">TP1</th><th class="r">TP2</th><th>Status</th><th class="r">Plan</th><th class="r">All at 3R</th></tr></thead><tbody>
-  ${recs.slice().reverse().slice(0, 150).map(r => r.sealed ? sealedRow(r) : `<tr><td class="num">${dmy(r.rec)}</td><td><b>${esc(r.sym.replace(/USDT$/, ''))}</b> <span class="tag ${r.dir > 0 ? 'l' : 's'}">${r.dir > 0 ? 'LONG' : 'SHORT'}</span></td><td>${esc(r.type)} · ${TF[r.tf].label}</td><td class="r num">${fp(r.entry)}</td><td class="r num">${fp(r.sl)}</td><td class="r num">${fp(r.tp1 ?? r.entry + r.dir * 1.5 * r.R)}</td><td class="r num">${fp(r.tp2)}</td><td><span class="pill ${r.status}">${STATUS[r.status] || esc(r.status)}</span>${r.commit && !['open', 'tp1'].includes(r.status) ? ` <span class="vf" data-vf="${esc(r.id)}" title="${esc(t('rec.vfTip'))}">…</span>` : ''}</td><td class="r num ${cls(r.r)}">${r.r != null ? fR(r.r) : ''}</td><td class="r num ${cls(r.rFull)}">${r.rFull != null ? fR(r.rFull) : ''}</td></tr>`).join('') || '<tr><td colspan="10" class="mut">No setups in this period yet.</td></tr>'}
-  </tbody></table></div>${H.sealed ? `<p class="mut" style="font-size:13.5px;margin:10px 0 0">${esc(t('rec.sealNote'))}</p>` : ''}`;
-  verifyRows(recs);
-}
-/* open trade while the paywall is on: only time, timeframe, status and the fingerprint are public */
-function sealedRow(r) {
-  return `<tr class="sealed"><td class="num">${dmy(r.rec)}</td><td colspan="2">🔒 <b>${esc(t('rec.sealed'))}</b> · ${(TF[r.tf] || {}).label || esc(r.tf)}</td><td colspan="4" class="mut num" title="SHA-256">${esc(t('rec.commit'))} <code>${esc(String(r.commit || '').slice(0, 16))}…</code></td><td><span class="pill ${r.status}">${STATUS[r.status] || esc(r.status)}</span></td><td></td><td></td></tr>`;
-}
-/* revealed trades: recompute the fingerprint published when they opened */
-async function verifyRows(recs) {
-  for (const r of recs) {
-    const el = document.querySelector(`[data-vf="${CSS.escape(r.id)}"]`); if (!el) continue;
-    const ok = await CAT.verifyCommit(r);
-    el.textContent = ok == null ? '' : ok ? '✓' : '✗'; el.className = 'vf ' + (ok ? 'up' : 'dn');
-  }
+  ${recs.slice().reverse().slice(0, 150).map(r => `<tr><td class="num">${dmy(r.rec)}</td><td><b>${esc(r.sym.replace(/USDT$/, ''))}</b> <span class="tag ${r.dir > 0 ? 'l' : 's'}">${r.dir > 0 ? 'LONG' : 'SHORT'}</span></td><td>${esc(r.type)} · ${TF[r.tf].label}</td><td class="r num">${fp(r.entry)}</td><td class="r num">${fp(r.sl)}</td><td class="r num">${fp(r.tp1 ?? r.entry + r.dir * 1.5 * r.R)}</td><td class="r num">${fp(r.tp2)}</td><td><span class="pill ${r.status}">${STATUS[r.status] || esc(r.status)}</span></td><td class="r num ${cls(r.r)}">${r.r != null ? fR(r.r) : ''}</td><td class="r num ${cls(r.rFull)}">${r.rFull != null ? fR(r.rFull) : ''}</td></tr>`).join('') || '<tr><td colspan="10" class="mut">No setups in this period yet.</td></tr>'}
+  </tbody></table></div>`;
 }
 function sRow(label, s) { return s && s.n ? `<tr><td>${esc(label)}</td><td class="r num">${s.n}</td><td class="r num">${pct(s.hit3R)} <small class="mut">(${pct(s.hit3Rci[0])}–${pct(s.hit3Rci[1])})</small></td><td class="r num ${cls(s.avgR)}">${fR(s.avgR)} <small class="mut">(${fR(s.avgRci[0])} to ${fR(s.avgRci[1])})</small></td><td class="r num">${s.pf ?? '–'}</td><td class="r num dn">-${s.maxDD}R</td><td class="r num">${s.maxLossRun}</td></tr>` : ''; }
 const HEAD = '<thead><tr><th></th><th class="r">Trades</th><th class="r">Hit TP2 (95% range)</th><th class="r">Plan R per trade (95% range)</th><th class="r">Profit factor</th><th class="r">Max DD</th><th class="r">Losing run</th></tr></thead>';
@@ -132,10 +119,7 @@ function renderBT(sc) {
 for (const b of $$('#system button')) b.onclick = () => { sys = b.dataset.s; for (const x of $$('#system button')) x.setAttribute('aria-pressed', String(x === b)); renderLive(); };
 for (const b of $$('#period button')) b.onclick = () => { days = +b.dataset.d; for (const x of $$('#period button')) x.setAttribute('aria-pressed', String(x === b)); renderLive(); };
 async function run(force) {
-  [H] = await Promise.all([getHistory(), getBacktest().then(b => { BTD = b; renderDeep(b); })]);
-  // subscribers see the open trades in full (from the subscribers-only copy)
-  if (H && H.sealed) { await CAT.accessReady(); const live = await CAT.liveState(); if (live && Array.isArray(live.open)) { const byRef = new Map(live.open.map(r => [r.ref, r])); H = Object.assign({}, H, {records: H.records.map(r => r.sealed && byRef.has(r.ref) ? byRef.get(r.ref) : r)}); } }
-  renderLive();
+  [H] = await Promise.all([getHistory(), getBacktest().then(b => { BTD = b; renderDeep(b); })]); renderLive();
   const st = $('#scanStatus'), bar = $('#progBar');
   try { const sc = await getScan((d, n) => { bar.style.width = (100 * d / n) + '%'; st.textContent = `Replaying ${d} of ${n} coins…`; }, force); renderBT(sc); st.textContent = `Based on ${sc.coins} coins, scanned at ${hhmm(sc.t)}.`; }
   catch (e) { st.textContent = 'Could not reach Bitget futures data. Check your internet and try again.'; }

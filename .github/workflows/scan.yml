@@ -32,11 +32,6 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          # paid access (PAYWALL-SETUP.md); unused while scripts/config.json access.paywall is false
-          SIGNAL_SEAL_KEY: ${{ secrets.SIGNAL_SEAL_KEY }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node scripts/scan.mjs --prev prev --out out
       - name: Publish results to the data branch
         run: |
