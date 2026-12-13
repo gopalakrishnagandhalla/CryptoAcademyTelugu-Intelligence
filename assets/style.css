@@ -302,3 +302,8 @@ table.sortable th.srt{cursor:pointer;user-select:none}table.sortable th.srt:hove
 .explain{width:100%}.explain td{padding:4px 2px;font-size:13.5px;border-bottom:1px solid var(--line)}.explain td.r span{font-weight:700;font-size:12.5px}
 .decision{margin:0;font-size:14px}.hist{display:grid;gap:3px;font-size:13px}.hist b{color:var(--ink2);font-weight:600}
 .inspect summary{cursor:pointer;color:var(--acc);font-size:13.5px}.inspect table td{font-size:12.5px;white-space:nowrap}
+
+/* futures watch */
+.gauge{display:grid;justify-items:center;gap:2px;margin-bottom:8px}.gauge svg{width:200px;height:110px}.gauge b{font-size:20px}
+.focus{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.focus:last-child{border-bottom:0}
+.rd{white-space:nowrap}.rd.newLong{color:var(--long)}.rd.newShort{color:var(--short)}.rd.cover,.rd.liq{color:var(--warn)}.rd.na,.rd.flat{color:var(--mute)}

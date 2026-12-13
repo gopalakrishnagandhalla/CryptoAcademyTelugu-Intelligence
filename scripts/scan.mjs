@@ -122,6 +122,11 @@ async function main() {
     if (!h.length || now - h[h.length - 1][0] >= 55 * 60000) h.push([now, r.oiUsd ?? null, r.spreadBps ?? null, r.price]);
     const old = h.filter(x => x[0] <= now - 20 * 36e5 && x[0] >= now - 28 * 36e5 && x[1] > 0)[0];
     r.oiChg24 = old && r.oiUsd ? +((r.oiUsd / old[1] - 1) * 100).toFixed(1) : null;
+    const ago = (lo, hi) => h.filter(x => x[0] <= now - lo && x[0] >= now - hi && x[1] > 0).pop();
+    const o1 = ago(45 * 60000, 2 * 36e5), o4 = ago(3.5 * 36e5, 5 * 36e5);
+    r.oiChg1 = o1 && r.oiUsd ? +((r.oiUsd / o1[1] - 1) * 100).toFixed(1) : null;
+    r.oiChg4 = o4 && r.oiUsd ? +((r.oiUsd / o4[1] - 1) * 100).toFixed(1) : null;
+    r.pxChg4 = o4 && o4[3] ? +((r.price / o4[3] - 1) * 100).toFixed(2) : null;
     r.pxChg24 = old && old[3] ? +((r.price / old[3] - 1) * 100).toFixed(2) : null;
     const sp = h.map(x => x[2]).filter(x => x != null).sort((a, b) => a - b);
     r.spreadMed = sp.length >= 6 ? sp[Math.floor(sp.length / 2)] : null;
@@ -141,6 +146,37 @@ async function main() {
     g.checks.push({layer: 'C', key: 'spreadStable', mandatory: false, pass: r.spreadMed == null || !sp || typeof sp.value !== 'number' ? null : sp.value <= Math.max(2 * r.spreadMed, r.spreadMed + 5), value: r.spreadMed == null ? 'collecting' : 'median ' + r.spreadMed + ' bps'});
     g.optionalTotal = g.checks.filter(x => !x.mandatory && x.pass != null).length; g.optionalPass = g.checks.filter(x => !x.mandatory && x.pass).length;
   }
+  /* positioning for the most traded coins and every gate candidate (Bitget market data, as Bitget reports it):
+     accounts long vs short and taker buy vs sell volume, hourly. Liquidation data is not public on Bitget. */
+  {
+    const fresh = (scan.rows || []).filter(r => !r.from).sort((a, b) => b.vol - a.vol);
+    const watch = [...new Set([...fresh.slice(0, 40).map(r => r.sym), ...(scan.candidates || []).map(g => g.sym)])];
+    let okN = 0;
+    await E.pool(watch, 4, async sym => {
+      const r = scan.rows.find(x => x.sym === sym); if (!r) return;
+      // Bitget leaves the long/short ratio empty for some coins: that coin then shows it as unavailable
+      try {
+        const ls = await get(`/futures/data/globalLongShortAccountRatio?symbol=${sym}&period=1h&limit=30`);
+        const L = ls[ls.length - 1], L24 = L ? ls.filter(x => x.timestamp <= L.timestamp - 23 * 36e5).pop() : null;
+        r.ls = L ? +L.longShortRatio.toFixed(2) : null; r.lsLong = L ? +(L.longAccount * 100).toFixed(1) : null;
+        r.lsChg24 = L && L24 ? +((L.longShortRatio / L24.longShortRatio - 1) * 100).toFixed(1) : null;
+      } catch (e) { r.ls = null; r.lsLong = null; r.lsChg24 = null; }
+      try {
+        const tk = await get(`/futures/data/takerlongshortRatio?symbol=${sym}&period=1h&limit=30`);
+        const sum = n => { const xs = tk.slice(-n), b = xs.reduce((a, x) => a + x.buyVol, 0), s0 = xs.reduce((a, x) => a + x.sellVol, 0); return s0 > 0 && xs.length === n ? +(b / s0).toFixed(2) : null; };
+        r.taker1 = sum(1); r.taker4 = sum(4); r.taker24 = sum(24); r.posAt = now; okN++;
+      } catch (e) {}
+    });
+    log(`positioning: ${okN}/${watch.length} coins`);
+  }
+  /* Market Mood (deterministic, every factor shown on the site):
+     BTC 1D trend ±2 · BTC 4H trend ±1 · breadth (60%+ of coins up +1, 40% or less −1) ·
+     open interest of the 40 largest markets vs BTC's 24h move (OI up 3%+ with BTC up +1, with BTC down −1) ·
+     funding extremes as squeeze risk (average above +0.05% per 8h −1, below −0.03% +1).
+     Bullish at +2 or more, Bearish at −2 or less, otherwise Neutral. */
+  scan.mood = E.marketMood((scan.rows || []).filter(r => !r.from), scan.btc, now);
+  log(`mood: ${scan.mood.label} (${scan.mood.score})`);
+
 
   let events = [];
   try { events = E.parseFF(await getJSON('https://nfs.faireconomy.media/ff_calendar_thisweek.json')); } catch (e) { log('calendar unavailable:', e.message); }
@@ -221,7 +257,7 @@ async function main() {
   } else log('telegram: no token / chat id set');
 
   /* ---- write ---- */
-  const latest = {t: now, listing: listing ? {at: listing.at, minListed: listing.minListed, status: listing.status, allowed: listing.allowed} : null, fullScanAt: full ? now : prevLatest?.fullScanAt ?? null, universeSize: full ? scan.coins : prevLatest?.universeSize ?? scan.coins, scanKind: full ? 'full' : 'quick', market: scan.market, note: pm.note, coins: scan.coins, syms: scan.syms, setups: scan.setups, blocked: scan.blocked.slice(0, 40), candidates: scan.candidates || [], rows: scan.rows || [], minScore: scan.minScore, stats: scan.stats, btc: scan.btc, marketRegime: scan.marketRegime, liquidity: scan.liquidity, maxCostR: scan.maxCostR, derivs: scan.derivs, filters: scan.filters, sentiment: scan.sentiment, validated: bt ? Object.keys(bt.combos).filter(k => bt.combos[k].on) : null, events,
+  const latest = {t: now, listing: listing ? {at: listing.at, minListed: listing.minListed, status: listing.status, allowed: listing.allowed} : null, fullScanAt: full ? now : prevLatest?.fullScanAt ?? null, universeSize: full ? scan.coins : prevLatest?.universeSize ?? scan.coins, scanKind: full ? 'full' : 'quick', market: scan.market, note: pm.note, coins: scan.coins, syms: scan.syms, setups: scan.setups, blocked: scan.blocked.slice(0, 40), candidates: scan.candidates || [], rows: scan.rows || [], minScore: scan.minScore, mood: scan.mood || null, stats: scan.stats, btc: scan.btc, marketRegime: scan.marketRegime, liquidity: scan.liquidity, maxCostR: scan.maxCostR, derivs: scan.derivs, filters: scan.filters, sentiment: scan.sentiment, validated: bt ? Object.keys(bt.combos).filter(k => bt.combos[k].on) : null, events,
     chg: Object.fromEntries(scan.syms.map(s => [s, scan.chg[s]])), prices: Object.fromEntries(scan.syms.map(s => [s, scan.prices[s]]))};
   writeFileSync(join(OUT, 'latest.json'), JSON.stringify(latest));
   hist.t = now; writeFileSync(join(OUT, 'history.json'), JSON.stringify(hist));

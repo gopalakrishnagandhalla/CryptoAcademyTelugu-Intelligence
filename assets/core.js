@@ -108,6 +108,32 @@ async function serverLatest() {
   try { const j = await dataJSON('latest.json', 7 * 60000); if (j && j.setups) { lastServer = j; if (Date.now() - j.t < 25 * 60000) { j.source = 'server'; S.market = j.market || S.market; return j; } } } catch (e) {}
   return null;
 }
+/* ---------- futures dashboard pieces shared by the Setups and Futures Watch pages ---------- */
+/* what price and open interest say together, over the same window: 4H from the site's own hourly snapshots,
+   else 24H; nothing when the OI history is still being collected */
+function oiReading(r) {
+  const use4 = r.oiChg4 != null && r.pxChg4 != null, oi = use4 ? r.oiChg4 : r.oiChg24, p = use4 ? r.pxChg4 : (r.pxChg24 ?? null);
+  if (oi == null || p == null) return {k: 'na', txt: t('fw.r.na')};
+  const w = use4 ? '4H' : '24H';
+  if (Math.abs(oi) < 1) return {k: 'flat', txt: t('fw.r.flat') + ' · ' + w};
+  return p >= 0 ? (oi > 0 ? {k: 'newLong', txt: t('fw.r.newLong') + ' · ' + w} : {k: 'cover', txt: t('fw.r.cover') + ' · ' + w}) : (oi > 0 ? {k: 'newShort', txt: t('fw.r.newShort') + ' · ' + w} : {k: 'liq', txt: t('fw.r.liq') + ' · ' + w});
+}
+function moodHTML(m) {
+  if (!m) return `<div class="mut">${esc(t('fw.noMood'))}</div>`;
+  const x = Math.max(-1, Math.min(1, m.score / m.max)), ang = Math.PI * (1 - (x + 1) / 2), cx = 100 + 78 * Math.cos(ang), cy = 95 - 78 * Math.sin(ang);
+  const tone = m.label === 'bullish' ? 'up' : m.label === 'bearish' ? 'dn' : '';
+  const fx = {btc1d: v => v > 0 ? t('dir.bull') : v < 0 ? t('dir.bear') : t('dir.mixed'), btc4h: v => v > 0 ? t('dir.bull') : v < 0 ? t('dir.bear') : t('dir.mixed'), breadth: v => v == null ? 'n/a' : v + '% ' + t('fw.up'), oi: v => v == null ? t('fw.collect') : (v > 0 ? '+' : '') + v + '% 24h', funding: v => v == null ? 'n/a' : v.toFixed(4) + '% / 8h'};
+  return `<div class="gauge"><svg viewBox="0 0 200 110" role="img" aria-label="${esc(t('fw.mood.' + m.label))}"><path d="M22 95 A78 78 0 0 1 178 95" fill="none" stroke="var(--line)" stroke-width="12" stroke-linecap="round"/><path d="M22 95 A78 78 0 0 1 61 27" fill="none" stroke="var(--short)" stroke-width="12" stroke-linecap="round" opacity=".7"/><path d="M139 27 A78 78 0 0 1 178 95" fill="none" stroke="var(--long)" stroke-width="12" stroke-linecap="round" opacity=".7"/><line x1="100" y1="95" x2="${cx.toFixed(1)}" y2="${cy.toFixed(1)}" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/><circle cx="100" cy="95" r="5" fill="var(--ink)"/></svg>
+   <b class="${tone}">${esc(t('fw.mood.' + m.label))}</b><small class="mut">${esc(t('fw.score', {s: (m.score > 0 ? '+' : '') + m.score, m: m.max}))}</small></div>
+   <table class="factors">${m.factors.map(f => `<tr><td>${esc(t('fw.f.' + f.k))}</td><td class="r num">${esc(fx[f.k] ? fx[f.k](f.v) : String(f.v))}</td><td class="r">${f.w > 0 ? '<span class="up">+' + f.w + '</span>' : f.w < 0 ? '<span class="dn">' + f.w + '</span>' : '<span class="mut">0</span>'}</td></tr>`).join('')}</table>`;
+}
+function focusHTML(sc) {
+  const C = sc.candidates || [], ok = C.filter(g => g.verdict === 'APPROVED').sort((a, b) => (b.score || 0) - (a.score || 0));
+  if (ok.length) return ok.slice(0, 3).map(g => `<div class="focus"><b>${esc(g.sym.replace(/USDT$/, ''))}</b> <span class="tag ${g.dir > 0 ? 'l' : 's'}">${g.dir > 0 ? 'LONG' : 'SHORT'}</span> ${(TF[g.tf] || {}).label || ''} · ${esc(t('fw.scoreN', {s: g.score}))} · ${g.tpR}R <a href="index.html">${esc(t('fw.open'))}</a></div>`).join('');
+  // nothing approved: say so, and show what is closest (never presented as a trade)
+  const near = C.filter(g => g.verdict !== 'EXPIRED').map(g => ({g, f: (g.failed || []).length + (g.unavailable || []).length})).sort((a, b) => a.f - b.f).slice(0, 3);
+  return `<div class="nt" style="margin:0"><b>${esc(t('gt.none'))}</b></div>` + (near.length ? `<p class="mut" style="font-size:13.5px;margin:10px 0 6px">${esc(t('fw.closest'))}</p>` + near.map(({g, f}) => `<div class="focus mut"><b>${esc(g.sym.replace(/USDT$/, ''))}</b> ${g.dir > 0 ? 'LONG' : 'SHORT'} ${(TF[g.tf] || {}).label || ''} · ${esc(t('fw.blockedBy', {n: f, why: [...(g.failed || []), ...(g.unavailable || [])].slice(0, 2).map(k => t('gt.c.' + k)).join(', ')}))} <a href="gate.html">${esc(t('fw.why'))}</a></div>`).join('') : '');
+}
 let btLoad = null;   // one shared request: callers that ask at the same time all get the same answer
 async function getBacktest() {
   if (S.bt !== undefined) return S.bt;
@@ -370,7 +396,7 @@ async function openImage(s) {
 }
 
 /* ---------- page shell ---------- */
-const PAGES = [['index.html', 'nav.setups', 'setups'], ['gate.html', 'nav.gate', 'gate'], ['market.html', 'nav.market', 'market'], ['record.html', 'nav.record', 'record'], ['lab.html', 'nav.lab', 'lab'], ['gems.html', 'nav.gems', 'gems'], ['earn.html', 'nav.earn', 'earn'], ['journal.html', 'nav.journal', 'journal'], ['risk.html', 'nav.risk', 'risk']];
+const PAGES = [['index.html', 'nav.setups', 'setups'], ['gate.html', 'nav.gate', 'gate'], ['futures.html', 'nav.futures', 'futures'], ['market.html', 'nav.market', 'market'], ['record.html', 'nav.record', 'record'], ['lab.html', 'nav.lab', 'lab'], ['gems.html', 'nav.gems', 'gems'], ['earn.html', 'nav.earn', 'earn'], ['journal.html', 'nav.journal', 'journal'], ['risk.html', 'nav.risk', 'risk']];
 function shell(active) {
   const top = $('#top');
   const ICO = {
@@ -415,5 +441,5 @@ function boot(active) {
 
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document, {childList: true, subtree: true});
 
-window.CAT = {paperWhy: () => paperWhy, CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, cgGlobal, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
+window.CAT = {moodHTML, focusHTML, oiReading, paperWhy: () => paperWhy, CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, cgGlobal, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
 })();

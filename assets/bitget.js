@@ -119,6 +119,9 @@ function create(fetchJSON) {
       case '/fapi/v1/fundingInfo': { const c = await contracts(); return [...c.entries()].map(([symbol, x]) => ({symbol, fundingIntervalHours: x.fundH})); }
       case '/fapi/v1/fundingRate': return fundingHistory(Q.symbol, +(Q.startTime || 0));
       case '/futures/data/openInterestHist': return [];   // Bitget has no public open-interest history
+      // positioning history (Bitget market data, as Bitget reports it): accounts long vs short, and taker buy vs sell volume
+      case '/futures/data/globalLongShortAccountRatio': return (await call('/api/v2/mix/market/account-long-short', {symbol: Q.symbol, period: (Q.period || '1h').replace('h', 'H').replace('d', 'D').replace(/^1H$/, '1h'), limit: Q.limit})).map(x => ({timestamp: +x.ts, longAccount: +x.longAccountRatio, shortAccount: +x.shortAccountRatio, longShortRatio: +x.longShortAccountRatio}));
+      case '/futures/data/takerlongshortRatio': return (await call('/api/v2/mix/market/taker-buy-sell', {symbol: Q.symbol, period: (Q.period || '1h').replace('h', 'H').replace('d', 'D').replace(/^1H$/, '1h'), limit: Q.limit})).map(x => ({timestamp: +x.ts, buyVol: +x.buyVolume, sellVol: +x.sellVolume, buySellRatio: +x.sellVolume > 0 ? +x.buyVolume / +x.sellVolume : null}));
       // order book snapshot (merged levels): [[price, size], ...] best first
       case '/fapi/v1/depth': { const b = await call('/api/v2/mix/market/merge-depth', {symbol: Q.symbol, productType: PT, limit: Q.limit || 'max'}); return {bids: (b.bids || []).map(x => [+x[0], +x[1]]), asks: (b.asks || []).map(x => [+x[0], +x[1]]), T: +b.ts || Date.now()}; }
       default: throw new Error('Unsupported futures path ' + p);

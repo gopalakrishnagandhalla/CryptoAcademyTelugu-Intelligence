@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Futures Watch · Crypto Academy Telugu Intelligence</title>
+<meta name="description" content="Bitget USDT-M futures positioning: open interest change, funding, accounts long/short ratio and taker buy/sell volume per coin, with pre-breakout, breakdown and squeeze lists and a rule-based market mood. Educational only.">
+<link rel="canonical" href="https://gopalakrishnagandhalla.github.io/CryptoAcademyTelugu-Intelligence/futures.html">
+<meta property="og:title" content="Futures Watch · Crypto Academy Telugu Intelligence"><meta property="og:description" content="Open interest, funding, long/short and taker flow per coin, from Bitget futures data."><meta property="og:type" content="website"><meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#070b10">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=18">
+</head>
+<body>
+<header class="top" id="top"></header>
+<main><section class="band"><div class="wrap">
+  <h1 data-i18n="fw.h1">Futures Watch</h1>
+  <p class="lede" data-i18n="fw.lede"></p>
+  <div class="dash2">
+   <section class="pnl"><h2 data-i18n="fw.mood">Market mood</h2><div id="mood"><div class="mut">…</div></div></section>
+   <section class="pnl"><h2 data-i18n="fw.focus">Today's focus</h2><p class="mut" data-i18n="fw.focus.p"></p><div id="focus"><div class="mut">…</div></div></section>
+  </div>
+  <p class="mut src" id="src"></p>
+
+  <section class="pnl" style="margin-top:18px">
+   <div class="ctrl labf" style="margin:0 0 10px">
+    <div class="seg" role="group" aria-label="List" id="tabs">
+     <button type="button" data-tab="best" aria-pressed="true" data-i18n="fw.t.best">Best setups</button><button type="button" data-tab="pre" aria-pressed="false" data-i18n="fw.t.pre">Pre-breakout</button><button type="button" data-tab="down" aria-pressed="false" data-i18n="fw.t.down">Breakdown</button><button type="button" data-tab="squeeze" aria-pressed="false" data-i18n="fw.t.squeeze">Squeeze candidates</button><button type="button" data-tab="all" aria-pressed="false" data-i18n="fw.t.all">All coins</button>
+    </div>
+    <label class="mut" style="display:inline-flex;gap:8px;align-items:center;font-size:14px"><span data-i18n="gt.search">Search</span> <input id="q" type="search" maxlength="20" style="width:120px" placeholder="ETH"></label>
+   </div>
+   <p class="mut" id="tabNote" style="font-size:13.5px;margin:0 0 10px"></p>
+   <div class="scroll"><table class="bt sortable" id="tbl"></table></div>
+  </section>
+
+  <section class="pnl note" style="margin-top:18px"><h2 data-i18n="fw.read">How to read this</h2><ul class="method" id="method"></ul></section>
+</div></section></main>
+<footer id="foot"></footer>
+<script src="assets/bitget.js?v=18"></script>
+<script src="assets/engine.js?v=18"></script>
+<script src="assets/i18n.js?v=18"></script>
+<script src="assets/core.js?v=18"></script>
+<script>
+{
+const {TF, $, $$, esc, fp, fpct, fusd, dmy, hhmm, ago, t, getScan, getJSON, moodHTML, focusHTML, oiReading: reading} = CAT;
+CAT.boot('futures');
+let SC = null, tab = 'best', sortK = 'oi', sortD = -1;
+const pc = (v, d = 1) => v == null ? '<span class="mut">–</span>' : `<span class="${v > 0 ? 'up' : v < 0 ? 'dn' : ''}">${v > 0 ? '+' : ''}${(+v).toFixed(d)}%</span>`;
+/* the lists: each rule is written out on the page (method) */
+const TABS = {
+  best: r => r.setup && ['APPROVED', 'CONDITIONAL'].includes(r.setup.verdict),
+  pre: r => r.atrPctile != null && r.atrPctile <= 40 && ((r.t4h > 0 && r.dHi != null && r.dHi >= 0 && r.dHi <= 0.5) || (r.t4h < 0 && r.dLo != null && r.dLo >= 0 && r.dLo <= 0.5)),
+  down: r => r.t4h < 0 && r.t1d < 0 && r.chg < 0,
+  squeeze: r => r.funding8 != null && (r.funding8 >= 0.0005 || r.funding8 <= -0.0005) && ((r.oiChg24 != null && r.oiChg24 >= 10) || (r.ls != null && (r.ls >= 3 || r.ls <= 0.6))),
+  all: () => true
+};
+function table() {
+  const R = SC.rows || [], q = ($('#q').value || '').trim().toUpperCase();
+  let list = R.filter(r => TABS[tab](r) && (!q || r.sym.includes(q)));
+  const key = {sym: r => r.sym, price: r => r.price, chg: r => r.chg, oi: r => r.oiUsd ?? -1, oi1: r => r.oiChg1 ?? -1e9, oi4: r => r.oiChg4 ?? -1e9, oi24: r => r.oiChg24 ?? -1e9, fund: r => r.funding8 ?? -1e9, ls: r => r.ls ?? -1, tk: r => r.taker4 ?? -1}[sortK] || (r => r.oiUsd ?? -1);
+  list.sort((a, b) => { const x = key(a), y = key(b); return (x > y ? 1 : x < y ? -1 : 0) * sortD; });
+  const H = [['sym', 'gt.t.sym'], ['price', 'gt.t.price'], ['chg', '24h'], ['oi', 'fw.c.oi'], ['oi1', 'OI 1H'], ['oi4', 'OI 4H'], ['oi24', 'OI 24H'], ['fund', 'fw.c.fund'], ['ls', 'fw.c.ls'], ['tk', 'fw.c.tk'], ['read', 'fw.c.read'], ['gate', 'gt.t.setup']];
+  const tk = v => v == null ? '–' : `<span class="${v > 1.05 ? 'up' : v < 0.95 ? 'dn' : ''}">${v.toFixed(2)}</span>`;
+  $('#tabNote').textContent = t('fw.n.' + tab) + ' ' + t('fw.count', {n: list.length});
+  $('#tbl').innerHTML = `<thead><tr>${H.map(([k, l]) => `<th class="${k === 'sym' || k === 'read' || k === 'gate' ? '' : 'r'}${k === 'read' || k === 'gate' ? '' : ' srt'}" data-k="${k}">${esc(l.includes('.') ? t(l) : l)}${sortK === k ? (sortD > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>` +
+    (list.slice(0, 250).map(r => { const rd = reading(r); return `<tr><td><b>${esc(r.sym.replace(/USDT$/, ''))}</b></td><td class="r num">${fp(r.price)}</td><td class="r num">${pc(r.chg, 2)}</td><td class="r num">${r.oiUsd ? fusd(r.oiUsd) : 'n/a'}</td><td class="r num">${pc(r.oiChg1)}</td><td class="r num">${pc(r.oiChg4)}</td><td class="r num">${r.oiChg24 == null ? `<small class="mut">${esc(t('gt.collect', {h: r.oiHours || 0}))}</small>` : pc(r.oiChg24)}</td><td class="r num ${r.funding8 != null && Math.abs(r.funding8) >= 0.0005 ? 'wn' : ''}">${r.funding8 == null ? 'n/a' : (r.funding8 * 100).toFixed(4) + '%'}</td><td class="r num">${r.ls == null ? '–' : `${r.ls} <small class="mut">${r.lsLong}% L</small>${r.lsChg24 != null ? '<br>' + pc(r.lsChg24) : ''}`}</td><td class="r num">${r.taker1 == null ? '–' : `${tk(r.taker1)} · ${tk(r.taker4)} · ${tk(r.taker24)}`}</td><td><small class="rd ${rd.k}">${esc(rd.txt)}</small></td><td>${r.setup ? `<span class="pill ${({APPROVED: 'l', CONDITIONAL: 'wn', WAITING: 'wn', REJECTED: 's'})[r.setup.verdict] || ''}">${esc(t('gt.v.' + r.setup.verdict))}</span>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="12" class="mut">${esc(t('fw.empty'))}</td></tr>`) + '</tbody>';
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('#tabs button'); if (b) { tab = b.dataset.tab; for (const x of $$('#tabs button')) x.setAttribute('aria-pressed', String(x === b)); table(); return; }
+  const h = e.target.closest('#tbl th.srt'); if (h) { const k = h.dataset.k; if (sortK === k) sortD = -sortD; else { sortK = k; sortD = k === 'sym' ? 1 : -1; } table(); }
+});
+$('#q').addEventListener('input', table);
+$('#method').innerHTML = ['fw.m1', 'fw.m2', 'fw.m3', 'fw.m4', 'fw.m5', 'fw.m6', 'fw.m7'].map(k => `<li>${esc(t(k))}</li>`).join('');
+(async () => {
+  const src = new URLSearchParams(location.search).get('src');
+  try { SC = src && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /^[\w./-]+\.json$/.test(src) && !src.includes('..') ? await getJSON(src) : await getScan(() => {}, false); } catch (e) { SC = null; }
+  if (!SC) { $('#mood').innerHTML = `<div class="mut">${esc(t('gt.noData'))}</div>`; return; }
+  $('#mood').innerHTML = moodHTML(SC.mood);
+  $('#focus').innerHTML = focusHTML(SC);
+  const pos = (SC.rows || []).filter(r => r.posAt).map(r => r.posAt);
+  $('#src').textContent = t('fw.src', {time: dmy(SC.t), age: ago(Date.now() - SC.t), pos: pos.length ? hhmm(Math.max(...pos)) : '–', n: pos.length});
+  table();
+})();
+}
+</script>
+</body>
+</html>

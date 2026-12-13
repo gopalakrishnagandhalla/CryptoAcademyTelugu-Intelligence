@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png"><link rel="apple-touch-icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=17">
+<link rel="stylesheet" href="assets/style.css?v=18">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -26,6 +26,10 @@
     </div>
   </div>
   <div class="kpis" id="pulse"><div class="kpi ld"></div><div class="kpi ld"></div><div class="kpi ld"></div><div class="kpi ld"></div><div class="kpi ld"></div></div>
+  <div class="dash2 cmd" style="margin-top:12px">
+   <section class="pnl"><h2 data-i18n="fw.mood">Market mood</h2><div id="cmdMood"><div class="mut">…</div></div><p style="margin:8px 0 0;font-size:13.5px"><a href="futures.html" data-i18n="fw.more">Open Futures Watch →</a></p></section>
+   <section class="pnl"><h2 data-i18n="fw.focus">Today's focus</h2><p class="mut" data-i18n="fw.focus.p"></p><div id="cmdFocus"><div class="mut">…</div></div></section>
+  </div>
   <details class="rset" id="rset"><summary><span data-i18n="set.settings">Account and risk settings</span> <span class="mut" id="rsumShort"></span></summary>
   <form class="rbar" id="rform" autocomplete="off">
     <div><label for="acct" data-i18n="set.acct">Account size (USDT)</label><input id="acct" type="number" min="10" step="10" inputmode="decimal"></div>
@@ -54,10 +58,10 @@
   </div>
 </div></section></main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=17"></script>
-<script src="assets/engine.js?v=17"></script>
-<script src="assets/i18n.js?v=17"></script>
-<script src="assets/core.js?v=17"></script>
+<script src="assets/bitget.js?v=18"></script>
+<script src="assets/engine.js?v=18"></script>
+<script src="assets/i18n.js?v=18"></script>
+<script src="assets/core.js?v=18"></script>
 <script>
 {
 const {CFG, LIMITS, TF, S, RISK, E, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, t, store, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, watch, toggleWatch, paperOpen, openChart, openImage} = CAT;
@@ -283,6 +287,7 @@ async function run(force) {
       st.textContent = note;
     });
     header(sc); render(); notifyNew(sc); pulse(sc);
+    $('#cmdMood').innerHTML = CAT.moodHTML(sc.mood); $('#cmdFocus').innerHTML = CAT.focusHTML(sc);
     st.textContent = t(sc.source === 'server' ? 'set.src.server' : 'set.src.local', {n: sc.universeSize || sc.coins, time: hhmm(sc.t), full: sc.fullScanAt ? hhmm(sc.fullScanAt) : hhmm(sc.t)});
   } catch (e) {
     st.innerHTML = esc(t('set.fail')) + ` <button id="retry" type="button">${esc(t('set.retry'))}</button>`;

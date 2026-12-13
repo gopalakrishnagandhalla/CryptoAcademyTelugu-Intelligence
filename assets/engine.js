@@ -225,6 +225,28 @@ function sig(d, i, ctx) {
   };
 }
 
+/* ---------- market mood (deterministic; every factor is shown on the site) ----------
+   rows: this run's scanner rows (with chg, oiUsd, oiChg24, funding); btc: {'1d': ±1/0, '4h': ±1/0}.
+   BTC 1D trend ±2 · BTC 4H trend ±1 · breadth (60%+ of coins up +1, 40% or less −1) · open interest of the 40
+   largest markets up 3%+ with BTC up +1 / with BTC down −1 (needs 20+ markets with OI history) · OI-weighted funding
+   above +0.05% per 8h −1 or below −0.03% +1 (squeeze risk). Bullish at +2 or more, Bearish at −2 or less. */
+function marketMood(rows, btc, at = Date.now()) {
+  const big = rows.filter(r => r.oiUsd).sort((a, b) => b.oiUsd - a.oiUsd).slice(0, 40), btcR = rows.find(r => r.sym === 'BTCUSDT');
+  const f = [], b1 = (btc && btc['1d']) || 0, b4 = (btc && btc['4h']) || 0;
+  f.push({k: 'btc1d', v: b1, w: 2 * b1});
+  f.push({k: 'btc4h', v: b4, w: b4});
+  const up = rows.length ? rows.filter(r => r.chg > 0).length / rows.length * 100 : null;
+  f.push({k: 'breadth', v: up == null ? null : +up.toFixed(0), w: up == null ? 0 : up >= 60 ? 1 : up <= 40 ? -1 : 0});
+  const withOi = big.filter(r => r.oiChg24 != null), oiNow = withOi.reduce((a, r) => a + r.oiUsd, 0), oiOld = withOi.reduce((a, r) => a + r.oiUsd / (1 + r.oiChg24 / 100), 0);
+  const oiChg = withOi.length >= 20 && oiOld > 0 ? (oiNow / oiOld - 1) * 100 : null, btcChg = btcR ? btcR.chg : null;
+  f.push({k: 'oi', v: oiChg == null ? null : +oiChg.toFixed(1), w: oiChg == null || btcChg == null || oiChg < 3 ? 0 : btcChg > 0 ? 1 : -1});
+  const fw = big.filter(r => (r.funding8 ?? r.funding) != null), wsum = fw.reduce((a, r) => a + r.oiUsd, 0);
+  const fAvg = wsum ? fw.reduce((a, r) => a + (r.funding8 ?? r.funding) * r.oiUsd, 0) / wsum : null;
+  f.push({k: 'funding', v: fAvg == null ? null : +(fAvg * 100).toFixed(4), w: fAvg == null ? 0 : fAvg > 0.0005 ? -1 : fAvg < -0.0003 ? 1 : 0});
+  const score = f.reduce((a, x) => a + x.w, 0);
+  return {score, max: 6, label: score >= 2 ? 'bullish' : score <= -2 ? 'bearish' : 'neutral', factors: f, at};
+}
+
 /* ---------- order book: depth, imbalance and the slippage of a market order (one snapshot) ----------
    book: {bids: [[price, size]], asks: [[price, size]]} best first. Sizes are in coins; values in USDT.
    slip(usd, side): average fill vs the mid price, in basis points, for a market order of that value. null when
@@ -483,7 +505,12 @@ async function scanMarket(get, opts = {}) {
           spreadBps: bid > 0 && ask >= bid ? +(((ask - bid) / ((ask + bid) / 2)) * 1e4).toFixed(1) : null,
           t4h: tr(h, k), t1d: tr(dd, kd), rsi: Number.isFinite(h.r[k]) ? Math.round(h.r[k]) : null, adx: Number.isFinite(h.adx[k]) ? Math.round(h.adx[k]) : null,
           atrPct: h.a[k] > 0 ? +(h.a[k] / h.c[k] * 100).toFixed(2) : null, setup: null,
-          oiUsd: +tk?.openInterest > 0 ? Math.round(+tk.openInterest * (+tk.lastPrice || h.c[h.n - 1])) : null});
+          oiUsd: +tk?.openInterest > 0 ? Math.round(+tk.openInterest * (+tk.lastPrice || h.c[h.n - 1])) : null,
+          // distance of the last 4H close to the 30-candle high / low, in ATRs (0 = at the level), and how tight
+          // volatility is: share of the last 120 candles with a lower ATR% (low = squeezed)
+          dHi: h.a[k] > 0 ? +((mx(h.h, k - CONF.brkLen, k - 1) - h.c[k]) / h.a[k]).toFixed(2) : null,
+          dLo: h.a[k] > 0 ? +((h.c[k] - mn(h.l, k - CONF.brkLen, k - 1)) / h.a[k]).toFixed(2) : null,
+          atrPctile: (() => { if (!(h.a[k] > 0) || k < 130) return null; const now0 = h.a[k] / h.c[k]; let below = 0; for (let q = k - 120; q < k; q++) if (h.a[q] / h.c[q] < now0) below++; return Math.round(below / 120 * 100); })()});
       }
       for (const tf of TFS) {
         const d = D[tf], cfg = TF[tf], ctxAt = makeCtx(D, BTC, tf, isBTC, filters, false, fngAt), ctxX = makeCtx(D, BTC, tf, isBTC, filters, true, fngAt);
@@ -590,7 +617,7 @@ async function applyDerivs(scan, get) {
   for (const x of pi) fund[x.symbol] = +x.lastFundingRate;
   let info = []; try { info = await get('/fapi/v1/fundingInfo'); } catch (e) {}
   const iv = {}; for (const x of info) iv[x.symbol] = +x.fundingIntervalHours;
-  for (const r of scan.rows || []) { const f = fund[r.sym]; r.funding = f == null ? null : f; }
+  for (const r of scan.rows || []) { const f = fund[r.sym]; r.funding = f == null ? null : f; r.fundH = iv[r.sym] || 8; r.funding8 = f == null ? null : f * 8 / (iv[r.sym] || 8); }
   for (const g of scan.candidates || []) {
     if (g.checks.some(x => x.key === 'funding')) continue;   // carried from an earlier run: already checked
     const f = fund[g.sym]; if (f == null) { g.checks.push({layer: 'E', key: 'funding', mandatory: false, pass: null, value: 'n/a'}); continue; }
@@ -700,5 +727,5 @@ function resolveIntrabarRecord(rec, raw, now = Date.now()) {
   return {state, part: !!state.part, plan: state.plan, full: state.full};
 }
 
-return {CONF, TF, TFS, LOAD_TFS, BASE, TREND, STABLE, PATHS, ema, sma, rsi, atr, macdH, adx, sizePosition, swingTarget, gateCheck, bookStats, prep, mapDir, regime, fngLookup, parseFng, FNG_URL, structure, sweep, retest, sig, execute, simulate, backtest, addStat, costR, makeCtx, universe, scanMarket, applyDerivs, applyNews, parseFF, resolveRecord, resolveIntrabarRecord, pool};
+return {CONF, TF, TFS, LOAD_TFS, BASE, TREND, STABLE, PATHS, ema, sma, rsi, atr, macdH, adx, sizePosition, swingTarget, gateCheck, bookStats, marketMood, prep, mapDir, regime, fngLookup, parseFng, FNG_URL, structure, sweep, retest, sig, execute, simulate, backtest, addStat, costR, makeCtx, universe, scanMarket, applyDerivs, applyNews, parseFF, resolveRecord, resolveIntrabarRecord, pool};
 });

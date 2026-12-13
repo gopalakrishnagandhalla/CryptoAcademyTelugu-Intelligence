@@ -323,4 +323,20 @@ test('gate property: any mandatory failure or missing input means no approval, o
   n++;
 }
 
+test('market mood: each factor and the label follow the published rule', () => {
+  const coins = (n, chg, extra = {}) => Array.from({length: n}, (_, i) => Object.assign({sym: 'C' + i + 'USDT', chg, oiUsd: 1e8 - i, oiChg24: null, funding8: 0.0001}, extra));
+  let m = E.marketMood(coins(30, 2), {'1d': 1, '4h': 1});
+  assert.deepEqual(m.factors.map(f => f.w), [2, 1, 1, 0, 0]); assert.equal(m.score, 4); assert.equal(m.label, 'bullish');
+  m = E.marketMood(coins(30, -2), {'1d': -1, '4h': 0}); assert.equal(m.label, 'bearish'); assert.equal(m.score, -3);
+  m = E.marketMood(coins(30, 1), {'1d': 0, '4h': 0}); assert.equal(m.label, 'neutral');
+  // OI up 10% on 25 markets with BTC up: +1; same with BTC down: -1; fewer than 20 markets with history: no vote
+  const oiUp = coins(25, 1, {oiChg24: 10}); oiUp[0].sym = 'BTCUSDT';
+  assert.equal(E.marketMood(oiUp, {}).factors.find(f => f.k === 'oi').w, 1);
+  assert.equal(E.marketMood(oiUp.map(r => Object.assign({}, r, {chg: -1})), {}).factors.find(f => f.k === 'oi').w, -1);
+  assert.equal(E.marketMood(coins(10, 1, {oiChg24: 10}), {}).factors.find(f => f.k === 'oi').v, null);
+  // crowded funding is a squeeze risk against the crowd
+  assert.equal(E.marketMood(coins(10, 1, {funding8: 0.001}), {}).factors.find(f => f.k === 'funding').w, -1);
+  assert.equal(E.marketMood(coins(10, 1, {funding8: -0.0005}), {}).factors.find(f => f.k === 'funding').w, 1);
+});
+
 console.log(`Analysis tests passed: ${n}`);
