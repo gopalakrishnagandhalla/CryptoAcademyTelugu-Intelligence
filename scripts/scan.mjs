@@ -37,7 +37,7 @@ function setupText(r, s, v, market, g) {
   const rr = r.tpR || E.CONF.rr, c = r.costR || 0, netRR = ((rr - c) / (1 + c)).toFixed(2), blend = (E.CONF.partialPct * E.CONF.partial + (1 - E.CONF.partialPct) * rr).toFixed(2);
   const warn = (s.warn || []).map(w => w.k === 'wall' ? `Swing level at ${fp(w.v)} (${w.r.toFixed(1)}R) before the target` : w.k === 'crowd' ? 'Funding shows a crowded trade' : w.k === 'oi' ? 'Open interest jumped' : w.k === 'news' ? 'High-impact news soon: ' + w.v : '').filter(Boolean);
   const layers = g ? Object.keys(LAYER).map(L => { const xs = g.checks.filter(x => x.layer === L && x.pass != null); if (!xs.length) return null; const ok = xs.every(x => x.pass); const man = xs.some(x => x.mandatory); return `• ${LAYER[L]}: ${ok ? 'PASS' : man ? 'FAIL' : 'weak (optional)'}`; }).filter(Boolean) : [];
-  return `<b>CRYPTO ACADEMY TELUGU INTELLIGENCE</b>\n\n` +
+  return `<b>CRYPTO ACADEMY TELUGU INTELLIGENCE</b>\n` + (r.track === 'opp' ? `🟡 <b>OPPORTUNITY SIGNAL · lower confidence</b>\nExtra setup for a quiet day (${r.oppRule === '1h-strict' ? '1H breakout with 4H and 1D agreeing' : 'short in extreme fear'}). Backtest: about 0R per trade on average. Use smaller size.\n` : `🟢 <b>CORE SIGNAL</b>\n`) + `\n` +
     `PAIR: <b>${esc(base)}USDT${market === 'futures' ? ' PERP' : ''}</b>\nDIRECTION: <b>${r.dir > 0 ? '🟢 LONG' : '🔴 SHORT'}</b>\nSTRATEGY: ${esc(r.type)} (V3) · ${tf}\n\n` +
     `ENTRY: <code>${fp(r.entry)}</code> (valid up to <code>${fp(r.entry + r.dir * E.CONF.entryTolR * r.R)}</code>)\nSTOP LOSS: <code>${fp(r.sl)}</code> (${stopPct}%)\n` +
     `TP1: <code>${fp(r.tp1)}</code> (${E.CONF.partial}R · close ${Math.round(E.CONF.partialPct * 100)}%, stop to entry)\nTP2: <code>${fp(r.tp2)}</code> (${rr}R · just before the next swing level)\n\n` +
@@ -91,7 +91,7 @@ async function main() {
     allow: allowSet ? sym => allowSet.has(sym) : null,
     maxSpreadBps: CFG.liquidity?.maxSpreadBps,
     requireLiveBook: CFG.liquidity?.requireLiveBook,
-    minScore: CFG.minScoreToRecord, requireSentiment: true,
+    minScore: CFG.minScoreToRecord, requireSentiment: true, opportunity: (CFG.opportunity || {}).enabled !== false,
     onProg: (d, n) => { if (d % 25 === 0) log(`coins ${d}/${n}`); }
   });
   log(`scanned ${scan.coins} coins: ${scan.setups.length} setups, ${scan.blocked.length} blocked by filters`);
@@ -187,15 +187,13 @@ async function main() {
   /* ---- live track record ---- */
   const hist = readJSON(join(PREV, 'history.json'), {records: []});
   const known = new Set(hist.records.map(r => r.id)), fresh = [];
-  for (const s of scan.setups) {
-    if (s.status !== 'active' || s.tradeable !== true || s.age > 1 || s.paused || s.score < CFG.minScoreToRecord || known.has(s.id)) continue;
-    if (s.verdict !== 'APPROVED') continue;   // only setups the Intelligence Gate approved are published
-    if (bt && s.valid === false && !CFG.recordUnvalidated) continue;
+  // a record is published at the price the server sees now, with the setup's own target in R
+  const recordOf = (s, extra = {}) => {
     const p = +livePrices[s.sym], R = (p - s.sl) * s.dir;
-    if (!(p > 0 && R > 0) || R > 4 * s.atr || (p - s.entry) * s.dir > E.CONF.entryTolR * s.R) continue;
+    if (!(p > 0 && R > 0) || R > 4 * s.atr || (p - s.entry) * s.dir > E.CONF.entryTolR * s.R) return null;
     const recordCostR = E.costR(p, R);
-    if (recordCostR > (bt?.maxCostR ?? E.CONF.maxCostR)) continue;
-    const r = {
+    if (recordCostR > (bt?.maxCostR ?? E.CONF.maxCostR)) return null;
+    return Object.assign({
       id:s.id,sym:s.sym,tf:s.tf,dir:s.dir,type:s.type,market:scan.market,
       entry:round(p),sl:s.sl,R:round(R),
       tp1:round(p+s.dir*E.CONF.partial*R),tp2:round(p+s.dir*(s.tpR||E.CONF.rr)*R),tpR:s.tpR||E.CONF.rr,
@@ -203,8 +201,27 @@ async function main() {
       costR:round(recordCostR),spreadBps:s.spreadBps,quoteVolume:s.quoteVolume,
       marketRegime:s.marketRegime,stopAtrMult:s.stopAtrMult,
       monitorState:null,lastMonitoredAt:0,fullOpen:true
-    };
-    hist.records.push(r); fresh.push({r, s});
+    }, extra);
+  };
+  /* 🟢 core track */
+  for (const s of scan.setups) {
+    if (s.track === 'opp') continue;
+    if (s.status !== 'active' || s.tradeable !== true || s.age > 1 || s.paused || s.score < CFG.minScoreToRecord || known.has(s.id)) continue;
+    if (s.verdict !== 'APPROVED') continue;   // only setups the Intelligence Gate approved are published
+    if (bt && s.valid === false && !CFG.recordUnvalidated) continue;
+    const r = recordOf(s); if (!r) continue;
+    hist.records.push(r); fresh.push({r, s}); known.add(r.id);
+  }
+  /* 🟡 opportunity track: only while the day (India time) has fewer than minDaily published setups, at most
+     maxDaily a day, best score first. Labelled everywhere and kept apart in the record. */
+  {
+    const O = Object.assign({minDaily: 3, maxDaily: 3}, CFG.opportunity || {});
+    const IST = 5.5 * 36e5, dayStart = Math.floor((now + IST) / 864e5) * 864e5 - IST;
+    const today = hist.records.filter(r => r.rec >= dayStart), oppToday = today.filter(r => r.track === 'opp').length;
+    let need = Math.min(O.maxDaily - oppToday, O.minDaily - today.length);
+    const pool0 = scan.setups.filter(s => s.track === 'opp' && s.verdict === 'APPROVED' && s.status === 'active' && s.age <= 1 && !s.paused && !known.has(s.id)).sort((a, b) => b.score - a.score);
+    for (const s of pool0) { if (need <= 0) break; const r = recordOf(s, {track: 'opp', oppRule: s.oppRule}); if (!r) continue; hist.records.push(r); fresh.push({r, s}); known.add(r.id); need--; }
+    log(`opportunity track: ${today.length} published today, ${pool0.length} candidates, ${fresh.filter(x => x.r.track === 'opp').length} added`);
   }
   for (const r of hist.records.filter(r => r.status === 'open' || r.status === 'tp1' || r.fullOpen)) {
     const P = E.PATHS.futures;   // older spot records are followed on the futures contract too
@@ -241,7 +258,7 @@ async function main() {
   /* ---- Telegram ---- */
   if (TG_TOKEN && TG_CHAT) {
     const t = CFG.telegram; let posted = 0;
-    for (const {r, s} of fresh.filter(x => x.s.tradeable === true && x.r.score >= t.minScore && t.timeframes.includes(x.r.tf)).sort((a, b) => b.r.score - a.r.score)) {
+    for (const {r, s} of fresh.filter(x => x.s.tradeable === true && (x.r.track === 'opp' ? t.postOpportunity !== false : x.r.score >= t.minScore && t.timeframes.includes(x.r.tf))).sort((a, b) => (a.r.track === 'opp') - (b.r.track === 'opp') || b.r.score - a.r.score)) {
       if (posted >= t.maxPostsPerRun) break;
       const m = await tg('sendMessage', {text: setupText(r, s, bt?.combos?.[r.tf + '|' + r.type], scan.market, (scan.candidates || []).find(g => g.sym === r.sym && g.tf === r.tf && g.t === s.t)), parse_mode: 'HTML', disable_web_page_preview: true});
       if (m) { r.msg = m.message_id; posted++; }

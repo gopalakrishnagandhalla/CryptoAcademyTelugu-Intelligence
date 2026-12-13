@@ -23,8 +23,10 @@
     "maxSpreadBps": 25,
     "requireLiveBook": true
   },
+  "opportunity": {"enabled": true, "minDaily": 3, "maxDaily": 3, "note": "Lower-confidence 1H-strict and fear-short setups fill a day (India time) up to minDaily published setups; labelled and tracked apart"},
   "telegram": {
     "minScore": 75,
+    "postOpportunity": true,
     "timeframes": [
       "4h",
       "1d"

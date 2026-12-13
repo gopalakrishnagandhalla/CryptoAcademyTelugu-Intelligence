@@ -319,6 +319,15 @@ test('gate property: any mandatory failure or missing input means no approval, o
     assert.ok(sc.candidates.length >= 1, 'the scan produced gate candidates to check (' + (bookOk ? 'book ok' : 'book down') + ')');
     if (!bookOk) assert.ok(sc.candidates.some(g => (g.unavailable || []).includes('slippage')), 'missing order book is reported as unavailable');
     assert.ok(Array.isArray(sc.rows) && sc.rows.length === 2 && sc.rows[0].oiUsd > 0, 'scanner rows with current OI');
+    // the opportunity track must not change anything on the core track
+    const so = await E.scanMarket(mk(bookOk), {market: 'futures', coins: 5, minQuoteVolumeUsd: 1e6, requireSentiment: false, minScore: 60, opportunity: true});
+    const core = x => x.filter(s => s.track !== 'opp').map(s => s.id + ':' + s.verdict + ':' + s.score).sort();
+    assert.deepEqual(core(so.setups), core(sc.setups), 'core setups unchanged');
+    assert.deepEqual(so.candidates.map(g => g.sym + g.tf + g.verdict).sort(), sc.candidates.map(g => g.sym + g.tf + g.verdict).sort(), 'core gate verdicts unchanged');
+    for (const s of so.setups.filter(s => s.track === 'opp')) {
+      assert.ok(['1h-strict', 'fear-short'].includes(s.oppRule)); assert.equal(s.valid, false);
+      if (s.verdict === 'APPROVED') assert.ok(s.gate && !s.gate.failed.length && !s.gate.unavailable.length, 'approved opportunity passed its gate');
+    }
   }
   n++;
 }

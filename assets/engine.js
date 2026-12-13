@@ -480,7 +480,9 @@ async function scanMarket(get, opts = {}) {
     .slice(0, opts.coins || CONF.coins).map(t => t.symbol);
   for (const s of opts.extraSyms || []) if (tickBySymbol.has(s) && !syms.includes(s)) syms.push(s);
   syms = ['BTCUSDT', ...syms.filter(s => s !== 'BTCUSDT')];
-  const loadCoin = async sym => { const D = {}; for (const tf of LOAD_TFS) D[tf] = prep(await get(`${P.kl}?symbol=${sym}&interval=${tf}&limit=${TF[tf].limit}`), TF[tf]); return D; };
+  // the opportunity track also needs 1H candles (400 are enough for the 200 EMA); only the server asks for it
+  const loadTfs = opts.opportunity ? [...LOAD_TFS, '1h'] : LOAD_TFS;
+  const loadCoin = async sym => { const D = {}; for (const tf of loadTfs) { try { D[tf] = prep(await get(`${P.kl}?symbol=${sym}&interval=${tf}&limit=${tf === '1h' ? 400 : TF[tf].limit}`), TF[tf]); } catch (e) { if (tf !== '1h') throw e; } } return D; };
   const BTC = await loadCoin('BTCUSDT');
   const btc = {};
   for (const tf of TFS) { const d = BTC[tf], k = d.n - 2; btc[tf] = isNaN(d.es[k]) ? 0 : d.c[k] > d.em[k] && d.em[k] > d.es[k] ? 1 : d.c[k] < d.em[k] && d.em[k] < d.es[k] ? -1 : 0; }
@@ -563,6 +565,47 @@ async function scanMarket(get, opts = {}) {
           break;
         }
       }
+      /* 🟡 opportunity track (opts.opportunity): extra, lower-confidence setups used only to fill quiet days.
+         1H: the V3 breakout on 1H with the 4H and 1D trend agreeing and ADX 25+.
+         Fear shorts: V3 breakdowns on 4H / 1D while Fear & Greed is below 20 (the core rule skips them).
+         Backtest (Dec 2026): both about 0R per trade or slightly negative; they are labelled and tracked apart. */
+      if (opts.opportunity) {
+        const tk = tickBySymbol.get(sym), bk = bookBySymbol.get(sym), bid = +(bk?.bidPrice || 0), ask = +(bk?.askPrice || 0);
+        const spreadBps = bid > 0 && ask >= bid ? ((ask - bid) / ((ask + bid) / 2)) * 10000 : null, quoteVolume = +(tk?.quoteVolume || 0);
+        const ogx = {quoteVolume, spreadBps, minQuoteVolumeUsd, maxSpreadBps, maxCostR, now, priceAt: +(tk?.closeTime || 0) || null};
+        const oppTry = async (tf, d, cx, rule, oppRule, gateCtx) => {
+          for (let i = d.n - 2; i >= Math.max(d.start, d.n - 3); i--) {
+            const ctx = cx(i), s = rule(ctx, i); if (!s || s.blocked) continue;
+            if (setups.some(x => x.sym === sym && x.tf === tf && x.t === s.t)) break;
+            const x = execute(d, s, i); if (!x) continue;
+            const estimatedCostR = costR(x.entry, x.R); if (maxCostR != null && estimatedCostR > maxCostR) continue;
+            if (quoteVolume < minQuoteVolumeUsd || spreadBps == null || spreadBps > maxSpreadBps) continue;
+            const r = simulate(d, x, x.k0, d.n - 1), p = d.c[d.n - 1], prog = (p - x.entry) * x.dir / x.R;
+            let status = r.plan ? ({loss: 'sl', win: 'tp', be: 'be'}[r.plan.res]) : r.part ? 'tp1' : 'active';
+            if (status === 'active' && prog > CONF.entryTolR) status = 'missed';
+            if (!('book' in ogx)) { let b = null; try { b = bookStats(await get('/fapi/v1/depth?symbol=' + sym)); } catch (e) {} ogx.book = b; }
+            const sg = gateCheck(d, i, gateCtx(ctx), ogx);
+            const k0 = Math.max(0, d.n - 80), candles = [];
+            for (let k = k0; k < d.n; k++) candles.push([d.t[k], round(d.o[k]), round(d.h[k]), round(d.l[k]), round(d.c[k])]);
+            setups.push({
+              ...s, i: undefined, track: 'opp', oppRule, gate: sg ? {checks: sg.checks, failed: sg.failed, unavailable: sg.unavailable, optionalPass: sg.optionalPass, optionalTotal: sg.optionalTotal, tpR: sg.tpR, t: sg.t, sl: round(sg.sl)} : null,
+              sigClose: round(s.entry), entry: x.entry, R: x.R, tp1: x.tp1, tp2: x.tp2, sym, tf, age: d.n - 2 - i, status,
+              t0: d.t[x.k0], candles, marketRegime: marketRegime.name, costR: round(estimatedCostR), quoteVolume: round(quoteVolume),
+              spreadBps: round(spreadBps), tradeable: true, liquidityReason: '', stopAtrMult: round(x.R / s.atr), stopMethod: s.stopMethod
+            });
+            break;
+          }
+        };
+        const d1 = D['1h'];
+        if (d1 && D['4h'] && d1.n > TF['1h'].s + 10) {
+          const cx = makeCtx(D, BTC, '1h', isBTC, filters, true, fngAt);
+          await oppTry('1h', d1, cx, (ctx, i) => ctx.hd2 == null || ctx.hd2 !== ctx.hd || !(d1.adx[i] >= 25) ? null : sig(d1, i, ctx), '1h-strict', c => c);
+        }
+        for (const tf of TFS) {
+          const d = D[tf], cx = makeCtx(D, BTC, tf, isBTC, filters, true, fngAt);
+          await oppTry(tf, d, cx, (ctx, i) => { if (ctx.fng == null || ctx.fng >= CONF.fngShortMin) return null; const s0 = sig(d, i, Object.assign({}, ctx, {fng: null})); return s0 && !s0.blocked && s0.dir < 0 ? s0 : null; }, 'fear-short', c => Object.assign({}, c, {fng: null}));
+        }
+      }
       ok++;
     } finally { if (sym !== 'BTCUSDT') { done++; onProg(done, syms.length); } }
   });
@@ -583,10 +626,10 @@ async function scanMarket(get, opts = {}) {
      CONDITIONAL = every mandatory check passed but the score is below the publishing threshold;
      APPROVED = it would be published to the record and Telegram */
   // setups from earlier candles (age 1-2) are judged too: their entry window may still be open, or it has passed
-  for (const s of setups) if (s.age >= 1 && s.gate && !candidates.some(g => g.sym === s.sym && g.tf === s.tf && g.t === s.t))
+  for (const s of setups) if (s.track !== 'opp' && s.age >= 1 && s.gate && !candidates.some(g => g.sym === s.sym && g.tf === s.tf && g.t === s.t))
     candidates.push(Object.assign({sym: s.sym, tf: s.tf, dir: s.dir, type: s.type, entry: s.sigClose, R: s.R, age: s.age}, s.gate, {failed: [...s.gate.failed], unavailable: [...s.gate.unavailable]}));
   const decide = g => {
-    const s = setups.find(x => x.sym === g.sym && x.tf === g.tf && x.t === g.t);
+    const s = setups.find(x => x.sym === g.sym && x.tf === g.tf && x.t === g.t && x.track !== 'opp');
     const v = val ? val[g.tf + '|' + g.type] : null;
     if (val && !g.checks.some(x => x.key === 'validated')) g.checks.push({layer: 'F', key: 'validated', mandatory: true, pass: !!(v && v.on), value: v && v.oos ? v.oos.avgR : null});
     if (val && !(v && v.on) && !g.failed.includes('validated')) g.failed.push('validated');
@@ -600,8 +643,14 @@ async function scanMarket(get, opts = {}) {
   };
   for (const g of candidates) {
     g.verdict = decide(g); g.mandatoryPass = g.verdict === 'APPROVED' || g.verdict === 'CONDITIONAL' || g.verdict === 'EXPIRED';
-    const s = setups.find(x => x.sym === g.sym && x.tf === g.tf && x.t === g.t); if (s) s.verdict = g.verdict;
+    const s = setups.find(x => x.sym === g.sym && x.tf === g.tf && x.t === g.t && x.track !== 'opp'); if (s) s.verdict = g.verdict;
     const row = rows.find(r => r.sym === g.sym); if (row && (!row.setup || g.verdict === 'APPROVED')) row.setup = {tf: g.tf, dir: g.dir, verdict: g.verdict, rr: g.tpR};
+  }
+  // opportunity setups get their own verdict from their gate checks (the validation and sentiment checks are what
+  // this track deliberately does without; everything else, liquidity, slippage, room and data quality, still applies)
+  for (const s of setups) if (s.track === 'opp') {
+    const g = s.gate; s.valid = false;
+    s.verdict = !g ? 'WAITING' : g.failed.length ? 'REJECTED' : g.unavailable.length ? 'WAITING' : s.status === 'active' ? 'APPROVED' : 'EXPIRED';
   }
   return {
     t: Date.now(), market, syms, setups, blocked, candidates, rows, stats, coins: ok, btc, prices, chg, filters, minScore,
