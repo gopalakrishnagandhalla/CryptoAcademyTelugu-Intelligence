@@ -415,7 +415,9 @@ async function openImage(s) {
 }
 
 /* ---------- page shell ---------- */
-const PAGES = [['index.html', 'nav.setups', 'setups'], ['gate.html', 'nav.gate', 'gate'], ['futures.html', 'nav.futures', 'futures'], ['market.html', 'nav.market', 'market'], ['record.html', 'nav.record', 'record'], ['lab.html', 'nav.lab', 'lab'], ['gems.html', 'nav.gems', 'gems'], ['earn.html', 'nav.earn', 'earn'], ['journal.html', 'nav.journal', 'journal'], ['risk.html', 'nav.risk', 'risk']];
+const PAGES = [['index.html', 'nav.setups', 'setups'], ['record.html', 'nav.record', 'record'], ['risk.html', 'nav.risk', 'risk'], ['tools.html', 'nav.tools', 'tools']];
+// research tools, reached from the Tools page and the footer (key, active id, icon)
+const TOOLS = [['gate.html', 'nav.gate', 'gate', '🛡'], ['futures.html', 'nav.futures', 'futures', '📊'], ['market.html', 'nav.market', 'market', '🧭'], ['lab.html', 'nav.lab', 'lab', '🧪'], ['journal.html', 'nav.journal', 'journal', '📓']];
 function shell(active) {
   const top = $('#top');
   const ICO = {
@@ -425,7 +427,7 @@ function shell(active) {
   const logo = (n = 36) => `<svg width="${n}" height="${n}" viewBox="0 0 36 36" aria-hidden="true"><defs><linearGradient id="lg${n}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38d0f5"/><stop offset="1" stop-color="#16c784"/></linearGradient></defs><rect width="36" height="36" rx="10" fill="#0e151d"/><rect x=".5" y=".5" width="35" height="35" rx="9.5" fill="none" stroke="url(#lg${n})" stroke-opacity=".55"/><path d="M10 9v18M18 7v22M26 11v14" stroke="#41505f" stroke-width="1.5" stroke-linecap="round"/><rect x="7.5" y="15" width="5" height="9" rx="1.2" fill="#f6465d"/><rect x="15.5" y="10" width="5" height="13" rx="1.2" fill="url(#lg${n})"/><rect x="23.5" y="13" width="5" height="8" rx="1.2" fill="#16c784"/></svg>`;
   if (top) top.innerHTML = `<div class="wrap bar">
   <a class="brand" href="index.html">${logo(36)}<span><b>${esc(CFG.brand)}</b><small>${t('brand.sub')}</small></span></a>
-  <nav class="nav" aria-label="Main">${PAGES.map(p => `<a href="${p[0]}"${p[2] === active ? ' aria-current="page"' : ''}>${t(p[1])}</a>`).join('')}</nav>
+  <nav class="nav" aria-label="Main">${PAGES.map(p => `<a href="${p[0]}"${p[2] === active || (p[2] === 'tools' && TOOLS.some(x => x[2] === active)) ? ' aria-current="page"' : ''}>${t(p[1])}</a>`).join('')}</nav>
   <button type="button" class="lang" id="langBtn">${t('lang.switch')}</button>
   ${CFG.telegramUrl ? `<a class="cta" href="${esc(CFG.telegramUrl)}" target="_blank" rel="noopener">${ICO.tg}<span>${t('nav.join')}</span></a>` : ''}</div>
   <div class="strip"><div class="wrap">
@@ -439,7 +441,7 @@ function shell(active) {
   <div class="fgrid">
    <div class="fabout"><a class="brand" href="index.html">${logo(32)}<span><b>${esc(CFG.brand)}</b><small>${t('brand.sub')}</small></span></a><p>${t('foot.about')}</p>${soc ? `<div class="fsoc">${soc}</div>` : ''}</div>
    <div><h4>${t('foot.tools')}</h4><ul>${PAGES.slice(0, 3).map(p => `<li><a href="${p[0]}">${t(p[1])}</a></li>`).join('')}</ul></div>
-   <div><h4>${t('foot.learn')}</h4><ul>${PAGES.slice(3).map(p => `<li><a href="${p[0]}">${t(p[1])}</a></li>`).join('')}</ul></div>
+   <div><h4>${t('foot.learn')}</h4><ul>${TOOLS.map(p => `<li><a href="${p[0]}">${t(p[1])}</a></li>`).join('')}</ul></div>
   </div>
   <div class="flegal"><p><b>${t('foot.edu')}</b> ${t('foot.risk')}</p><p>${t('foot.tax')}</p>
   <div class="fbot"><span>© ${new Date().getFullYear()} ${esc(CFG.brand)}</span><span>${t('foot.data')}</span></div></div></div>`;
@@ -460,5 +462,5 @@ function boot(active) {
 
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document, {childList: true, subtree: true});
 
-window.CAT = {tierOf, tierStats, breakdownHTML, TIERS, moodHTML, focusHTML, oiReading, paperWhy: () => paperWhy, CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, cgGlobal, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
+window.CAT = {TOOLS, tierOf, tierStats, breakdownHTML, TIERS, moodHTML, focusHTML, oiReading, paperWhy: () => paperWhy, CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, cgGlobal, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
 })();

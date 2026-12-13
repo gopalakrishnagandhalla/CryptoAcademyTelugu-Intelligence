@@ -7,7 +7,7 @@
    with the next timeframe up and the BTC daily trend (200 EMA) pointing the same way,
    and market sentiment (Crypto Fear & Greed index) not stretched: no long breakouts once the
    index is 55+ (greed), no short breakdowns below 20 (extreme fear, late shorts get squeezed).
-   Stop 2 × ATR. Trade plan: half closed at 1R with the stop moved to entry, the rest at the next swing level
+   Stop 2.5 × ATR (2 until V3.4). Trade plan: half closed at 1R with the stop moved to entry, the rest at the next swing level
    (2R to 5R; fewer than 2R of room = no trade). Chosen by the walk-forward research of December 2026.
    15M / 1H / 1W and the old pullback / reversal rules lost money after costs, so they are not traded. */
 (function (root, factory) {
@@ -26,7 +26,7 @@ const CONF = {
   swingLook: 300,     //   swing levels from the last 300 candles count
   partial: 1,         // partial profit level in R (stop goes to entry once it is hit)
   partialPct: 0.5,    // share of the position closed at the partial level
-  stopAtr: 2,         // stop distance in ATR(14)
+  stopAtr: 2.5,       // stop distance in ATR(14); 2.5 beat 2 in every walk-forward run (V3.4, 13 Dec 2026)
   brkLen: 30,         // breakout of the highest high / lowest low of this many candles
   fngLongMax: 55,     // longs only while Fear & Greed is below this (previous day's value)
   fngShortMin: 20,    // shorts only while Fear & Greed is at least this

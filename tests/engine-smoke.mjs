@@ -6,7 +6,7 @@ const E = require('../assets/engine.js');
 
 assert.equal(E.CONF.rr, 3, 'fixed 3R kept for older records'); assert.equal(E.CONF.minRoomR, 2); assert.equal(E.CONF.maxTargetR, 5);
 assert.equal(E.CONF.partial, 1, 'partial target is 1R');
-assert.equal(E.CONF.stopAtr, 2, 'stop is 2 x ATR');
+assert.equal(E.CONF.stopAtr, 2.5, 'stop is 2.5 x ATR');
 assert.deepEqual(E.TFS, ['4h', '1d'], 'only the timeframes with a backtested edge are traded');
 assert.equal(E.CONF.partialPct, 0.5, 'partial close must remain half the position');
 
@@ -101,7 +101,7 @@ const d = E.prep(rows, E.TF['4h']), last = d.n - 1;
 const up = {hd: 1, hd2: 1, bd: 1, reg: 1, htf: true, isBTC: false, explain: true};
 const s = E.sig(d, last, up);
 assert.equal(s.type, 'Breakout'); assert.equal(s.dir, 1);
-assert.ok(Math.abs(s.R - 2 * d.a[last]) < 1e-9, 'stop is 2 x ATR from the signal close');
+assert.ok(Math.abs(s.R - E.CONF.stopAtr * d.a[last]) < 1e-9, 'stop is CONF.stopAtr x ATR from the signal close');
 assert.ok(Math.abs(s.tp1 - (s.entry + s.R)) < 1e-9, 'TP1 at 1R');
 // new highs, no older swing high in the way: the final target is the 5R cap
 assert.equal(s.tpR, E.CONF.maxTargetR); assert.ok(Math.abs(s.tp2 - (s.entry + s.tpR * s.R)) < 1e-9, 'TP2 at the signal target');

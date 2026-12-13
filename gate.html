@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=21">
+<link rel="stylesheet" href="assets/style.css?v=22">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -45,10 +45,10 @@
   <section class="pnl note" style="margin-top:18px"><h2 data-i18n="gt.method">How the gate decides</h2><ul class="method" id="method"></ul></section>
 </div></section></main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=21"></script>
-<script src="assets/engine.js?v=21"></script>
-<script src="assets/i18n.js?v=21"></script>
-<script src="assets/core.js?v=21"></script>
+<script src="assets/bitget.js?v=22"></script>
+<script src="assets/engine.js?v=22"></script>
+<script src="assets/i18n.js?v=22"></script>
+<script src="assets/core.js?v=22"></script>
 <script>
 {
 const {E, TF, S, $, $$, esc, fp, fpct, fR, fusd, dmy, hhmm, ago, t, getScan, getHistory, getBacktest, getJSON} = CAT;
@@ -59,7 +59,7 @@ const kpi = (label, value, sub, tone) => `<div class="kpi"><span>${esc(label)}</
 const num2 = x => typeof x === 'number';
 const val = (k, v) => v == null || v === 'n/a' ? 'n/a' : !num2(v) ? String(v) : k === 'volume24h' || k === 'depth' || k === 'oiNow' ? fusd(v) : k === 'spread' || k === 'slippage' ? v + ' bps' : k === 'funding' ? (v * 100).toFixed(4) + '%' : k === 'fng' ? 'F&G ' + v : k === 'room' || k === 'cost' ? v + 'R' : k === 'netRR' ? '1 : ' + v : k === 'relVolume' ? v + '×' : k === 'freshPrice' ? v + 's' : k === 'validated' ? (v >= 0 ? '+' : '') + v + 'R OOS' : k === 'oiChange' ? (v > 0 ? '+' : '') + v + '% 24h' : k === 'atrStop' || k === 'stopSwing' ? fp(v) : String(v);
 // what each check needs to pass (language-neutral)
-const TH = {ema200: 'trend side', htf: 'same direction', btc: 'same direction', fng: 'long < 55 · short ≥ 20', ema50: 'EMA50 on trend side', structure: 'HH/HL or LH/LL', bos: 'close beyond last swing', sweep: 'sweep in last 5', volume24h: '≥ min volume', spread: '≤ 25 bps', slippage: '$2k order ≤ 15 bps', depth: '≥ $50k each side ±1%', imbalance: 'not ≥ 3:1 against', spreadStable: '≤ 2× normal', relVolume: '≥ 1.2×', adx: '≥ 25', rsi: 'long ≤ 80 · short ≥ 20', macd: 'with the trade', divergence: 'none', funding: 'not crowded', oiNow: 'info', oiChange: 'no crowded OI jump', oiPrice: 'OI not falling into the move', atrStop: '2× ATR', room: '≥ 2R', cost: '≤ cost cap', priceFloor: 'target > 0', netRR: '≥ 1 : 1.5', stopSwing: 'stop beyond swing', validated: 'IS & OOS > 0', closed: 'closed', gaps: '0', duplicates: '0', timestamps: '0', indicators: '0 missing', freshPrice: '< 300s'};
+const TH = {ema200: 'trend side', htf: 'same direction', btc: 'same direction', fng: 'long < 55 · short ≥ 20', ema50: 'EMA50 on trend side', structure: 'HH/HL or LH/LL', bos: 'close beyond last swing', sweep: 'sweep in last 5', volume24h: '≥ min volume', spread: '≤ 25 bps', slippage: '$2k order ≤ 15 bps', depth: '≥ $50k each side ±1%', imbalance: 'not ≥ 3:1 against', spreadStable: '≤ 2× normal', relVolume: '≥ 1.2×', adx: '≥ 25', rsi: 'long ≤ 80 · short ≥ 20', macd: 'with the trade', divergence: 'none', funding: 'not crowded', oiNow: 'info', oiChange: 'no crowded OI jump', oiPrice: 'OI not falling into the move', atrStop: '2.5× ATR', room: '≥ 2R', cost: '≤ cost cap', priceFloor: 'target > 0', netRR: '≥ 1 : 1.5', stopSwing: 'stop beyond swing', validated: 'IS & OOS > 0', closed: 'closed', gaps: '0', duplicates: '0', timestamps: '0', indicators: '0 missing', freshPrice: '< 300s'};
 const mark = p => p == null ? '<span class="mut">UNAVAILABLE</span>' : p ? '<span class="up">PASS</span>' : '<span class="dn">FAIL</span>';
 const VER = {APPROVED: 'l', CONDITIONAL: 'wn', WAITING: 'wn', EXPIRED: '', REJECTED: 's'};
 let BT = null;

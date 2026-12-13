@@ -1,12 +1,21 @@
 [
   {
+    "v": "V3.4",
+    "date": "2026-12-13",
+    "commit": "",
+    "change": "Core stop widened from 2× to 2.5× ATR. Entry, targets, filters and position sizing logic unchanged (a wider stop means a smaller position for the same money at risk).",
+    "reason": "Stop 2.5× ATR beat 2× in all five walk-forward runs, in bull, bear and sideways BTC regimes.",
+    "test": "GitHub daily run: +0.21R per trade, PF 1.48, OOS +0.28R (2× ATR: +0.19R, PF 1.43, OOS +0.24R). Four local runs: +0.18 to +0.24R vs +0.15 to +0.20R. Win rate about the same (~58%); max drawdown about 6R deeper.",
+    "status": "live"
+  },
+  {
     "v": "V3.3",
     "date": "2026-12-13",
     "commit": "",
     "change": "Two tracks. Core (unchanged V3 rule) plus a labelled Opportunity track: 1H breakouts with 4H and 1D agreeing and ADX 25+, and 4H/1D shorts during extreme fear. Opportunity setups fill a day (India time) up to 3 published setups, at most 3 a day, best score first, and are tracked apart.",
     "reason": "Owner's requirement: at least 3 signals a day on 1H, 4H and 1D.",
     "test": "Walk-forward (37 coins, 24 months): 1H strict -0.06R per trade (PF 0.87); shorts in extreme fear +0.01R (PF 1.03). Core V3 +0.15R (PF 1.34). The opportunity track is expected to be about break-even before the trader's own costs.",
-    "status": "live"
+    "status": "live (opportunity track); core stop now 2.5× ATR"
   },
   {
     "v": "V3.2",

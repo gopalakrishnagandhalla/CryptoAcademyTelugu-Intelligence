@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tools · Crypto Academy Telugu Intelligence</title>
+<meta name="description" content="The research tools behind the futures signals: Intelligence Gate, Futures Watch, market analysis, backtesting lab and trade journal. Educational only.">
+<link rel="canonical" href="https://gopalakrishnagandhalla.github.io/CryptoAcademyTelugu-Intelligence/tools.html">
+<meta name="theme-color" content="#070b10">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=22">
+</head>
+<body>
+<header class="top" id="top"></header>
+<main><section class="band"><div class="wrap">
+  <h1 data-i18n="tl.h1">Tools</h1>
+  <p class="lede" data-i18n="tl.lede"></p>
+  <div class="tools" id="tools"></div>
+</div></section></main>
+<footer id="foot"></footer>
+<script src="assets/bitget.js?v=22"></script>
+<script src="assets/engine.js?v=22"></script>
+<script src="assets/i18n.js?v=22"></script>
+<script src="assets/core.js?v=22"></script>
+<script>
+{
+const {$, esc, t} = CAT;
+CAT.boot('tools');
+$('#tools').innerHTML = CAT.TOOLS.map(([href, key, , icon]) => `<a class="tool" href="${href}"><span class="ic">${icon}</span><b>${esc(t(key))}</b><span class="mut">${esc(t(key + '.d'))}</span></a>`).join('');
+}
+</script>
+</body>
+</html>

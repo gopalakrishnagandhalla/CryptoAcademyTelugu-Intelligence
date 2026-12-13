@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=21">
+<link rel="stylesheet" href="assets/style.css?v=22">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -69,7 +69,7 @@
   <div class="rules">
     <div><h3>Entry and exit plan</h3><p>The setup is decided on a closed candle and entered at the next candle's open. The entry is valid only until price runs 0.3R past it. Half is closed at TP1 (1R) and the stop moves to entry; the rest closes at TP2. The backtest and the live record follow exactly this plan.</p></div>
     <div><h3>Final target: the next swing level</h3><p>TP2 sits 0.1R before the nearest older swing high (for longs) or swing low (for shorts) beyond 1.2R, from the last 300 candles. If that leaves less than 2R, there is no trade. The target is at most 5R, and 5R when price is past every recent swing. Each setup card and Telegram post shows its own target.</p></div>
-    <div><h3>Stop and size</h3><p>The stop is 2× ATR(14) from the signal close. The position is sized so that the loss at the stop, fees and slippage included, equals your planned risk.</p></div>
+    <div><h3>Stop and size</h3><p>The stop is 2.5× ATR(14) from the signal close (2× until 13 Dec 2026; 2.5× did better in every walk-forward run). The position is sized so that the loss at the stop, fees and slippage included, equals your planned risk.</p></div>
     <div><h3>Breakout / breakdown</h3><p>A close beyond the 30-candle high (low) on the right side of the 200 EMA, on 4H or 1D. This is the only rule that is traded live.</p></div>
     <div><h3>Coins</h3><p>Only Bitget USDT-M perpetuals with enough volume that are also listed on most major exchanges (Bitget, Binance, OKX, Gate, MEXC; Bybit and KuCoin when they answer). The list is refreshed every 4 hours.</p></div>
     <div><h3>Always-on filters</h3><p>Next timeframe up (1D for 4H, 1W for 1D) must point the same way. BTC daily close must be above its 200 EMA for longs and below it for shorts. Sentiment: no long breakouts while the Crypto Fear &amp; Greed index is 55 or more, no short breakdowns while it is below 20 (in the backtest this lifted out-of-sample wins from 56% to 64%). 15M and 1H were dropped: after fees they lost money in the backtest. ADX 25+ and high volume raise the score. 4H setups get a warning near high-impact US news.</p></div>
@@ -80,10 +80,10 @@
 </div></section>
 </main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=21"></script>
-<script src="assets/engine.js?v=21"></script>
-<script src="assets/i18n.js?v=21"></script>
-<script src="assets/core.js?v=21"></script>
+<script src="assets/bitget.js?v=22"></script>
+<script src="assets/engine.js?v=22"></script>
+<script src="assets/i18n.js?v=22"></script>
+<script src="assets/core.js?v=22"></script>
 <script>
 {
 const {CFG, RISK, $, esc, fp, money, riskCalc, saveRisk} = CAT;

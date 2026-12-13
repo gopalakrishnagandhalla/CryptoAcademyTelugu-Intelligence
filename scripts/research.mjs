@@ -191,7 +191,7 @@ export function strategies(E) {
       }
     },
     // ---- parameter sensitivity: the live rule with one setting moved; a robust rule should not fall apart ----
-    ...[['brk20', 'brkLen', 20, '20-candle breakout'], ['brk40', 'brkLen', 40, '40-candle breakout'], ['stop15', 'stopAtr', 1.5, 'stop 1.5× ATR'], ['stop25', 'stopAtr', 2.5, 'stop 2.5× ATR']].map(([id, key, v, label]) => ({
+    ...[['brk20', 'brkLen', 20, '20-candle breakout'], ['brk40', 'brkLen', 40, '40-candle breakout'], ['stop2', 'stopAtr', 2, 'stop 2× ATR'], ['stop3', 'stopAtr', 3, 'stop 3× ATR']].map(([id, key, v, label]) => ({
       id: 'sens-' + id, tfs: ['4h', '1d'],
       name: 'Sensitivity · V3 with ' + label,
       rule: `The live rule with only one change: ${label} (live: ${key === 'brkLen' ? C.brkLen + '-candle breakout' : C.stopAtr + '× ATR stop'}). Large swings in results from a small change would mean the live setting is fragile.`,
