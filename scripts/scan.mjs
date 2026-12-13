@@ -9,6 +9,7 @@ import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {get, getJSON, pickMarket} from './exchange.mjs';
 import {listings} from './listings.mjs';
+import {commitOf, refOf, publicHistory, privateHistory, publicLatest, privateLatest, pushLiveState} from './access.mjs';
 
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -17,6 +18,8 @@ const CFG = JSON.parse(readFileSync(join(here, 'config.json'), 'utf8'));
 const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const PREV = arg('--prev') || 'prev', OUT = arg('--out') || 'out';
 const TG_TOKEN = process.env.TELEGRAM_BOT_TOKEN, TG_CHAT = process.env.TELEGRAM_CHAT_ID;
+/* paid access (scripts/access.mjs, PAYWALL-SETUP.md): open signals are sealed in the public files */
+const PAYWALL = process.env.CAT_PAYWALL === '1' || CFG.access?.paywall === true, SEAL_KEY = process.env.SIGNAL_SEAL_KEY;
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const readJSON = (p, d) => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch (e) { return d; } };
 const fp = x => { const a = Math.abs(x); return a >= 1000 ? x.toLocaleString('en-US', {maximumFractionDigits: 2}) : a >= 1 ? x.toFixed(4) : x.toFixed(Math.min(12, Math.ceil(-Math.log10(a)) + 3)); };
@@ -48,6 +51,7 @@ function setupText(r, s, v, market) {
 async function main() {
   mkdirSync(OUT, {recursive: true});
   const now = Date.now();
+  if (PAYWALL && !SEAL_KEY) throw new Error('Paywall is on but SIGNAL_SEAL_KEY is not set: refusing to publish signals in the open.');
   const pm = await pickMarket(CFG.market || 'futures'); if (pm.note) log(pm.note);
   const bt = readJSON(join(PREV, 'backtest.json'), null);
   log(`scanning ${pm.market}…`, bt ? `deep backtest from ${new Date(bt.t).toISOString().slice(0, 10)}` : 'no deep backtest yet');
@@ -56,7 +60,9 @@ async function main() {
   catch (e) { log('fear & greed unavailable, sentiment filter skipped this run:', e.message); }
   /* Setups are decided on closed 4H / 1D candles, so the wide universe is scanned once after every 4H close;
      the runs in between scan the most traded coins plus every coin that has a setup on the board. */
-  const U = CFG.universe || {}, prevLatest = readJSON(join(PREV, 'latest.json'), null);
+  const U = CFG.universe || {}, prevRaw = readJSON(join(PREV, 'latest.json'), null);
+  if (prevRaw?.sealed && !SEAL_KEY) throw new Error('The previous scan is sealed and SIGNAL_SEAL_KEY is not set.');
+  const prevLatest = prevRaw?.sealed ? privateLatest(prevRaw, SEAL_KEY) : prevRaw;
   const last4h = Math.floor(now / 144e5) * 144e5;
   const full = process.env.CAT_FULL === '1' || !prevLatest?.fullScanAt || prevLatest.fullScanAt < last4h;
   const extraSyms = full ? [] : [...new Set((prevLatest?.setups || []).filter(s => ['active', 'tp1'].includes(s.status)).map(s => s.sym))];
@@ -103,7 +109,10 @@ async function main() {
   E.applyNews(scan, events, now);
 
   /* ---- live track record ---- */
-  const hist = readJSON(join(PREV, 'history.json'), {records: []});
+  const histRaw = readJSON(join(PREV, 'history.json'), {records: []});
+  if (histRaw.records?.some(r => r.sealed) && !SEAL_KEY) throw new Error('The track record has sealed open trades and SIGNAL_SEAL_KEY is not set.');
+  const hist = histRaw.records?.some(r => r.sealed) ? privateHistory(histRaw, SEAL_KEY) : histRaw;
+  delete hist.sealed;
   const known = new Set(hist.records.map(r => r.id)), fresh = [];
   for (const s of scan.setups) {
     if (s.status !== 'active' || s.tradeable !== true || s.age > 1 || s.paused || s.score < CFG.minScoreToRecord || known.has(s.id)) continue;
@@ -121,6 +130,7 @@ async function main() {
       marketRegime:s.marketRegime,stopAtrMult:s.stopAtrMult,
       monitorState:null,lastMonitoredAt:0,fullOpen:true
     };
+    r.commit = commitOf(r);   // public fingerprint of the levels, fixed at publication
     hist.records.push(r); fresh.push({r, s});
   }
   for (const r of hist.records.filter(r => r.status === 'open' || r.status === 'tp1' || r.fullOpen)) {
@@ -176,8 +186,19 @@ async function main() {
   /* ---- write ---- */
   const latest = {t: now, listing: listing ? {at: listing.at, minListed: listing.minListed, status: listing.status, allowed: listing.allowed} : null, fullScanAt: full ? now : prevLatest?.fullScanAt ?? null, universeSize: full ? scan.coins : prevLatest?.universeSize ?? scan.coins, scanKind: full ? 'full' : 'quick', market: scan.market, note: pm.note, coins: scan.coins, syms: scan.syms, setups: scan.setups, blocked: scan.blocked.slice(0, 40), stats: scan.stats, btc: scan.btc, marketRegime: scan.marketRegime, liquidity: scan.liquidity, maxCostR: scan.maxCostR, derivs: scan.derivs, filters: scan.filters, sentiment: scan.sentiment, validated: bt ? Object.keys(bt.combos).filter(k => bt.combos[k].on) : null, events,
     chg: Object.fromEntries(scan.syms.map(s => [s, scan.chg[s]])), prices: Object.fromEntries(scan.syms.map(s => [s, scan.prices[s]]))};
-  writeFileSync(join(OUT, 'latest.json'), JSON.stringify(latest));
-  hist.t = now; writeFileSync(join(OUT, 'history.json'), JSON.stringify(hist));
+  hist.t = now;
+  if (PAYWALL) {
+    const access = process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY ? {supabaseUrl: process.env.SUPABASE_URL, anonKey: process.env.SUPABASE_ANON_KEY} : null;
+    const open = hist.records.filter(r => r.status === 'open' || r.status === 'tp1').map(r => Object.assign({ref: refOf(r.id)}, r));
+    let pushed = {ok: false, why: 'not attempted'};
+    try { pushed = await pushLiveState({t: now, setups: scan.setups, open}); } catch (e) { pushed = {ok: false, why: e.message}; }
+    log(pushed.ok ? `paywall: ${scan.setups.length} setups and ${open.length} open trades sent to subscribers` : `paywall: subscriber copy NOT updated (${pushed.why})`);
+    writeFileSync(join(OUT, 'latest.json'), JSON.stringify(publicLatest(latest, SEAL_KEY, access, [...extraSyms, ...open.map(r => r.sym)])));
+    writeFileSync(join(OUT, 'history.json'), JSON.stringify(publicHistory(hist, SEAL_KEY)));
+  } else {
+    writeFileSync(join(OUT, 'latest.json'), JSON.stringify(latest));
+    writeFileSync(join(OUT, 'history.json'), JSON.stringify(hist));
+  }
   if (existsSync(join(PREV, 'backtest.json'))) copyFileSync(join(PREV, 'backtest.json'), join(OUT, 'backtest.json'));
   log('done');
 }

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Account · Crypto Academy Telugu Intelligence</title>
+<meta name="description" content="Sign in to see live setups as a subscriber of Crypto Academy Telugu Intelligence. Educational only.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#070b10">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=14">
+</head>
+<body>
+<header class="top" id="top"></header>
+<main><section class="band"><div class="wrap" style="max-width:760px">
+  <h1 data-i18n="acct.h1">Your account</h1>
+  <p class="lede" data-i18n="acct.lede"></p>
+  <div class="pnl" id="box"><div class="mut">…</div></div>
+  <section class="pnl note" style="margin-top:18px"><h2 data-i18n="acct.how">How access works</h2>
+   <ul class="method"><li data-i18n="acct.h1i"></li><li data-i18n="acct.h2i"></li><li data-i18n="acct.h3i"></li><li data-i18n="acct.h4i"></li></ul></section>
+</div></section></main>
+<footer id="foot"></footer>
+<script src="assets/bitget.js?v=14"></script>
+<script src="assets/engine.js?v=14"></script>
+<script src="assets/i18n.js?v=14"></script>
+<script src="assets/core.js?v=14"></script>
+<script>
+{
+const {$, esc, t, dmy, auth} = CAT;
+CAT.boot('account');
+const box = $('#box');
+const msg = (k, bad, vars) => `<p class="${bad ? 'dn' : 'mut'}" role="status">${esc(t(k, vars))}</p>`;
+
+function signInForm(note = '') {
+  box.innerHTML = `<h2>${esc(t('acct.signin'))}</h2><p class="mut">${esc(t('acct.signinP'))}</p>
+   <form id="sf" class="jform" style="grid-template-columns:1fr auto" autocomplete="on">
+    <div><label for="em">${esc(t('acct.email'))}</label><input id="em" type="email" required autocomplete="email" maxlength="200" inputmode="email"></div>
+    <div style="align-self:end"><button class="btn" type="submit">${esc(t('acct.send'))}</button></div></form>${note}`;
+  $('#sf').onsubmit = async e => {
+    e.preventDefault();
+    const em = $('#em').value.trim(), b = $('#sf button');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { $('#sf').insertAdjacentHTML('afterend', msg('acct.badEmail', true)); return; }
+    b.disabled = true;
+    try { await auth.signIn(em); box.innerHTML = `<h2>${esc(t('acct.check'))}</h2>` + msg('acct.checkP', false, {email: em}); }
+    catch (err) { b.disabled = false; $('#sf').insertAdjacentHTML('afterend', msg(err.status === 429 ? 'acct.tooMany' : 'acct.sendFail', true)); }
+  };
+}
+async function show() {
+  if (!auth.configured()) { box.innerHTML = `<h2>${esc(t('acct.soonH'))}</h2>` + msg('acct.soonP'); return; }
+  let sess = null;
+  try { sess = await auth.fromRedirect(); } catch (e) { signInForm(msg('acct.linkFail', true)); return; }
+  sess = sess || await auth.session();
+  if (!sess) { signInForm(); return; }
+  let sub = null, failed = false;
+  try { sub = await auth.subscription(); } catch (e) { failed = true; }
+  const active = sub && sub.status === 'active' && Date.parse(sub.current_period_end) > Date.now();
+  box.innerHTML = `<h2>${esc(t('acct.signedIn'))}</h2><p><b>${esc(sess.email || '')}</b></p>
+   ${failed ? msg('acct.subFail', true) : active
+     ? `<p class="up"><b>${esc(t('acct.active'))}</b></p>${msg('acct.until', false, {d: dmy(Date.parse(sub.current_period_end))})}<p><a class="btn" href="index.html">${esc(t('acct.toSetups'))}</a></p>`
+     : `<p class="wn"><b>${esc(t(sub ? 'acct.expired' : 'acct.none'))}</b></p>${msg('acct.noneP')}`}
+   <p style="margin-top:16px"><button type="button" id="so">${esc(t('acct.signout'))}</button></p>`;
+  $('#so').onclick = async () => { await auth.signOut(); signInForm(); };
+}
+CAT.accessReady().catch(() => {}).finally(show);
+}
+</script>
+</body>
+</html>
