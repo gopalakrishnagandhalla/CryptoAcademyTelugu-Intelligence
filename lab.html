@@ -191,9 +191,9 @@ function mc(tr) {
   const tot = [], dds = []; let neg = 0;
   for (let k = 0; k < 2000; k++) { let c = 0, pk = 0, dd = 0; for (let j = 0; j < n; j++) { c += r[Math.floor(rnd() * n)]; pk = Math.max(pk, c); dd = Math.max(dd, pk - c); } tot.push(c); dds.push(dd); if (c < 0) neg++; }
   tot.sort((a, b) => a - b); dds.sort((a, b) => a - b); const q = (a, p) => a[Math.min(a.length - 1, Math.floor(p * a.length))];
-  $('#mc').innerHTML = `<table class="bt"><thead><tr><th></th><th class="r">5%</th><th class="r">${esc(t('lab.median'))}</th><th class="r">95%</th></tr></thead><tbody>
+  $('#mc').innerHTML = `<div class="scroll"><table class="bt"><thead><tr><th></th><th class="r">5%</th><th class="r">${esc(t('lab.median'))}</th><th class="r">95%</th></tr></thead><tbody>
     <tr><td>${esc(t('lab.mcTot', {n}))}</td><td class="r num ${q(tot, .05) > 0 ? 'up' : 'dn'}">${fR(q(tot, .05))}</td><td class="r num">${fR(q(tot, .5))}</td><td class="r num">${fR(q(tot, .95))}</td></tr>
-    <tr><td>${esc(t('lab.mcDD'))}</td><td class="r num">${num(q(dds, .05), 1)}R</td><td class="r num">${num(q(dds, .5), 1)}R</td><td class="r num dn">${num(q(dds, .95), 1)}R</td></tr></tbody></table>
+    <tr><td>${esc(t('lab.mcDD'))}</td><td class="r num">${num(q(dds, .05), 1)}R</td><td class="r num">${num(q(dds, .5), 1)}R</td><td class="r num dn">${num(q(dds, .95), 1)}R</td></tr></tbody></table></div>
     <p class="mut" style="font-size:13.5px;margin:8px 0 0">${esc(t('lab.mcNeg', {p: (neg / 20).toFixed(1)}))}</p>`;
 }
 /* calibration: what each score band actually did in the backtest (the score is not a probability) */

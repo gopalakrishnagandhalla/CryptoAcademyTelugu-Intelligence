@@ -17,7 +17,7 @@
 <section class="band"><div class="wrap">
   <h1 data-i18n="rec.h1">Track record</h1>
   <h2 data-i18n="rec.live.h2" style="margin-top:6px">Live record of published setups</h2>
-  <p class="lede">Every validated setup with a score of 60 or more is saved by the server the moment it appears, at the price the server saw, and followed automatically with the published plan: half closed at 1R with the stop moved to entry, the rest at TP2 (3R until 13 December 2026, since then just before the next swing level, 2R to 5R). Nothing is edited or removed. Results are in R after fees, slippage and funding.</p>
+  <p class="lede" data-i18n="rc.lede">Every validated setup with a score of 60 or more is saved by the server the moment it appears, at the price the server saw, and followed automatically with the published plan: half closed at 1R with the stop moved to entry, the rest at TP2 (3R until 13 December 2026, since then just before the next swing level, 2R to 5R). Nothing is edited or removed. Results are in R after fees, slippage and funding.</p>
   <div id="tracks"></div>
   <div class="seg" role="group" id="system" aria-label="Strategy version" style="margin-bottom:10px"><button type="button" data-s="v3" aria-pressed="true">New system (Bitget, from 12 Dec 2026)</button><button type="button" data-s="old" aria-pressed="false">Old system</button><button type="button" data-s="all" aria-pressed="false">All</button></div>
   <div class="seg" role="group" id="track" aria-label="Track" style="margin:0 0 10px 8px"><button type="button" data-k="core" aria-pressed="true" data-i18n="trk.core">🟢 Core</button><button type="button" data-k="opp" aria-pressed="false" data-i18n="trk.opp">🟡 Opportunity</button><button type="button" data-k="all" aria-pressed="false" data-i18n="trk.all">Both</button></div>
@@ -26,17 +26,17 @@
 </div></section>
 
 <section class="band" style="background:var(--panel);border-block:1px solid var(--line)"><div class="wrap">
-  <h2>Walk-forward backtest</h2>
-  <p class="lede" id="btLede">Every rule is replayed over a year of candles (three years on 1D, all history on 1W), entered at the next candle's open, with fees, slippage and funding taken off. The older two-thirds of the data is the in-sample part and the newest third is the out-of-sample part. A rule and timeframe is switched <b class="on">ON</b> only if it made money in both. A filter is switched on only if it improved both.</p>
+  <h2 data-i18n="rc.bth">Walk-forward backtest</h2>
+  <p class="lede" id="btLede" data-i18n="rc.bt">Every rule is replayed over a year of candles (three years on 1D, all history on 1W), entered at the next candle's open, with fees, slippage and funding taken off. The older two-thirds of the data is the in-sample part and the newest third is the out-of-sample part. A rule and timeframe is switched ON only if it made money in both. A filter is switched on only if it improved both.</p>
   <div id="deep"><div class="empty">Loading…</div></div>
 </div></section>
 
 <section class="band"><div class="wrap">
-  <h2>Quick backtest of the last scan</h2>
-  <p class="lede">The same rules on the candles the scanner loaded just now (about 3 months on 4H and 16 months on 1D). Fast but small: use the 12-month table above for decisions.</p>
+  <h2 data-i18n="rc.qh">Quick backtest of the last scan</h2>
+  <p class="lede" data-i18n="rc.qp">The same rules on the candles the scanner loaded just now (about 3 months on 4H and 16 months on 1D). Fast but small: use the 12-month table above for decisions.</p>
   <div class="prog"><i id="progBar"></i></div>
   <p class="status" id="scanStatus"></p>
-  <div class="scroll"><table class="mx" id="mx"><thead><tr><th>Setup rule</th><th>4H</th><th>1D</th></tr></thead><tbody><tr><td colspan="3" class="mut">Waiting for the scan…</td></tr></tbody></table></div>
+  <div class="scroll"><table class="mx" id="mx"><thead><tr><th data-i18n="lab.rule">Setup rule</th><th>4H</th><th>1D</th></tr></thead><tbody><tr><td colspan="3" class="mut">Waiting for the scan…</td></tr></tbody></table></div>
 </div></section>
 </main>
 <footer id="foot"></footer>
@@ -155,7 +155,7 @@ function renderDeep(bt) {
   <div class="scroll" style="margin-bottom:18px"><table>${HEAD}<tbody>${sRow('All rules', bt.all)}${sRow('Only rules switched ON', bt.validOnly)}${reg}</tbody></table></div>
   ${curve(bt.equity, 'cumulative result of the ON rules, plan')}
   <h3 style="font-size:18px;margin:18px 0 4px">Rules by timeframe</h3><p class="mut" style="font-size:14px;margin:0 0 8px">Plan R per trade after costs, and the number of trades, in the in-sample (IS) and out-of-sample (OOS) parts.</p>
-  <div class="scroll"><table class="mx"><thead><tr><th>Setup rule</th>${TFS.map(tf => `<th>${TF[tf].label}</th>`).join('')}</tr></thead><tbody>${Object.keys(BASE).map(type => `<tr><td>${esc(type)}</td>${TFS.map(tf => `<td>${cell(bt.combos[tf + '|' + type])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <div class="scroll"><table class="mx"><thead><tr><th data-i18n="lab.rule">Setup rule</th>${TFS.map(tf => `<th>${TF[tf].label}</th>`).join('')}</tr></thead><tbody>${Object.keys(BASE).map(type => `<tr><td>${esc(type)}</td>${TFS.map(tf => `<td>${cell(bt.combos[tf + '|' + type])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
   <div class="earn" style="margin-top:22px">
    <div><h3 style="font-size:18px;margin:0 0 8px">Filter tests</h3><p class="mut" style="font-size:14px;margin:0 0 8px">Change in plan R per trade when the filter is added, in each half.</p><div class="scroll"><table><thead><tr><th>Filter</th><th class="r">In-sample</th><th class="r">Out-of-sample</th><th class="r">OOS trades kept</th><th>Result</th></tr></thead><tbody>${ft}</tbody></table></div></div>
    <div><h3 style="font-size:18px;margin:0 0 8px">Best and worst coins</h3><div class="two" style="gap:12px"><div class="scroll"><table><thead><tr><th>Best</th><th class="r">Trades</th><th class="r">R</th></tr></thead><tbody>${coins(bt.bestCoins)}</tbody></table></div><div class="scroll"><table><thead><tr><th>Worst</th><th class="r">Trades</th><th class="r">R</th></tr></thead><tbody>${coins(bt.worstCoins)}</tbody></table></div></div></div>
@@ -175,7 +175,7 @@ async function run(force) {
   setInterval(async () => { if (document.hidden) return; await livePrices(); renderLive(); }, 30000);
   const st = $('#scanStatus'), bar = $('#progBar');
   try { const sc = await getScan((d, n) => { bar.style.width = (100 * d / n) + '%'; st.textContent = `Replaying ${d} of ${n} coins…`; }, force); renderBT(sc); st.textContent = `Based on ${sc.coins} coins, scanned at ${hhmm(sc.t)}.`; }
-  catch (e) { st.textContent = 'Could not reach Bitget futures data. Check your internet and try again.'; }
+  catch (e) { st.textContent = t('rc.err'); }
   finally { bar.style.width = '0'; }
 }
 run(false);
