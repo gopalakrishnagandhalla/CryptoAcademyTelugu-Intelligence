@@ -88,7 +88,7 @@ function calc() {
 function paint() {
   $('#tabs').innerHTML = Object.keys(F).map(k => `<button type="button" data-v="${k}" aria-pressed="${k === tab}">${esc(t('cx.tab.' + k))}</button>`).join('');
   $('#intro').textContent = t('cx.i.' + tab);
-  $('#f').innerHTML = F[tab].map(([n, , attr = 'min="0"']) => { const id = 'c-' + n, v = esc(V[tab][n]), lab = `<label for="${id}">${esc(t('cx.l.' + n))}</label>`;
+  $('#f').innerHTML = F[tab].map(([n, , attr = 'min="0"']) => { const id = 'c-' + n, v = esc(V[tab][n]), lab = `<label for="${id}">${esc(t('cx.l.' + (tab === 'pos' && n === 'lev' ? 'maxlev' : n)))}</label>`;
     if (n === 'dir') return `<div>${lab}<select id="${id}" name="dir"><option value="1">${esc(t('c.long'))}</option><option value="-1"${+V[tab].dir < 0 ? ' selected' : ''}>${esc(t('c.short'))}</option></select></div>`;
     if (n === 'coin') return `<div>${lab}<input id="${id}" name="coin" maxlength="20" spellcheck="false" autocapitalize="characters" value="${v}"></div>`;
     return `<div>${lab}<input id="${id}" name="${n}" type="number" inputmode="decimal" ${/step=/.test(attr) ? '' : 'step="any"'} ${attr} value="${v}"></div>`; }).join('') + (tab === 'liq' ? `<div style="grid-column:1/-1"><button type="button" id="tier">${esc(t('cx.tier'))}</button></div>` : '');

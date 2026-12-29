@@ -16,7 +16,7 @@
 <main>
 <section class="band"><div class="wrap">
   <h1 data-i18n="risk.h1">Position size calculator</h1>
-  <p class="lede">Decide how much you can lose first, then let the stop distance decide the size. Fees and slippage are counted inside your risk. Enter any trade below with its final target in R; live setups show their own target (2R to 5R).</p>
+  <p class="lede">Decide how much you can lose first, then let the stop distance decide the size. Fees and slippage are counted inside your risk. Enter any trade below with its final target in R; live setups show their own target (2R to 5R). Liquidation price, risk / reward and PnL are on the <a href="calculators.html">Calculators</a> page.</p>
   <div class="calc">
     <form id="cf" autocomplete="off">
       <div><label for="cAcct">Account size (USDT)</label><input id="cAcct" type="number" min="10" step="10" inputmode="decimal"></div>
@@ -71,7 +71,7 @@
     <div><h3>Final target: the next swing level</h3><p>TP2 sits 0.1R before the nearest older swing high (for longs) or swing low (for shorts) beyond 1.2R, from the last 300 candles. If that leaves less than 2R, there is no trade. The target is at most 5R, and 5R when price is past every recent swing. Each setup card and Telegram post shows its own target.</p></div>
     <div><h3>Stop and size</h3><p>The stop is 2.5× ATR(14) from the signal close (2× until 13 Dec 2026; 2.5× did better in every walk-forward run). The position is sized so that the loss at the stop, fees and slippage included, equals your planned risk.</p></div>
     <div><h3>Breakout / breakdown</h3><p>A close beyond the 30-candle high (low) on the right side of the 200 EMA, on 4H or 1D. This is the only rule that is traded live.</p></div>
-    <div><h3>Coins</h3><p>Only Bitget USDT-M perpetuals with enough volume that are also listed on most major exchanges (Bitget, Binance, OKX, Gate, MEXC; Bybit and KuCoin when they answer). The list is refreshed every 4 hours.</p></div>
+    <div><h3>Coins</h3><p>Every Bitget USDT-M crypto perpetual with at least $50,000 of 24h volume, scanned after each 4H close. Stablecoins, dollar-pegged tokens, tokenised stocks and metals are left out. A setup is published only if the live spread, the order-book slippage and the trading cost against the stop pass the gate.</p></div>
     <div><h3>Always-on filters</h3><p>Next timeframe up (1D for 4H, 1W for 1D) must point the same way. BTC daily close must be above its 200 EMA for longs and below it for shorts. Sentiment: no long breakouts while the Crypto Fear &amp; Greed index is 55 or more, no short breakdowns while it is below 20 (in the backtest this lifted out-of-sample wins from 56% to 64%). 15M and 1H were dropped: after fees they lost money in the backtest. ADX 25+ and high volume raise the score. 4H setups get a warning near high-impact US news.</p></div>
     <div><h3>Tested filters</h3><p>Market structure (higher highs and lows, BOS, CHoCH), liquidity sweep and two-timeframe alignment. Each one is switched on only if the daily walk-forward backtest shows it improved results in both parts of the data. The Lab page shows every test. The Track record page shows the test.</p></div>
     <div><h3>Validated rules</h3><p>A rule on a timeframe is marked "Validated" only if it made money after costs in both the older and the newest part of the 24-month backtest. Only validated setups go to Telegram and the live record.</p></div>

@@ -424,9 +424,9 @@ async function openImage(s) {
 }
 
 /* ---------- page shell ---------- */
-const PAGES = [['index.html', 'nav.setups', 'setups'], ['record.html', 'nav.record', 'record'], ['risk.html', 'nav.risk', 'risk'], ['tools.html', 'nav.tools', 'tools']];
+const PAGES = [['index.html', 'nav.setups', 'setups'], ['scanners.html', 'nav.scanners', 'scanners'], ['record.html', 'nav.record', 'record'], ['risk.html', 'nav.risk', 'risk'], ['tools.html', 'nav.tools', 'tools']];
 // research tools, reached from the Tools page and the footer (key, active id, icon)
-const TOOLS = [['gate.html', 'nav.gate', 'gate', '🛡'], ['futures.html', 'nav.futures', 'futures', '📊'], ['market.html', 'nav.market', 'market', '🧭'], ['lab.html', 'nav.lab', 'lab', '🧪'], ['journal.html', 'nav.journal', 'journal', '📓']];
+const TOOLS = [['coin.html', 'nav.coin', 'coin', '🔎'], ['calculators.html', 'nav.calc', 'calc', '🧮'], ['gate.html', 'nav.gate', 'gate', '🛡'], ['futures.html', 'nav.futures', 'futures', '📊'], ['market.html', 'nav.market', 'market', '🧭'], ['lab.html', 'nav.lab', 'lab', '🧪'], ['journal.html', 'nav.journal', 'journal', '📓']];
 function shell(active) {
   const top = $('#top');
   const ICO = {
@@ -449,7 +449,7 @@ function shell(active) {
   if (ft) ft.innerHTML = `<div class="wrap">
   <div class="fgrid">
    <div class="fabout"><a class="brand" href="index.html">${logo(32)}<span><b>${esc(CFG.brand)}</b><small>${t('brand.sub')}</small></span></a><p>${t('foot.about')}</p>${soc ? `<div class="fsoc">${soc}</div>` : ''}</div>
-   <div><h4>${t('foot.tools')}</h4><ul>${PAGES.slice(0, 3).map(p => `<li><a href="${p[0]}">${t(p[1])}</a></li>`).join('')}</ul></div>
+   <div><h4>${t('foot.tools')}</h4><ul>${PAGES.slice(0, -1).map(p => `<li><a href="${p[0]}">${t(p[1])}</a></li>`).join('')}</ul></div>
    <div><h4>${t('foot.learn')}</h4><ul>${TOOLS.map(p => `<li><a href="${p[0]}">${t(p[1])}</a></li>`).join('')}</ul></div>
   </div>
   <div class="flegal"><p><b>${t('foot.edu')}</b> ${t('foot.risk')}</p><p>${t('foot.tax')}</p>

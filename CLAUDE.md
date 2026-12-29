@@ -13,7 +13,7 @@ force-pushes JSON to the `data` branch. Read AUDIT.md, IMPROVEMENT-PLAN.md and D
 - When assets change, bump `?v=` in every HTML file and `CACHE` in `sw.js`.
 
 ## Tests
-`node tests/engine-smoke.mjs && node tests/analysis.mjs && node tests/scanners.mjs`
+`node tests/engine-smoke.mjs && node tests/analysis.mjs && node tests/scanners.mjs && node tests/site.mjs`
 
 ## V4 status
 Done: `assets/scanners.js` (breakouts, sweeps, RSI divergence, volume spikes, 50/200 cross, trend-flip level,
@@ -35,7 +35,7 @@ To do, in this order:
    `scripts/config.json`. Shown on `coin.html`.
 6. **`calculators.html`.** DONE. Tabs `#pos`, `#liq`, `#rr`, `#pnl`; the maintenance margin rate can be read from Bitget
    (`/fapi/v1/leverageBracket` in `assets/bitget.js`). `risk.html` keeps its own form on the same `E.sizePosition`.
-7. Add new pages to the navigation, `sitemap.xml`, `sw.js` and the checks in `.github/workflows/quality.yml`.
-   `risk.html` still says coins must be listed on several exchanges; V3.5 removed that rule.
+7. **Navigation and checks.** DONE. Scanners is in the top menu, Coin analysis and Calculators are under Tools.
+   `tests/site.mjs` checks text keys, sitemap, `sw.js` and `?v=` on every page, so a new page must be added to all of them.
 8. Check every page on desktop and 375px in both languages, then ask the owner before going live.
 Later, needs the owner's keys and cost approval: Telugu AI explanations and a Telegram question bot.
