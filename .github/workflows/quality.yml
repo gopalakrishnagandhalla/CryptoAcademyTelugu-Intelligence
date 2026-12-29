@@ -29,6 +29,7 @@ jobs:
           node --check scripts/exchange.mjs
           node --check assets/bitget.js
           node --check assets/analysis.js
+          node --check assets/scanners.js
           node --check scripts/research.mjs
           node --check scripts/listings.mjs
           node --check scripts/coingecko.mjs
@@ -55,3 +56,4 @@ jobs:
         run: |
           node tests/engine-smoke.mjs
           node tests/analysis.mjs
+          node tests/scanners.mjs
