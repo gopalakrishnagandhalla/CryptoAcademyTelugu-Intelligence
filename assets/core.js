@@ -214,7 +214,7 @@ const btOf = (stats, tf, type) => { const b = stats[tf + '|' + type]; return b &
 function scanTags(r) {
   const tag = (k, x) => `<span class="${x.d > 0 ? 'up' : 'dn'}">${esc(t('sc.k.' + k + x.d, {l: x.l != null ? fp(x.l) : ''}))}</span>`, out = [];
   for (const k of ['bo', 'sw', 'dv', 'x']) if (r[k]) out.push(tag(k, r[k]));
-  if (r.vx >= 3) out.push(`<span class="${r.up > 0 ? 'up' : 'dn'}">${esc(t('sc.k.vol', {x: r.vx}))}</span>`);
+  if (r.vx >= window.CATScan.P.volX) out.push(`<span class="${r.up > 0 ? 'up' : 'dn'}">${esc(t('sc.k.vol', {x: r.vx}))}</span>`);
   return out.join(' · ');
 }
 

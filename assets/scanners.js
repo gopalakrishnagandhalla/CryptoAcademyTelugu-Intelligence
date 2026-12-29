@@ -21,6 +21,7 @@ const P = {
   divSpan: 60,        // ... and the two swings are at most 60 candles apart
   volX: 3,            // volume spike: at least 3x the average of the 20 candles before it
   crossRecent: 5,     // golden / death cross within the last 5 closed candles
+  flipNear: 2,        // near flip: the flip level is at most 2% from the current price
   minCandles: 60
 };
 const LIQ = {
@@ -52,6 +53,9 @@ function flipLevel(st) {
   if (!x || st.events.some(e => e.dir === -st.trend && e.swingIndex === x.i)) return null;
   return x.price;
 }
+
+/* distance from a price to the flip level of a reading, in % (null while there is no flip level) */
+const flipDist = (r, price) => r && r.fl != null && price > 0 ? (r.fl / price - 1) * 100 : null;
 
 /* a close through a level touched at least twice, with no close beyond it between the first touch and the break */
 function breakout(v, sw) {
@@ -223,5 +227,5 @@ function riskReward(entry, stop, targets, feePct) {
   return {dir, rs, gross, costR, net, breakEven: net > 0 ? loss / (loss + net) : null};
 }
 
-return {P, LIQ, LIMITS, closed, load, flipLevel, breakout, sweep, divergence, cross, tfScan, mergeReadings, lastClose, levels, scenario, liqMap, liqPrice, pnl, riskReward};
+return {P, LIQ, LIMITS, closed, load, flipLevel, flipDist, breakout, sweep, divergence, cross, tfScan, mergeReadings, lastClose, levels, scenario, liqMap, liqPrice, pnl, riskReward};
 });

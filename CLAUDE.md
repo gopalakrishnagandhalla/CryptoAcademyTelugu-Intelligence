@@ -28,7 +28,8 @@ To do, in this order:
    per hourly close; all coins after each 4H close. `X.mergeReadings` carries older readings and drops stale ones.
 3. **`coin.html?symbol=BTC`.** DONE. The chart is `assets/chart.js` (`CATChart.draw`, also used by `market.html`);
    `CAT.coinUrl(sym)` links to the page, `CAT.scanTags(reading)` prints scanner findings.
-4. **`scanners.html`.** RSI heatmap (top 100) and one tab per scanner, each with its rule written on the page.
+4. **`scanners.html`.** DONE. Reads `scanners.json`, so it shows "unavailable" until the V4 scan runs from `main`.
+   Rule texts take their numbers from `X.P`; `#bo`, `#sw`, `#dv`, `#vol`, `#x`, `#fl` open a tab.
 5. **Liquidation estimate.** Store hourly OI for 30 days for about 12 major coins (new file on the `data` branch,
    seeded from `market-hist.json`, which keeps 26 hours), publish `liqMap`, label it "Estimate, not real orders".
 6. **`calculators.html`.** Position size (`sizePosition`), liquidation price, risk/reward, futures PnL.

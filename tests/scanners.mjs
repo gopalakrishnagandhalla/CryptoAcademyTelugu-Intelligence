@@ -22,6 +22,9 @@ test('the forming candle is ignored', () => {
   const d = X.load(rows, MS), last = rows[rows.length - 1][0];
   assert.equal(X.tfScan(d, last + 1000).ct, last - 1);
 });
+test('distance to the flip level', () => {
+  near(X.flipDist({fl: 95}, 100), -5); assert.equal(X.flipDist({fl: null}, 100), null); assert.equal(X.flipDist({fl: 95}, null), null);
+});
 test('levels: supports below, resistances above', () => {
   const d = X.load(rows, MS), p = d.c[d.n - 1], L = X.levels(d, A.structure(d), p);
   assert.ok(L.res.every(x => x > p) && L.sup.every(x => x < p));

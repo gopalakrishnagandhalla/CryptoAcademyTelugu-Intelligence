@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scanners · Crypto Academy Telugu Intelligence</title>
+<meta name="description" content="RSI heatmap of the 100 most traded Bitget futures coins and scanners for breakouts, sweeps, RSI divergence, volume spikes, 50/200 crosses and trend flips, each with its rule. Educational only.">
+<link rel="canonical" href="https://gopalakrishnagandhalla.github.io/CryptoAcademyTelugu-Intelligence/scanners.html">
+<meta property="og:title" content="Scanners · Crypto Academy Telugu Intelligence"><meta property="og:description" content="RSI heatmap and rule-based scanners on closed Bitget futures candles."><meta property="og:type" content="website"><meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#070b10">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=24">
+</head>
+<body>
+<header class="top" id="top"></header>
+<main><section class="band"><div class="wrap">
+  <h1 data-i18n="sc.h1">Scanners</h1>
+  <p class="lede" data-i18n="sc.lede"></p>
+  <div class="ctrl labf" style="margin:0 0 6px">
+   <div class="seg" role="group" aria-label="Timeframe" id="tf"><button type="button" data-v="1h" aria-pressed="false">1H</button><button type="button" data-v="4h" aria-pressed="true">4H</button><button type="button" data-v="1d" aria-pressed="false">1D</button></div>
+   <div class="seg" role="group" aria-label="Coins" id="scope"><button type="button" data-v="100" aria-pressed="true" data-i18n="sc.top">Top 100</button><button type="button" data-v="0" aria-pressed="false" data-i18n="sc.all">All coins</button></div>
+   <label class="mut" style="display:inline-flex;gap:8px;align-items:center;font-size:14px"><span data-i18n="gt.search">Search</span> <input id="q" type="search" maxlength="20" style="width:120px" placeholder="ETH"></label>
+  </div>
+  <p class="mut src" id="src">…</p>
+
+  <section class="pnl" style="margin-top:14px"><h2 data-i18n="sc.heat">RSI heatmap</h2><p class="mut" id="heatRule"></p>
+   <div class="hlg mut"><span data-i18n="sc.h.lo">oversold</span><i></i><span data-i18n="sc.h.hi">overbought</span></div>
+   <div class="heat" id="heat"><div class="mut">…</div></div>
+  </section>
+
+  <section class="pnl" style="margin-top:18px"><h2 data-i18n="sc.found">What the scanners found</h2>
+   <div class="seg wrapseg" role="group" aria-label="Scanner" id="tabs" style="margin:4px 0 12px"></div>
+   <p class="mut" id="rule"></p>
+   <div class="scroll"><table class="stack" id="tbl"></table></div>
+   <p class="mut" style="font-size:13px;margin:12px 0 0" data-i18n="sc.note"></p>
+  </section>
+</div></section></main>
+<footer id="foot"></footer>
+<script src="assets/bitget.js?v=24"></script>
+<script src="assets/engine.js?v=24"></script>
+<script src="assets/analysis.js?v=24"></script>
+<script src="assets/scanners.js?v=24"></script>
+<script src="assets/i18n.js?v=24"></script>
+<script src="assets/core.js?v=24"></script>
+<script>
+{
+const {CFG, TF, $, $$, esc, fp, fpct, cls, fusd, dmy, ago, t} = CAT, X = window.CATScan, P = X.P;
+CAT.boot('scanners');
+let J = null, fail = false, tf = '4h', scope = 100, tab = 'bo';
+/* one entry per scanner: has(reading, coin) decides, level / age / order describe the finding. The rule text is on the page. */
+const near = (r, c) => X.flipDist(r, c.p);
+const SCAN = {
+  bo: {has: r => r.bo, d: r => r.bo.d, level: r => fp(r.bo.l), info: r => t('sc.touch', {n: r.bo.n}), age: r => r.bo.age},
+  sw: {has: r => r.sw, d: r => r.sw.d, level: r => fp(r.sw.l), age: r => r.sw.age},
+  dv: {has: r => r.dv, d: r => r.dv.d, info: r => `RSI ${r.dv.r0} → ${r.dv.r1}`, age: r => r.dv.age},
+  vol: {has: r => r.vx >= P.volX, d: r => r.up, info: r => t('co.volx', {x: r.vx}), age: () => 0, order: (a, b) => b.r.vx - a.r.vx},
+  x: {has: r => r.x, d: r => r.x.d, age: r => r.x.age},
+  fl: {has: (r, c) => near(r, c) != null && Math.abs(near(r, c)) <= P.flipNear, d: r => -r.tr, level: r => fp(r.fl), info: (r, c) => fpct(near(r, c)), order: (a, b) => Math.abs(near(a.r, a.c)) - Math.abs(near(b.r, b.c))}
+};
+const RULE = {touch: P.touchAtr, min: P.minTouches, look: P.look, recent: P.recent, wick: Math.round(P.wickShare * 100), rsi: P.divRsi, fresh: P.divFresh, span: P.divSpan, volx: P.volX, cross: P.crossRecent, near: P.flipNear};
+const old = r => r.ct < X.lastClose(tf, J.t);   // the coin has not been read since a newer candle closed
+function coins() {
+  const q = $('#q').value.trim().toUpperCase();
+  let l = Object.entries(J.coins).map(([sym, c]) => ({sym, c, r: c[tf]})).sort((a, b) => (b.c.vol || 0) - (a.c.vol || 0));
+  if (scope) l = l.slice(0, scope);
+  return l.filter(x => x.r && (!q || x.sym.replace(/USDT$/, '').includes(q)));
+}
+const base = s => esc(s.replace(/USDT$/, ''));
+/* RSI 20 or less = full blue, 50 = neutral, 80 or more = full amber. No green / red: a high or low RSI is not a direction */
+const heatStyle = v => { const k = Math.max(-1, Math.min(1, (v - 50) / 30)); return `background:rgba(${k < 0 ? '56,150,245' : '245,166,35'},${(0.06 + Math.abs(k) * 0.6).toFixed(2)})`; };
+function paint() {
+  if (!J) { const m = `<div class="mut">${esc(t(fail ? 'mk.unavail' : 'sc.load'))}</div>`; $('#heat').innerHTML = m; $('#tbl').innerHTML = `<tbody><tr><td>${m}</td></tr></tbody>`; $('#src').textContent = fail ? t('sc.src.na') : '…'; paintTabs([]); return; }
+  const L = coins(), lab = TF[tf].label, stale = Date.now() - J.t > 30 * 60000;
+  $('#src').innerHTML = esc(t('sc.src', {time: dmy(J.t), n: L.length})) + (stale ? ` <b class="wn">${esc(t('sc.stale', {a: ago(Date.now() - J.t)}))}</b>` : '');
+  $('#heatRule').textContent = t('sc.heat.p', {tf: lab});
+  const H = L.filter(x => x.r.r != null).slice(0, 100);
+  $('#heat').innerHTML = H.map(x => `<a href="${CAT.coinUrl(x.sym)}" class="${old(x.r) ? 'old' : ''}" style="${heatStyle(x.r.r)}" title="${base(x.sym)} · RSI ${x.r.r} · ${esc(dmy(x.r.ct + 1))}"><b>${base(x.sym)}</b><span class="num">${Math.round(x.r.r)}</span></a>`).join('') || `<div class="mut">${esc(t('sc.none'))}</div>`;
+  paintTabs(L);
+  const s = SCAN[tab], rows = L.filter(x => s.has(x.r, x.c)); if (s.order) rows.sort(s.order); else rows.sort((a, b) => s.age(a.r) - s.age(b.r) || (b.c.vol || 0) - (a.c.vol || 0));
+  $('#rule').textContent = t('sc.r.' + tab, RULE);
+  const head = ['co.pick', 'sc.t.find', ...(s.level ? ['sc.t.level'] : []), ...(s.info ? ['sc.t.det'] : []), 'co.price', 'co.t.trend', 'sc.t.when', 'co.vol'], R = new Set(['sc.t.level', 'sc.t.det', 'co.price', 'co.vol']);
+  $('#tbl').innerHTML = `<thead><tr>${head.map(h => `<th${R.has(h) ? ' class="r"' : ''}>${esc(t(h))}</th>`).join('')}</tr></thead><tbody>` + (rows.map(({sym, c, r}) => {
+    const d = s.d(r), a = s.age ? s.age(r) : null;
+    return `<tr><td><a href="${CAT.coinUrl(sym)}"><b>${base(sym)}</b></a></td><td><b class="${d > 0 ? 'up' : 'dn'}">${esc(t('sc.f.' + tab + (d > 0 ? '1' : '-1')))}</b></td>${s.level ? `<td class="r num">${s.level(r)}</td>` : ''}${s.info ? `<td class="r num">${esc(s.info(r, c))}</td>` : ''}<td class="r num">${fp(c.p)} <small class="${cls(c.chg)}">${fpct(c.chg)}</small></td><td><span class="pill ${r.tr > 0 ? 'l' : r.tr < 0 ? 's' : ''}">${esc(t(r.tr > 0 ? 'dir.bull' : r.tr < 0 ? 'dir.bear' : 'dir.mixed'))}</span></td><td><small>${a == null ? '' : esc(a === 0 ? t('sc.age0') : t('sc.age', {n: a})) + ' · '}<span class="${old(r) ? 'wn' : 'mut'} num">${dmy(r.ct + 1)}</span></small></td><td class="r num">${fusd(c.vol)}</td></tr>`;
+  }).join('') || `<tr><td colspan="${head.length}" class="mut">${esc(t('sc.none'))}</td></tr>`) + '</tbody>';
+}
+function paintTabs(L) { $('#tabs').innerHTML = Object.keys(SCAN).map(k => `<button type="button" data-v="${k}" aria-pressed="${k === tab}">${esc(t('sc.tab.' + k))} <small class="num">${J ? L.filter(x => SCAN[k].has(x.r, x.c)).length : ''}</small></button>`).join(''); }
+if (SCAN[location.hash.slice(1)]) tab = location.hash.slice(1);
+document.addEventListener('click', e => {
+  const b = e.target.closest('#tf button, #scope button, #tabs button'); if (!b) return; const v = b.dataset.v, g = b.parentElement;
+  if (g.id === 'tf') tf = v; else if (g.id === 'scope') scope = +v; else { tab = v; history.replaceState(null, '', '#' + v); }
+  if (g.id !== 'tabs') for (const x of $$('#' + g.id + ' button')) x.setAttribute('aria-pressed', String(x === b));
+  paint();
+});
+$('#q').addEventListener('input', paint);
+async function run() { try { J = await CAT.dataJSON('scanners.json', 10 * 60000); fail = false; } catch (e) { fail = !J; } paint(); }
+paint(); run();
+setInterval(() => { if (!document.hidden) run(); }, CFG.rescanMin * 60000);
+}
+</script>
+</body>
+</html>

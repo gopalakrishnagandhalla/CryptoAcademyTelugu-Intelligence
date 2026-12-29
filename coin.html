@@ -103,7 +103,7 @@ function paintTf() {
     const lab = `<td><b>${TF[x].label}</b></td>`, r = D[x] && D[x].rd;
     if (!r) return `<tr>${lab}<td colspan="7" class="mut">${ERR[x] || D[x] ? esc(t('mk.na')) : '…'}</td></tr>`;
     const p = TICK ? +TICK.lastPrice : r.p;
-    return `<tr>${lab}<td>${pill(r.tr)}</td><td class="r num">${r.fl != null ? fp(r.fl) : `<small class="mut">${esc(t('co.flipna'))}</small>`}</td><td class="r num">${r.fl != null ? fpct((r.fl / p - 1) * 100) : '–'}</td><td class="r num ${r.r >= 70 || r.r <= 30 ? 'wn' : ''}">${r.r ?? '–'}</td><td class="r num">${r.vx != null ? esc(t('co.volx', {x: r.vx})) : '–'}</td><td><small>${CAT.scanTags(r) || '–'}</small></td><td class="r"><small class="mut num">${dmy(r.ct + 1)}</small></td></tr>`;
+    return `<tr>${lab}<td>${pill(r.tr)}</td><td class="r num">${r.fl != null ? fp(r.fl) : `<small class="mut">${esc(t('co.flipna'))}</small>`}</td><td class="r num">${fpct(X.flipDist(r, p))}</td><td class="r num ${r.r >= 70 || r.r <= 30 ? 'wn' : ''}">${r.r ?? '–'}</td><td class="r num">${r.vx != null ? esc(t('co.volx', {x: r.vx})) : '–'}</td><td><small>${CAT.scanTags(r) || '–'}</small></td><td class="r"><small class="mut num">${dmy(r.ct + 1)}</small></td></tr>`;
   }).join('');
 }
 function paintChart() {
