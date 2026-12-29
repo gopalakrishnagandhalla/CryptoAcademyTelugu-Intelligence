@@ -28,6 +28,8 @@ const LIQ = {
   mmr: 0.005,         // assumed maintenance margin
   days: 30, bucketPct: 0.5, rangePct: 15
 };
+// candles loaded per timeframe: the same everywhere, so the server's readings and the Coin page agree
+const LIMITS = {'1h': 400, '4h': E.TF['4h'].limit, '1d': E.TF['1d'].limit};
 const sig6 = x => x == null || !Number.isFinite(x) ? null : +x.toPrecision(7);
 
 /* the part of a candle set that has closed: same arrays, shorter n (analysis.js always loops to d.n) */
@@ -129,6 +131,27 @@ function tfScan(d, now = Date.now()) {
   return out;
 }
 
+/* scanner readings of all coins, carried between runs: {sym: {'1h': reading, '4h': …, '1d': …}}.
+   The newer reading of each coin and timeframe wins. Every reading keeps its own candle close time (ct); one older
+   than 3 candles (6 hours on 1H) is dropped, never shown as current. keep(sym): false for coins no longer traded. */
+const TF_MS = {'1h': 36e5, '4h': 144e5, '1d': 864e5};
+const maxAge = tf => Math.max(6 * 36e5, 3 * TF_MS[tf]);
+function mergeReadings(prev, fresh, now, keep = () => true) {
+  const out = {};
+  for (const sym of new Set([...Object.keys(prev || {}), ...Object.keys(fresh || {})])) {
+    if (!keep(sym)) continue;
+    const c = {};
+    for (const tf of Object.keys(TF_MS)) {
+      const a = prev && prev[sym] && prev[sym][tf], b = fresh && fresh[sym] && fresh[sym][tf], x = b && (!a || b.ct >= a.ct) ? b : a;
+      if (x && now - x.ct <= maxAge(tf)) c[tf] = x;
+    }
+    if (Object.keys(c).length) out[sym] = c;
+  }
+  return out;
+}
+/* close time of the last closed candle: a reading with an older ct has missed at least one candle */
+const lastClose = (tf, now = Date.now()) => Math.floor(now / TF_MS[tf]) * TF_MS[tf] - 1;
+
 /* nearest swing levels: supports below and resistances above the price, at least minGap % apart */
 function levels(v, st, price, n = 4, minGap = 0.3) {
   const pick = (type, side) => {
@@ -200,5 +223,5 @@ function riskReward(entry, stop, targets, feePct) {
   return {dir, rs, gross, costR, net, breakEven: net > 0 ? loss / (loss + net) : null};
 }
 
-return {P, LIQ, closed, load, flipLevel, breakout, sweep, divergence, cross, tfScan, levels, scenario, liqMap, liqPrice, pnl, riskReward};
+return {P, LIQ, LIMITS, closed, load, flipLevel, breakout, sweep, divergence, cross, tfScan, mergeReadings, lastClose, levels, scenario, liqMap, liqPrice, pnl, riskReward};
 });

@@ -41,4 +41,27 @@ test('liquidation estimate: only OI rises add positions, touched levels disappea
   const hit = X.liqMap(mk([99.9, 99.9, 95]), [[H(0), 100], [H(1), 200], [H(2), 200]], 100);
   assert.ok(!hit.rows.some(r => r[1] === 1 && r[0] > 95.5), 'long levels above the low were cleared');
 });
+test('carried readings: the newer one wins, each keeps its own time, stale and delisted ones are dropped', () => {
+  const H = 36e5, now = 100 * H, r = (h, p) => ({ct: now - h * H, p});
+  const m = X.mergeReadings({A: {'1h': r(3, 1), '4h': r(5, 1)}, B: {'1h': r(7, 1), '4h': r(11, 1)}, C: {'1h': r(1, 1)}, D: {'1h': r(1, 9)}},
+    {A: {'1h': r(1, 2)}, D: {'1h': r(2, 8)}}, now, s => s !== 'C');
+  assert.deepEqual(m, {A: {'1h': r(1, 2), '4h': r(5, 1)}, B: {'4h': r(11, 1)}, D: {'1h': r(1, 9)}});
+  assert.equal(X.lastClose('4h', 4 * 144e5 + 5), 4 * 144e5 - 1);
+});
+{
+  // scanMarket hook: every coin once, 1H only on request, prep() candles read the same as load() ones, setups unchanged
+  const MSs = {'1h': 36e5, '4h': 144e5, '1d': 864e5, '1w': 6048e5};
+  const get = async path => {
+    if (path.startsWith('/fapi/v1/klines')) { const ms = MSs[/interval=(\w+)/.exec(path)[1]], end = Math.floor(Date.now() / ms) * ms; return rows.map((k, i) => { const t = end - (rows.length - 1 - i) * ms; return [t, ...k.slice(1, 6), t + ms - 1]; }); }
+    if (path.includes('/depth')) return {bids: [[99, 1e6]], asks: [[101, 1e6]], T: Date.now()};
+    return ['BTCUSDT', 'ETHUSDT'].map(symbol => ({symbol, count: 1, lastPrice: 100, priceChangePercent: 0, quoteVolume: 1e9, closeTime: Date.now(), bidPrice: 100, askPrice: 100.01}));
+  };
+  const run = async o => { const seen = {}; const sc = await E.scanMarket(get, {coins: 5, ...o, onCoin: (s, D) => { seen[s] = D; if (o.boom) throw new Error('hook'); }}); return {seen, sc}; };
+  const [a, b] = await Promise.all([run({}), run({with1h: true, boom: true})]);
+  assert.deepEqual(Object.keys(b.seen).sort(), ['BTCUSDT', 'ETHUSDT']); assert.equal(a.seen.ETHUSDT['1h'], undefined); assert.equal(b.seen.ETHUSDT['1h'].n, rows.length);
+  assert.equal(b.sc.coins, 2, 'an error in the hook does not stop the scan');
+  assert.deepEqual(b.sc.setups.map(s => [s.id, s.entry, s.score]), a.sc.setups.map(s => [s.id, s.entry, s.score]));
+  const d = b.seen.ETHUSDT['4h'], raw = await get('/fapi/v1/klines?interval=4h');
+  assert.deepEqual(X.tfScan(d), X.tfScan(X.load(raw, 144e5))); n++;
+}
 console.log('Scanner tests passed: ' + n);

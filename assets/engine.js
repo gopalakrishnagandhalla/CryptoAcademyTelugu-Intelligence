@@ -453,7 +453,9 @@ function universe(tick, opts = {}) {
 
 /* ---------- full market scan ----------
    get(path): JSON for a futures path (/fapi/...), answered from Bitget USDT-M futures by assets/bitget.js.
-   opts: {market, coins, extraSyms, filters, validation, keepData, onProg, concurrency}
+   opts: {market, coins, extraSyms, filters, validation, keepData, onProg, concurrency, with1h, onCoin}
+   with1h: also load 1H candles · onCoin(sym, D): called with each coin's prepared candles {tf: d} (the last candle is
+   still forming); information only, it cannot change or stop the scan
    coins: how many of the most traded contracts to scan; extraSyms: always scanned too (open setups) */
 async function scanMarket(get, opts = {}) {
   const market = opts.market || CONF.market, P = PATHS[market], onProg = opts.onProg || (() => {});
@@ -480,8 +482,8 @@ async function scanMarket(get, opts = {}) {
     .slice(0, opts.coins || CONF.coins).map(t => t.symbol);
   for (const s of opts.extraSyms || []) if (tickBySymbol.has(s) && !syms.includes(s)) syms.push(s);
   syms = ['BTCUSDT', ...syms.filter(s => s !== 'BTCUSDT')];
-  // the opportunity track also needs 1H candles (400 are enough for the 200 EMA); only the server asks for it
-  const loadTfs = opts.opportunity ? [...LOAD_TFS, '1h'] : LOAD_TFS;
+  // the opportunity track and the scanner readings need 1H candles (400 are enough for the 200 EMA); only the server asks for them
+  const loadTfs = opts.opportunity || opts.with1h ? [...LOAD_TFS, '1h'] : LOAD_TFS;
   const loadCoin = async sym => { const D = {}; for (const tf of loadTfs) { try { D[tf] = prep(await get(`${P.kl}?symbol=${sym}&interval=${tf}&limit=${tf === '1h' ? 400 : TF[tf].limit}`), TF[tf]); } catch (e) { if (tf !== '1h') throw e; } } return D; };
   const BTC = await loadCoin('BTCUSDT');
   const btc = {};
@@ -500,6 +502,7 @@ async function scanMarket(get, opts = {}) {
     try {
       const D = sym === 'BTCUSDT' ? BTC : await loadCoin(sym), isBTC = sym === 'BTCUSDT';
       if (opts.keepData) data[sym] = D;
+      if (opts.onCoin) { try { opts.onCoin(sym, D); } catch (e) {} }
       /* scanner row: closed-candle readings per coin (4H primary, 1D trend), plus liquidity from the ticker / book */
       {
         const tk = tickBySymbol.get(sym), bk = bookBySymbol.get(sym), bid = +(bk?.bidPrice || 0), ask = +(bk?.askPrice || 0);

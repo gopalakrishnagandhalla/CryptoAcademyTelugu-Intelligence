@@ -13,6 +13,7 @@ import {coingecko} from './coingecko.mjs';
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
 const E = require(join(here, '..', 'assets', 'engine.js'));
+const A = require(join(here, '..', 'assets', 'analysis.js'))(E), X = require(join(here, '..', 'assets', 'scanners.js'))(E, A);
 const CFG = JSON.parse(readFileSync(join(here, 'config.json'), 'utf8'));
 const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const PREV = arg('--prev') || 'prev', OUT = arg('--out') || 'out';
@@ -82,7 +83,13 @@ async function main() {
     } catch (e) { log('coingecko failed:', e.message); }
   }
   log(cg ? `coingecko: ${Object.keys(cg.map).length} Bitget coins matched (top ${cg.coins} by market cap)` : 'coingecko unavailable this run');
+  /* scanner readings (information only, see assets/scanners.js) of every scanned coin on 1H, 4H and 1D.
+     1H candles are loaded on full scans and on the first run after an hourly close. */
+  const prevScanners = readJSON(join(PREV, 'scanners.json'), null), readings = {}, hourClose = X.lastClose('1h', now);
+  const hourly = !prevScanners || !(prevScanners.hourAt >= hourClose);
   const scan = await E.scanMarket(get, {
+    with1h: full || hourly,
+    onCoin: (sym, D) => { const c = readings[sym] = {}; for (const tf of ['1h', '4h', '1d']) { const x = D[tf] && X.tfScan(D[tf], now); if (x) c[tf] = x; } },
     market: pm.market, fng, keepData: false, concurrency: full ? 8 : 6,
     coins: full ? (U.fullCoins || 300) : (U.quickCoins || 40), extraSyms,
     filters: bt?.filters?.enabled, validation: bt, maxCostR: bt?.maxCostR ?? null,
@@ -173,6 +180,27 @@ async function main() {
     });
     log(`positioning: ${okN}/${watch.length} coins`);
   }
+  /* 1H readings for the rest of the 100 most traded coins, once after every hourly close. Coins outside the top 100
+     are read at the full scan after each 4H close and keep that reading, with its own time, until the next one. */
+  let tickAll = [];
+  try { tickAll = await get(E.PATHS.futures.tick); } catch (e) { log('scanner tickers unavailable:', e.message); }
+  let hourAt = prevScanners?.hourAt || 0;
+  if (hourly && tickAll.length) {
+    const top = E.universe(tickAll, {minQuoteVolumeUsd: U.fullMinQuoteVolumeUsd ?? U.minQuoteVolumeUsd, excludedSymbols: U.excludedSymbols}).sort((a, b) => +b.quoteVolume - +a.quoteVolume).slice(0, 100).map(x => x.symbol);
+    const due = top.filter(s => !(readings[s]?.['1h']?.ct >= hourClose)); let failed = 0;
+    await E.pool(due, 6, async sym => {
+      try { const x = X.tfScan(X.load(await get(`${E.PATHS.futures.kl}?symbol=${sym}&interval=1h&limit=${X.LIMITS['1h']}`), 36e5), now); if (x) (readings[sym] = readings[sym] || {})['1h'] = x; }
+      catch (e) { failed++; }
+    });
+    // a few coins may fail; when many do, the next run tries again
+    if (failed <= top.length / 10) hourAt = hourClose;
+    log(`scanners: 1H refreshed for ${due.length - failed}/${due.length} more coins of the top ${top.length}`);
+  }
+  const tickBy = new Map(tickAll.map(x => [x.symbol, x])), merged = X.mergeReadings(prevScanners?.coins, readings, now, s => !tickAll.length || tickBy.has(s));
+  for (const [sym, c] of Object.entries(merged)) {   // price, 24h change and volume are of this run (null when the ticker failed)
+    const x = tickBy.get(sym); c.p = x ? +x.lastPrice : null; c.chg = x ? +(+x.priceChangePercent).toFixed(2) : null; c.vol = x ? Math.round(+x.quoteVolume) : null;
+  }
+  log(`scanners: ${Object.keys(merged).length} coins`);
   /* Market Mood (deterministic, every factor shown on the site):
      BTC 1D trend ±2 · BTC 4H trend ±1 · breadth (60%+ of coins up +1, 40% or less −1) ·
      open interest of the 40 largest markets vs BTC's 24h move (OI up 3%+ with BTC up +1, with BTC down −1) ·
@@ -283,6 +311,7 @@ async function main() {
   writeFileSync(join(OUT, 'latest.json'), JSON.stringify(latest));
   hist.t = now; writeFileSync(join(OUT, 'history.json'), JSON.stringify(hist));
   writeFileSync(join(OUT, 'market-hist.json'), JSON.stringify(mh));
+  writeFileSync(join(OUT, 'scanners.json'), JSON.stringify({t: now, hourAt, source: 'Bitget USDT-M futures, closed candles', coins: merged}));
   if (existsSync(join(PREV, 'backtest.json'))) copyFileSync(join(PREV, 'backtest.json'), join(OUT, 'backtest.json'));
   log('done');
 }

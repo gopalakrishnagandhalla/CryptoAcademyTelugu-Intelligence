@@ -23,10 +23,9 @@ It is not used by any page or by the scan yet.
 To do, in this order:
 1. **Signals.** DONE 30 Dec 2026. Opportunity track off; `E.recordGroup` / `E.recordStats` are the one formula for
    record groups and results. Set the date of the V4 entry in `data/versions.json` to the go-live day.
-2. **Scan output.** Add an `onCoin(sym, D)` hook and a `with1h` option to `E.scanMarket` (1H candles are loaded only
-   for the opportunity track today). `scripts/scan.mjs` then writes `scanners.json` with `tfScan` for 1h, 4h and 1d.
-   Quick scans cover about 40 coins: refresh 1H for the rest of the top 100 after each hourly close, and carry
-   older readings with their own time.
+2. **Scan output.** DONE. `scanners.json` on the `data` branch: `coins[SYM]["1h"|"4h"|"1d"]` = `tfScan` reading with its
+   own close time `ct`, plus `p`, `chg`, `vol`. 1H of the top 100 (any volume above the full-scan floor) is refreshed once
+   per hourly close; all coins after each 4H close. `X.mergeReadings` carries older readings and drops stale ones.
 3. **`coin.html?symbol=BTC`.** Price, funding, OI, 1H/4H/1D table (trend, flip level, RSI), structure chart,
    levels, scenario labelled "analysis, not a signal", and the coin's published signals including losses.
    Move the chart function out of `market.html` into a shared file.
