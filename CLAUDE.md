@@ -21,13 +21,8 @@ support/resistance, scenario, liquidation estimate, calculator formulas) and `te
 It is not used by any page or by the scan yet.
 
 To do, in this order:
-1. **Signals.** The owner approved turning off the opportunity track: set `opportunity.enabled` to false in
-   `scripts/config.json`; open opportunity trades must still be followed until they close. On 30 Dec 2026 it had
-   27 closed trades, 22 of them losses, about -20R, and the core rule had recorded none since 13 Dec.
-   `record.html` opens on the Core tab, which is empty, so those losses are hidden: always show a summary of
-   Core, Opportunity and Old system side by side (closed, win rate, average R, total R, max drawdown, open).
-   Hide the Opportunity count on `index.html` when it is 0. Add a V4 entry to `data/versions.json`.
-   Test that RWUSDUSDT stays out of the universe (its old records lost up to 16R to fees on a tiny stop).
+1. **Signals.** DONE 30 Dec 2026. Opportunity track off; `E.recordGroup` / `E.recordStats` are the one formula for
+   record groups and results. Set the date of the V4 entry in `data/versions.json` to the go-live day.
 2. **Scan output.** Add an `onCoin(sym, D)` hook and a `with1h` option to `E.scanMarket` (1H candles are loaded only
    for the opportunity track today). `scripts/scan.mjs` then writes `scanners.json` with `tfScan` for 1h, 4h and 1d.
    Quick scans cover about 40 coins: refresh 1H for the rest of the top 100 after each hourly close, and carry

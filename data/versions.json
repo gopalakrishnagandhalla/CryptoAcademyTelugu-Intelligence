@@ -1,5 +1,14 @@
 [
   {
+    "v": "V4",
+    "date": "2026-12-30",
+    "commit": "",
+    "change": "Opportunity track switched off: no new opportunity setups. Those already open are followed until they close and stay in the record. The Track record page always shows Core, Opportunity and Old system side by side. Core rule unchanged.",
+    "reason": "The opportunity track lost money live, and the Track record page opened on a tab that did not show it.",
+    "test": "Live record up to 30 Dec 2026: 27 closed opportunity trades, 22 full stops, about -20R in total. The backtest had expected about 0R per trade.",
+    "status": "live"
+  },
+  {
     "v": "V3.5",
     "date": "2026-12-13",
     "commit": "",
@@ -24,7 +33,7 @@
     "change": "Two tracks. Core (unchanged V3 rule) plus a labelled Opportunity track: 1H breakouts with 4H and 1D agreeing and ADX 25+, and 4H/1D shorts during extreme fear. Opportunity setups fill a day (India time) up to 3 published setups, at most 3 a day, best score first, and are tracked apart.",
     "reason": "Owner's requirement: at least 3 signals a day on 1H, 4H and 1D.",
     "test": "Walk-forward (37 coins, 24 months): 1H strict -0.06R per trade (PF 0.87); shorts in extreme fear +0.01R (PF 1.03). Core V3 +0.15R (PF 1.34). The opportunity track is expected to be about break-even before the trader's own costs.",
-    "status": "live (opportunity track); core stop now 2.5× ATR"
+    "status": "opportunity track switched off in V4"
   },
   {
     "v": "V3.2",

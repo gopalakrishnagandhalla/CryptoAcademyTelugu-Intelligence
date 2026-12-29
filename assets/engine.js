@@ -721,6 +721,23 @@ function resolveRecord(rec, d, now = Date.now()) {
   return r.part ? Object.assign(out, {status: 'tp1'}) : (r.full ? out : null);
 }
 
+/* ---------- track record groups and statistics (one formula for every page) ----------
+   core: the V3 rule on Bitget futures · opp: the labelled opportunity track · old: everything before the switch */
+const V3_START = 1797067139000;   // 12 Dec 2026, commit 4c4a5ac
+const recordGroup = r => r.rec < V3_START ? 'old' : r.track === 'opp' ? 'opp' : 'core';
+const isRunning = r => r.status === 'open' || r.status === 'tp1';
+/* plan results in closing order. A win is any trade closed above 0R after costs; void trades have no result. */
+function recordStats(records) {
+  const rs = records.filter(r => r.r != null && !isRunning(r) && r.status !== 'void').sort((a, b) => (a.closedAt || a.rec) - (b.closedAt || b.rec));
+  let gp = 0, gl = 0, cum = 0, peak = 0, dd = 0, run = 0, worst = 0, wins = 0;
+  for (const r of rs) {
+    if (r.r > 0) { gp += r.r; wins++; } else gl -= r.r;
+    cum += r.r; peak = Math.max(peak, cum); dd = Math.max(dd, peak - cum);
+    run = r.status === 'loss' ? run + 1 : 0; worst = Math.max(worst, run);
+  }
+  return {n: rs.length, open: records.filter(isRunning).length, win: rs.length ? wins / rs.length : null, avg: rs.length ? cum / rs.length : null, tot: cum, pf: gl ? gp / gl : null, dd, worst};
+}
+
 /* Incremental 1-minute tracking using fully closed candles. Ambiguous bars resolve adverse-first. */
 function resolveIntrabarRecord(rec, raw, now = Date.now()) {
   const startAt = +(rec.rec ?? rec.opened ?? 0);
@@ -778,5 +795,5 @@ function resolveIntrabarRecord(rec, raw, now = Date.now()) {
   return {state, part: !!state.part, plan: state.plan, full: state.full};
 }
 
-return {CONF, TF, TFS, LOAD_TFS, BASE, TREND, STABLE, PATHS, ema, sma, rsi, atr, macdH, adx, sizePosition, swingTarget, gateCheck, bookStats, marketMood, prep, mapDir, regime, fngLookup, parseFng, FNG_URL, structure, sweep, retest, sig, execute, simulate, backtest, addStat, costR, makeCtx, universe, scanMarket, applyDerivs, applyNews, parseFF, resolveRecord, resolveIntrabarRecord, pool};
+return {CONF, TF, TFS, LOAD_TFS, BASE, TREND, STABLE, PATHS, ema, sma, rsi, atr, macdH, adx, sizePosition, swingTarget, gateCheck, bookStats, marketMood, prep, mapDir, regime, fngLookup, parseFng, FNG_URL, structure, sweep, retest, sig, execute, simulate, backtest, addStat, costR, makeCtx, universe, scanMarket, applyDerivs, applyNews, parseFF, resolveRecord, resolveIntrabarRecord, V3_START, recordGroup, recordStats, pool};
 });

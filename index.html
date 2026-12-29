@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png"><link rel="apple-touch-icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=23">
+<link rel="stylesheet" href="assets/style.css?v=24">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -61,10 +61,10 @@
   </details>
 </div></section></main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=23"></script>
-<script src="assets/engine.js?v=23"></script>
-<script src="assets/i18n.js?v=23"></script>
-<script src="assets/core.js?v=23"></script>
+<script src="assets/bitget.js?v=24"></script>
+<script src="assets/engine.js?v=24"></script>
+<script src="assets/i18n.js?v=24"></script>
+<script src="assets/core.js?v=24"></script>
 <script>
 {
 const {CFG, LIMITS, TF, S, RISK, E, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, t, store, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, watch, toggleWatch, paperOpen, openChart, openImage} = CAT;
@@ -191,7 +191,7 @@ function render() {
   const res = all.filter(x => !isOpen(x.L.status));
   const open = new Set($$('#cards details.plan[open]').map(d => d.closest('.card').dataset.id));
   { const core = act.filter(x => x.s.track !== 'opp'), opp = act.filter(x => x.s.track === 'opp'), high = core.filter(x => x.s.score >= 75).length;
-    $('#sigsum').innerHTML = `<span><b>${core.length}</b> ${esc(t('home.core'))}</span><span>🟢 <b>${high}</b> ${esc(t('tier.high'))}</span><span>🟡 <b>${opp.length}</b> ${esc(t('opp.badge'))}</span><a href="record.html">${esc(t('home.proof'))}</a>`; }
+    $('#sigsum').innerHTML = `<span><b>${core.length}</b> ${esc(t('home.core'))}</span><span>🟢 <b>${high}</b> ${esc(t('tier.high'))}</span>${opp.length ? `<span>🟡 <b>${opp.length}</b> ${esc(t('opp.badge'))}</span>` : ''}<a href="record.html">${esc(t('home.proof'))}</a>`; }
   $('#cards').innerHTML = act.length ? act.map(x => card(x.s, sc.stats)).join('') : (tfSel || dirSel || watchOnly) ? `<div class="empty" style="grid-column:1/-1">${esc(t('set.empty'))}</div>` : noTrade(sc);
   for (const d of $$('#cards details.plan')) if (open.has(d.closest('.card').dataset.id)) d.open = true;
   $('#resolvedBox').hidden = !res.length; $('#resolvedSum').textContent = t('set.resolved', {n: res.length});
@@ -254,10 +254,9 @@ async function direction() {
     }).join('');
   } catch (e) { $('#dirBody').innerHTML = `<tr><td colspan="5" class="mut">${esc(t('dir.fail'))}</td></tr>`; }
 }
-const V3_START = 1797067139000;   // the Bitget breakout system went live (same date as the Track record page)
 async function performance() {
   const [H, bt] = await Promise.all([getHistory(), getBacktest()]);
-  const recs = H ? H.records.filter(r => r.rec >= V3_START && r.status !== 'void') : [];
+  const recs = H ? H.records.filter(r => E.recordGroup(r) !== 'old' && r.status !== 'void') : [];
   const closed = recs.filter(r => r.r != null && !['open', 'tp1'].includes(r.status)), sum = closed.reduce((a, r) => a + r.r, 0);
   const pc = (n, d) => d ? Math.round(100 * n / d) + '%' : '–';
   const liveT = closed.length

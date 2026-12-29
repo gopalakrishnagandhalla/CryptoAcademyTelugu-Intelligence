@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=23">
+<link rel="stylesheet" href="assets/style.css?v=24">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -18,6 +18,7 @@
   <h1 data-i18n="rec.h1">Track record</h1>
   <h2 data-i18n="rec.live.h2" style="margin-top:6px">Live record of published setups</h2>
   <p class="lede">Every validated setup with a score of 60 or more is saved by the server the moment it appears, at the price the server saw, and followed automatically with the published plan: half closed at 1R with the stop moved to entry, the rest at TP2 (3R until 13 December 2026, since then just before the next swing level, 2R to 5R). Nothing is edited or removed. Results are in R after fees, slippage and funding.</p>
+  <div id="tracks"></div>
   <div class="seg" role="group" id="system" aria-label="Strategy version" style="margin-bottom:10px"><button type="button" data-s="v3" aria-pressed="true">New system (Bitget, from 12 Dec 2026)</button><button type="button" data-s="old" aria-pressed="false">Old system</button><button type="button" data-s="all" aria-pressed="false">All</button></div>
   <div class="seg" role="group" id="track" aria-label="Track" style="margin:0 0 10px 8px"><button type="button" data-k="core" aria-pressed="true" data-i18n="trk.core">🟢 Core</button><button type="button" data-k="opp" aria-pressed="false" data-i18n="trk.opp">🟡 Opportunity</button><button type="button" data-k="all" aria-pressed="false" data-i18n="trk.all">Both</button></div>
   <div class="seg" role="group" id="period" style="margin-bottom:14px"><button type="button" data-d="7" aria-pressed="false">7 days</button><button type="button" data-d="30" aria-pressed="true">30 days</button><button type="button" data-d="90" aria-pressed="false">90 days</button><button type="button" data-d="0" aria-pressed="false">All</button></div>
@@ -39,10 +40,10 @@
 </div></section>
 </main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=23"></script>
-<script src="assets/engine.js?v=23"></script>
-<script src="assets/i18n.js?v=23"></script>
-<script src="assets/core.js?v=23"></script>
+<script src="assets/bitget.js?v=24"></script>
+<script src="assets/engine.js?v=24"></script>
+<script src="assets/i18n.js?v=24"></script>
+<script src="assets/core.js?v=24"></script>
 <script>
 {
 const {CFG, TF, TFS, BASE, E, $, $$, esc, fp, fR, cls, dmy, hhmm, getScan, getHistory, getBacktest, btOf, t} = CAT;
@@ -51,7 +52,7 @@ let H = null, days = 30, sys = 'v3', BTD = null, trk = 'core';
 // core and opportunity setups are judged apart; older records have no track and belong to core
 const inTrk = r => trk === 'all' || (trk === 'opp' ? r.track === 'opp' : r.track !== 'opp');
 // switch to Bitget futures + the backtested breakout strategy (commit 4c4a5ac)
-const V3_START = 1797067139000, inSys = r => sys === 'all' || (sys === 'v3' ? r.rec >= V3_START : r.rec < V3_START);
+const inSys = r => sys === 'all' || (sys === 'old') === (E.recordGroup(r) === 'old');
 const pct = x => x == null ? '–' : Math.round(x * 100) + '%';
 const STATUS = {open: 'Open', tp1: 'TP1 hit, running', win: 'TP2 hit', be: 'TP1, rest at entry', loss: 'Stopped', expired: 'Time limit', void: 'Void · not on Bitget'};
 
@@ -59,11 +60,6 @@ function curve(pts, label) {
   if (pts.length < 2) return '';
   const ys = pts.map(p => p[1]), lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), y = v => (95 - (v - lo) / ((hi - lo) || 1) * 90).toFixed(2), x = i => (i / (pts.length - 1) * 100).toFixed(2), last = ys[ys.length - 1];
   return `<div class="eq" aria-label="${esc(label)}"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" x2="100" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)" vector-effect="non-scaling-stroke"/><path d="${ys.map((v, i) => (i ? 'L' : 'M') + x(i) + ' ' + y(v)).join('')}" fill="none" stroke="${last >= 0 ? 'var(--long)' : 'var(--short)'}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><span class="${cls(last)}" style="position:absolute;top:10px;left:14px;right:14px;font-weight:600;font-size:14px"><b class="num">${fR(last)}</b> · ${esc(label)}</span></div>`;
-}
-function metrics(rs) {   // rs: closed records with r
-  let gp = 0, gl = 0, cum = 0, peak = 0, dd = 0, run = 0, worst = 0;
-  for (const r of rs) { if (r.r > 0) gp += r.r; else gl -= r.r; cum += r.r; peak = Math.max(peak, cum); dd = Math.max(dd, peak - cum); run = r.status === 'loss' ? run + 1 : 0; worst = Math.max(worst, run); }
-  return {pf: gl ? gp / gl : null, dd, worst, tot: cum};
 }
 function groupTable(title, rs, key, label) {
   const g = {}; for (const r of rs) (g[key(r)] = g[key(r)] || []).push(r);
@@ -114,17 +110,24 @@ async function verify(id, el) {
   } catch (e) { el.textContent = t('rv.fail'); el.className = 'vres dn'; }
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-verify]'); if (b) { const el = b.parentElement.querySelector('.vres'); verify(b.dataset.verify, el); } });
+/* every track side by side, over its whole life: no tab or period can hide a losing track */
+function renderTracks() {
+  if (!H) { $('#tracks').innerHTML = ''; return; }
+  const row = k => { const m = E.recordStats(H.records.filter(r => E.recordGroup(r) === k)), c = cls(m.tot);
+    return `<tr><td><b>${esc(t('sum.' + k))}</b><br><small class="mut">${esc(t('sum.' + k + '.d'))}</small></td><td class="r num">${m.n}</td><td class="r num">${pct(m.win)}</td><td class="r num ${c}">${fR(m.avg)}</td><td class="r num ${c}"><b>${m.n ? fR(m.tot) : '–'}</b></td><td class="r num ${m.dd ? 'dn' : ''}">${m.n ? (m.dd ? '-' : '') + m.dd.toFixed(2) + 'R' : '–'}</td><td class="r num">${m.open}</td></tr>`; };
+  $('#tracks').innerHTML = `<h3 style="font-size:18px;margin:4px 0 8px">${esc(t('sum.h'))}</h3><div class="scroll"><table class="stack" id="trackSum"><thead><tr><th>${esc(t('sum.track'))}</th>${['rp.closed', 'rp.win', 'rp.avg', 'rp.total', 'sum.dd', 'sum.open'].map(x => `<th class="r">${esc(t(x))}</th>`).join('')}</tr></thead><tbody>${['core', 'opp', 'old'].map(row).join('')}</tbody></table></div><p class="mut" style="font-size:13px;margin:8px 0 18px">${esc(t('sum.note', {time: dmy(H.t)}))}</p>`;
+}
 function renderLive() {
   const el = $('#live');
   if (!CFG.dataUrl) { el.innerHTML = '<div class="empty">The live record starts once the server is set up (see SETUP-GUIDE).</div>'; return; }
   if (!H) { el.innerHTML = '<div class="empty">Could not load the live record right now.</div>'; return; }
   const from = days ? Date.now() - days * 864e5 : 0, recs = H.records.filter(r => r.rec >= from && inSys(r) && inTrk(r)).sort((a, b) => a.rec - b.rec);
   const closed = recs.filter(r => r.r != null && !['open', 'tp1'].includes(r.status)).sort((a, b) => (a.closedAt || a.rec) - (b.closedAt || b.rec));
-  const open = recs.filter(r => r.status === 'open' || r.status === 'tp1'), m = metrics(closed);
+  const open = recs.filter(r => r.status === 'open' || r.status === 'tp1'), m = E.recordStats(recs);
   const full = closed.filter(r => r.rFull != null), fullTot = full.reduce((a, r) => a + r.rFull, 0);
   const pts = []; let c = 0; for (const r of closed) { c += r.r; pts.push([r.closedAt, c]); }
   const v = BTD && (BTD.validOnly || BTD.all);
-  const startNote = sys === 'v3' && !closed.length ? `<div class="nt" style="margin-bottom:16px"><h3>The new system went live on 12 Dec 2026</h3><ul><li>${open.length ? `${open.length} published trade${open.length > 1 ? 's are' : ' is'} still open; results appear here the moment they close.` : 'No trade has been published yet: the rules wait for clean conditions.'}</li>${v && v.n ? `<li>Until then, the walk-forward backtest below is the evidence: ${v.n} trades, ${fR(v.avgR)} per trade after fees and slippage.</li>` : ''}<li>Nothing is edited or removed, losses included.</li></ul><p><a href="#deep">See the backtest ↓</a></p></div>` : '';
+  const startNote = sys === 'v3' && !H.records.some(r => E.recordGroup(r) !== 'old' && r.r != null) ? `<div class="nt" style="margin-bottom:16px"><h3>The new system went live on 12 Dec 2026</h3><ul><li>${open.length ? `${open.length} published trade${open.length > 1 ? 's are' : ' is'} still open; results appear here the moment they close.` : 'No trade has been published yet: the rules wait for clean conditions.'}</li>${v && v.n ? `<li>Until then, the walk-forward backtest below is the evidence: ${v.n} trades, ${fR(v.avgR)} per trade after fees and slippage.</li>` : ''}<li>Nothing is edited or removed, losses included.</li></ul><p><a href="#deep">See the backtest ↓</a></p></div>` : '';
   el.innerHTML = startNote + `<div class="stats">
    <div><span>Published</span><b>${recs.length}</b></div><div><span>Closed</span><b>${closed.length}</b></div>
    <div><span>Win (TP2) · BE · loss</span><b style="font-size:18px">${closed.length ? `${pct(closed.filter(r => r.status === 'win').length / closed.length)} · ${pct(closed.filter(r => r.status === 'be').length / closed.length)} · ${pct(closed.filter(r => r.status === 'loss').length / closed.length)}` : '–'}</b></div>
@@ -168,7 +171,7 @@ for (const b of $$('#track button')) b.onclick = () => { trk = b.dataset.k; for 
 for (const b of $$('#system button')) b.onclick = () => { sys = b.dataset.s; for (const x of $$('#system button')) x.setAttribute('aria-pressed', String(x === b)); renderLive(); };
 for (const b of $$('#period button')) b.onclick = () => { days = +b.dataset.d; for (const x of $$('#period button')) x.setAttribute('aria-pressed', String(x === b)); renderLive(); };
 async function run(force) {
-  [H] = await Promise.all([getHistory(), getBacktest().then(b => { BTD = b; renderDeep(b); })]); await livePrices(); renderLive();
+  [H] = await Promise.all([getHistory(), getBacktest().then(b => { BTD = b; renderDeep(b); })]); await livePrices(); renderTracks(); renderLive();
   setInterval(async () => { if (document.hidden) return; await livePrices(); renderLive(); }, 30000);
   const st = $('#scanStatus'), bar = $('#progBar');
   try { const sc = await getScan((d, n) => { bar.style.width = (100 * d / n) + '%'; st.textContent = `Replaying ${d} of ${n} coins…`; }, force); renderBT(sc); st.textContent = `Based on ${sc.coins} coins, scanned at ${hhmm(sc.t)}.`; }

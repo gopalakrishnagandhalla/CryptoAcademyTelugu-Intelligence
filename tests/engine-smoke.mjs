@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const E = require('../assets/engine.js');
@@ -71,6 +72,20 @@ const universe = E.universe([
   {symbol:'USDCUSDT',count:1000,quoteVolume:100000000,closeTime:Date.now()}
 ]);
 assert.deepEqual(universe.map(x=>x.symbol),['BTCUSDT']);
+// Dollar-pegged tokens never enter the universe: the old RWUSD records lost up to 16R to fees on a tiny stop.
+const cfg = JSON.parse(readFileSync(new URL('../scripts/config.json', import.meta.url)));
+for (const min of [cfg.universe.minQuoteVolumeUsd, cfg.universe.fullMinQuoteVolumeUsd]) assert.deepEqual(E.universe(
+  ['RWUSDUSDT', 'USDGUSDT', 'ETHUSDT'].map(symbol => ({symbol, count: 1000, quoteVolume: 1e9, closeTime: Date.now()})),
+  {minQuoteVolumeUsd: min, excludedSymbols: cfg.universe.excludedSymbols}).map(x => x.symbol), ['ETHUSDT']);
+assert.equal(cfg.opportunity.enabled, false, 'the opportunity track stays off without the owner\'s approval');
+
+// Record groups and statistics: hand-calculated, in closing order, running and void trades not counted as results.
+const T0 = E.V3_START;
+assert.deepEqual([{rec: T0 - 1, track: 'opp'}, {rec: T0}, {rec: T0, track: 'opp'}].map(E.recordGroup), ['old', 'core', 'opp']);
+const rs = E.recordStats([{rec: 1, closedAt: 9, status: 'win', r: 2}, {rec: 2, closedAt: 3, status: 'loss', r: -1}, {rec: 3, closedAt: 4, status: 'loss', r: -1},
+  {rec: 4, closedAt: 2, status: 'be', r: 0.5}, {rec: 5, status: 'open'}, {rec: 6, status: 'tp1'}, {rec: 7, status: 'void'}]);
+assert.deepEqual([rs.n, rs.open, rs.win, rs.tot, rs.dd, rs.worst, rs.pf], [4, 2, 0.5, 0.5, 2, 2, 1.25]);
+assert.equal(E.recordStats([]).win, null);
 const minute=(time,high,low,close,closeAt)=>[time,100,high,low,close,1,closeAt];
 const rec={sym:'BTCUSDT',tf:'15m',dir:1,entry:100,sl:98,R:2,tp1:103,tp2:106,rec:1000,status:'open'};
 const intrabarAmbiguous=E.resolveIntrabarRecord(rec,[minute(60000,106,98,103,119999)],120000);

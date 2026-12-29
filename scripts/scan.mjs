@@ -216,9 +216,9 @@ async function main() {
     const r = recordOf(s); if (!r) continue;
     hist.records.push(r); fresh.push({r, s}); known.add(r.id);
   }
-  /* 🟡 opportunity track: only while the day (India time) has fewer than minDaily published setups, at most
+  /* 🟡 opportunity track (config opportunity.enabled; off since V4, its open trades are still followed below): only while the day (India time) has fewer than minDaily published setups, at most
      maxDaily a day, best score first. Labelled everywhere and kept apart in the record. */
-  {
+  if ((CFG.opportunity || {}).enabled !== false) {
     const O = Object.assign({minDaily: 3, maxDaily: 3}, CFG.opportunity || {});
     const IST = 5.5 * 36e5, dayStart = Math.floor((now + IST) / 864e5) * 864e5 - IST;
     const today = hist.records.filter(r => r.rec >= dayStart), oppToday = today.filter(r => r.track === 'opp').length;
