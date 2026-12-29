@@ -44,6 +44,7 @@ const rrOf = s => s.tpR > 0 ? +s.tpR : +(Math.abs(s.tp2 - s.entry) / Math.abs(s.
 const cls = x => x > 0 ? 'up' : x < 0 ? 'dn' : 'mut';
 const fusd = x => x == null || !isFinite(x) ? '–' : '$' + new Intl.NumberFormat('en-US', {notation: 'compact', maximumFractionDigits: 1}).format(x);
 const money = x => x == null || !isFinite(x) ? '–' : (x < 0 ? '-$' : '$') + Math.abs(x).toLocaleString('en-US', {maximumFractionDigits: Math.abs(x) >= 100 ? 0 : 2, minimumFractionDigits: Math.abs(x) >= 100 ? 0 : 2});
+const coinUrl = sym => 'coin.html?symbol=' + encodeURIComponent(String(sym).replace(/USDT$/, ''));
 const ago = ms => { const h = ms / 36e5; return h < 1 ? Math.round(h * 60) + 'm' : h < 48 ? Math.round(h) + 'h' : Math.round(h / 24) + 'd'; };
 const hhmm = t => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
 const dmy = t => new Date(t).toLocaleDateString([], {day: 'numeric', month: 'short'}) + ' ' + hhmm(t);
@@ -208,6 +209,14 @@ async function getScan(onProg, force, onStale) {
 }
 async function getHistory() { if (!CFG.dataUrl) return null; try { return await dataJSON('history.json', 10 * 60000); } catch (e) { return null; } }
 const btOf = (stats, tf, type) => { const b = stats[tf + '|' + type]; return b && b.w + b.l ? {wr: b.w / (b.w + b.l), n: b.w + b.l, avg: b.n ? b.net / b.n : 0, b} : null; };
+
+/* what the scanners found in one reading (assets/scanners.js tfScan), as short tags */
+function scanTags(r) {
+  const tag = (k, x) => `<span class="${x.d > 0 ? 'up' : 'dn'}">${esc(t('sc.k.' + k + x.d, {l: x.l != null ? fp(x.l) : ''}))}</span>`, out = [];
+  for (const k of ['bo', 'sw', 'dv', 'x']) if (r[k]) out.push(tag(k, r[k]));
+  if (r.vx >= 3) out.push(`<span class="${r.up > 0 ? 'up' : 'dn'}">${esc(t('sc.k.vol', {x: r.vx}))}</span>`);
+  return out.join(' · ');
+}
 
 /* ---------- risk ---------- */
 /* conservative starting limits (research defaults, not proven optimal); a visitor's saved settings win */
@@ -462,5 +471,5 @@ function boot(active) {
 
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document, {childList: true, subtree: true});
 
-window.CAT = {TOOLS, tierOf, tierStats, breakdownHTML, TIERS, moodHTML, focusHTML, oiReading, paperWhy: () => paperWhy, CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, cgGlobal, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
+window.CAT = {coinUrl, scanTags, dataJSON, TOOLS, tierOf, tierStats, breakdownHTML, TIERS, moodHTML, focusHTML, oiReading, paperWhy: () => paperWhy, CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, cgGlobal, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
 })();

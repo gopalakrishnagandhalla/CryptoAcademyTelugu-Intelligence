@@ -61,6 +61,7 @@
 <script src="assets/bitget.js?v=24"></script>
 <script src="assets/engine.js?v=24"></script>
 <script src="assets/analysis.js?v=24"></script>
+<script src="assets/chart.js?v=24"></script>
 <script src="assets/i18n.js?v=24"></script>
 <script src="assets/core.js?v=24"></script>
 <script>
@@ -153,27 +154,12 @@ async function loadMatrix() {
 }
 
 /* ---------- structure + liquidity chart and tables ---------- */
-function chart(an) {
-  const d = an.d, N = Math.min(120, d.n), i0 = d.n - N, W = 1000, H = 360, padR = 70;
-  let lo = Infinity, hi = -Infinity; for (let i = i0; i < d.n; i++) { lo = Math.min(lo, d.l[i]); hi = Math.max(hi, d.h[i]); }
-  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
-  const y = v => ((hi - v) / (hi - lo) * H).toFixed(1), cw = (W - padR) / N, x = i => ((i - i0) * cw + cw / 2).toFixed(1), inView = v => v >= lo && v <= hi;
-  let g = '';
-  for (const z of an.fvgs) if (z.i >= i0) g += `<rect x="${x(z.i)}" y="${y(z.top)}" width="${(W - padR - x(z.i)).toFixed(1)}" height="${Math.max(1, y(z.bottom) - y(z.top)).toFixed(1)}" fill="${z.dir > 0 ? 'var(--long)' : 'var(--short)'}" opacity=".12"/>`;
-  for (const z of an.orderBlocks) if (z.i >= i0) g += `<rect x="${x(z.i)}" y="${y(z.top)}" width="${(W - padR - x(z.i)).toFixed(1)}" height="${Math.max(1, y(z.bottom) - y(z.top)).toFixed(1)}" fill="none" stroke="${z.dir > 0 ? 'var(--long)' : 'var(--short)'}" stroke-dasharray="3 3" opacity=".7"/>`;
-  for (const l of an.liquidity) if (inView(l.price)) g += `<line x1="0" x2="${W - padR}" y1="${y(l.price)}" y2="${y(l.price)}" stroke="var(--warn)" stroke-dasharray="6 5" opacity=".55"/><text x="${W - padR + 4}" y="${+y(l.price) + 4}" class="lbl">${esc(l.kind.replace('Previous ', 'P').replace(' high', 'H').replace(' low', 'L').replace('Equal highs', 'EQH').replace('Equal lows', 'EQL').replace('day', 'D').replace('week', 'W'))}</text>`;
-  for (let i = i0; i < d.n; i++) { const up = d.c[i] >= d.o[i], c = up ? 'var(--long)' : 'var(--short)'; g += `<line x1="${x(i)}" x2="${x(i)}" y1="${y(d.h[i])}" y2="${y(d.l[i])}" stroke="${c}"/><rect x="${(+x(i) - cw * 0.32).toFixed(1)}" y="${y(Math.max(d.o[i], d.c[i]))}" width="${(cw * 0.64).toFixed(1)}" height="${Math.max(1, y(Math.min(d.o[i], d.c[i])) - y(Math.max(d.o[i], d.c[i]))).toFixed(1)}" fill="${c}"/>`; }
-  for (const e of an.structure.events) if (e.i >= i0) { const xs = Math.max(i0, e.swingIndex); g += `<line x1="${x(xs)}" x2="${x(e.i)}" y1="${y(e.level)}" y2="${y(e.level)}" stroke="var(--acc)"/><text x="${((+x(xs) + +x(e.i)) / 2).toFixed(1)}" y="${+y(e.level) + (e.dir > 0 ? -5 : 13)}" class="lbl acc" text-anchor="middle">${e.type}</text>`; }
-  for (const s of an.structure.swings) if (s.i >= i0 && s.label.length === 2) g += `<text x="${x(s.i)}" y="${s.type === 'H' ? +y(s.price) - 6 : +y(s.price) + 14}" class="lbl" text-anchor="middle">${s.label}</text>`;
-  g += `<line x1="0" x2="${W - padR}" y1="${y(an.price)}" y2="${y(an.price)}" stroke="var(--ink2)" stroke-width=".6"/><text x="${W - padR + 4}" y="${+y(an.price) + 4}" class="lbl ink">${fp(an.price)}</text>`;
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(coin.replace(/USDT$/, '') + ' ' + TFL[slTf])}">${g}</svg>`;
-}
 async function loadSL() {
   $('#slChart').innerHTML = `<div class="mut" style="padding:30px">…</div>`;
   try {
     const [rows, daily, weekly] = await Promise.all([candles(coin, slTf), candles(coin, '1d'), candles(coin, '1w')]);
     const an = A.analyze(rows, {k: slK, daily, weekly});
-    $('#slChart').innerHTML = chart(an);
+    window.CATChart.draw($('#slChart'), an, {fp, esc, label: coin.replace(/USDT$/, '') + ' ' + TFL[slTf]});
     const ago2 = ts => ago(Date.now() - ts);
     const ev = an.structure.events.slice(-6).reverse();
     $('#slEvents tbody').innerHTML = ev.length ? ev.map(e => `<tr><td><b class="${e.dir > 0 ? 'up' : 'dn'}">${e.type} ${e.dir > 0 ? '↑' : '↓'}</b></td><td class="r num">${fp(e.level)}</td><td class="r mut">${dmy(e.t)}</td></tr>`).join('') : `<tr><td class="mut">${esc(t('mk.none'))}</td></tr>`;

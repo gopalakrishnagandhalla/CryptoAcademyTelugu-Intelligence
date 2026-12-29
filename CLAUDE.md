@@ -18,7 +18,7 @@ force-pushes JSON to the `data` branch. Read AUDIT.md, IMPROVEMENT-PLAN.md and D
 ## V4 status
 Done: `assets/scanners.js` (breakouts, sweeps, RSI divergence, volume spikes, 50/200 cross, trend-flip level,
 support/resistance, scenario, liquidation estimate, calculator formulas) and `tests/scanners.mjs`.
-It is not used by any page or by the scan yet.
+The scan publishes its readings in `scanners.json`; `coin.html` uses it in the browser.
 
 To do, in this order:
 1. **Signals.** DONE 30 Dec 2026. Opportunity track off; `E.recordGroup` / `E.recordStats` are the one formula for
@@ -26,9 +26,8 @@ To do, in this order:
 2. **Scan output.** DONE. `scanners.json` on the `data` branch: `coins[SYM]["1h"|"4h"|"1d"]` = `tfScan` reading with its
    own close time `ct`, plus `p`, `chg`, `vol`. 1H of the top 100 (any volume above the full-scan floor) is refreshed once
    per hourly close; all coins after each 4H close. `X.mergeReadings` carries older readings and drops stale ones.
-3. **`coin.html?symbol=BTC`.** Price, funding, OI, 1H/4H/1D table (trend, flip level, RSI), structure chart,
-   levels, scenario labelled "analysis, not a signal", and the coin's published signals including losses.
-   Move the chart function out of `market.html` into a shared file.
+3. **`coin.html?symbol=BTC`.** DONE. The chart is `assets/chart.js` (`CATChart.draw`, also used by `market.html`);
+   `CAT.coinUrl(sym)` links to the page, `CAT.scanTags(reading)` prints scanner findings.
 4. **`scanners.html`.** RSI heatmap (top 100) and one tab per scanner, each with its rule written on the page.
 5. **Liquidation estimate.** Store hourly OI for 30 days for about 12 major coins (new file on the `data` branch,
    seeded from `market-hist.json`, which keeps 26 hours), publish `liqMap`, label it "Estimate, not real orders".

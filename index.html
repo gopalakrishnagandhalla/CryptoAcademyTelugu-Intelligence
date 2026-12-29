@@ -169,7 +169,7 @@ function card(s, stats) {
   const when = s.age === 0 ? t('c.lastcandle') : s.age === 1 ? t('c.ago1') : t('c.agon', {n: s.age});
   const mkt = S.scan.market === 'futures' ? t('set.market.futures') : t('set.market.spot');
   return `<article class="card" data-id="${esc(s.id)}">
-  <div class="hd"><button type="button" class="star" data-star="${esc(s.sym)}" aria-pressed="${starred}" title="${esc(t(starred ? 'c.unstar' : 'c.star'))}">★</button><span class="sym">${esc(base)}</span><span class="q">/USDT</span><span class="tag ${s.dir > 0 ? 'l' : 's'}">${t(s.dir > 0 ? 'c.long' : 'c.short')}</span><span class="tf">${TF[s.tf].label}</span><span class="${st[0]}">${t(st[1])}</span>
+  <div class="hd"><button type="button" class="star" data-star="${esc(s.sym)}" aria-pressed="${starred}" title="${esc(t(starred ? 'c.unstar' : 'c.star'))}">★</button><a class="sym" href="${CAT.coinUrl(s.sym)}">${esc(base)}</a><span class="q">/USDT</span><span class="tag ${s.dir > 0 ? 'l' : 's'}">${t(s.dir > 0 ? 'c.long' : 'c.short')}</span><span class="tf">${TF[s.tf].label}</span><span class="${st[0]}">${t(st[1])}</span>
    <div class="sc tier-${CAT.tierOf(s.score).k}" title="${esc(t('tier.' + CAT.tierOf(s.score).k) + ' · ' + t('c.scoreNote'))}"><b>${s.score}</b><small>${CAT.tierOf(s.score).icon} ${t('c.score')}</small></div></div>
   <div class="ty">${esc(s.type)} <span>· ${esc(when)}</span> ${badge}</div>
   ${s.track === 'opp' ? `<p class="oppw">${esc(t('opp.warn.' + (s.oppRule || '1h-strict')))}</p>` : ''}
