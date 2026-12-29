@@ -38,5 +38,5 @@ To do, in this order:
 7. **Navigation and checks.** DONE. Scanners is in the top menu, Coin analysis and Calculators are under Tools.
    `tests/site.mjs` checks text keys, sitemap, `sw.js` and `?v=` on every page, so a new page must be added to all of them.
 8. **Page check.** DONE: 12 pages, 1280px and 375px, both languages, no overflow or script errors. Still English only in
-   Telugu mode: `risk.html` (about 70 texts, including tax) and `journal.html` (about 55). Waiting for the owner's "go live".
+   Telugu mode: `risk.html` (about 70 texts, including tax) and `journal.html` (about 55). V4 went live on 2026-12-30.
 Later, needs the owner's keys and cost approval: Telugu AI explanations and a Telegram question bot.
