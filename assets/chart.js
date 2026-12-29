@@ -20,7 +20,21 @@ function structure(an, o) {
   g += `<line x1="0" x2="${W - padR}" y1="${y(an.price)}" y2="${y(an.price)}" stroke="var(--ink2)" stroke-width=".6"/><text x="${W - padR + 4}" y="${+y(an.price) + 4}" class="lbl ink">${fp(an.price)}</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(o.label || '')}">${g}</svg>`;
 }
+/* estimated liquidation levels (CATScan.liqMap rows [price, side, strength 0-100]) as bars at their price.
+   side 1: longs, below the price · side -1: shorts, above it */
+function liqBars(rows, price, o) {
+  const {fp, esc} = o, W = Math.max(280, Math.round(o.W || 1000)), H = Math.round(o.H || 360), padR = 70;
+  const live = rows.filter(r => (r[0] - price) * r[1] < 0), ps = live.map(r => r[0]).concat(price); let lo = Math.min(...ps), hi = Math.max(...ps);
+  const pad = (hi - lo || price * 0.01) * 0.05; lo -= pad; hi += pad;
+  const y = v => (hi - v) / (hi - lo) * H, step = price * window.CATScan.LIQ.bucketPct / 100, bh = Math.max(1.5, step / (hi - lo) * H - 1);
+  let g = live.map(([p, side, q]) => `<rect x="0" y="${(y(p) - bh / 2).toFixed(1)}" width="${(q / 100 * (W - padR - 10)).toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${side > 0 ? 'var(--long)' : 'var(--short)'}" opacity="${(0.3 + q / 100 * 0.6).toFixed(2)}"><title>${fp(p)} · ${q}</title></rect>`).join('');
+  for (let k = 0; k <= 6; k++) { const v = lo + (hi - lo) * (k + 0.5) / 7; if (Math.abs(y(v) - y(price)) > 14) g += `<text x="${W - padR + 4}" y="${(y(v) + 4).toFixed(1)}" class="lbl">${fp(v)}</text>`; }
+  g += `<line x1="0" x2="${W - padR}" y1="${y(price).toFixed(1)}" y2="${y(price).toFixed(1)}" stroke="var(--ink)" stroke-dasharray="5 4"/><text x="${W - padR + 4}" y="${(y(price) + 4).toFixed(1)}" class="lbl acc">${fp(price)}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(o.label || '')}">${g}</svg>`;
+}
 /* draw into a .chartbox element at its real size (the height comes from the stylesheet) */
-const draw = (el, an, o) => { el.innerHTML = structure(an, Object.assign({W: el.clientWidth, H: window.innerWidth <= 700 ? 260 : 360}, o)); };
-return {structure, draw};
+const size = el => ({W: el.clientWidth, H: window.innerWidth <= 700 ? 260 : 360});
+const draw = (el, an, o) => { el.innerHTML = structure(an, Object.assign(size(el), o)); };
+const drawLiq = (el, rows, price, o) => { el.innerHTML = liqBars(rows, price, Object.assign(size(el), o)); };
+return {structure, liqBars, draw, drawLiq};
 })();

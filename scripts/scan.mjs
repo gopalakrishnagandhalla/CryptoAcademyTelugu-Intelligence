@@ -201,6 +201,23 @@ async function main() {
     const x = tickBy.get(sym); c.p = x ? +x.lastPrice : null; c.chg = x ? +(+x.priceChangePercent).toFixed(2) : null; c.vol = x ? Math.round(+x.quoteVolume) : null;
   }
   log(`scanners: ${Object.keys(merged).length} coins`);
+  /* estimated liquidation levels for the large coins in config.json (a model from open interest, see assets/scanners.js).
+     The current open interest is stored on every run, one sample per hour, for 30 days; the levels are worked out
+     again after every hourly close. The first run starts from the 26 hours in market-hist.json. */
+  const prevOi = readJSON(join(PREV, 'oi-hist.json'), null), prevLiq = readJSON(join(PREV, 'liqmap.json'), null), oiHist = {t: now, syms: {}}, liq = {t: now, coins: {}};
+  await E.pool((CFG.liquidationMap || {}).coins || [], 4, async sym => {
+    const x = tickBy.get(sym), at = x && +x.closeTime || now;
+    const list = prevOi?.syms?.[sym] || (mh.syms[sym] || []).filter(s => s[1] > 0 && s[3] > 0).reduce((a, s) => X.addOi(a, s[0], s[1] / s[3]), []);
+    const oi = oiHist.syms[sym] = X.addOi(list, at, x ? +x.openInterest : null), old = prevLiq?.coins?.[sym];
+    if (old) liq.coins[sym] = old;
+    if (!x || (old && old.hourAt >= hourClose)) return;
+    try {
+      const hrs = X.closed(X.load(await get(`${E.PATHS.futures.kl}?symbol=${sym}&interval=1h&limit=${X.LIQ.days * 24 + 1}`), 36e5), now), m = X.liqMap(hrs, oi, +x.lastPrice, now);
+      if (m) liq.coins[sym] = Object.assign({at: now, hourAt: hourClose, price: +x.lastPrice}, m);
+    } catch (e) { log('liquidation estimate failed for', sym, e.message); }
+  });
+  liq.coins = Object.fromEntries(((CFG.liquidationMap || {}).coins || []).filter(s => liq.coins[s]).map(s => [s, liq.coins[s]]));
+  log(`liquidation estimate: ${Object.keys(liq.coins).length} coins`);
   /* Market Mood (deterministic, every factor shown on the site):
      BTC 1D trend ±2 · BTC 4H trend ±1 · breadth (60%+ of coins up +1, 40% or less −1) ·
      open interest of the 40 largest markets vs BTC's 24h move (OI up 3%+ with BTC up +1, with BTC down −1) ·
@@ -312,6 +329,8 @@ async function main() {
   hist.t = now; writeFileSync(join(OUT, 'history.json'), JSON.stringify(hist));
   writeFileSync(join(OUT, 'market-hist.json'), JSON.stringify(mh));
   writeFileSync(join(OUT, 'scanners.json'), JSON.stringify({t: now, hourAt, source: 'Bitget USDT-M futures, closed candles', coins: merged}));
+  writeFileSync(join(OUT, 'oi-hist.json'), JSON.stringify(oiHist));
+  writeFileSync(join(OUT, 'liqmap.json'), JSON.stringify(liq));
   if (existsSync(join(PREV, 'backtest.json'))) copyFileSync(join(PREV, 'backtest.json'), join(OUT, 'backtest.json'));
   log('done');
 }

@@ -44,6 +44,13 @@ test('liquidation estimate: only OI rises add positions, touched levels disappea
   const hit = X.liqMap(mk([99.9, 99.9, 95]), [[H(0), 100], [H(1), 200], [H(2), 200]], 100);
   assert.ok(!hit.rows.some(r => r[1] === 1 && r[0] > 95.5), 'long levels above the low were cleared');
 });
+test('open-interest history: one sample per hour (the latest), 30 days, nothing invented when the source fails', () => {
+  const H = 36e5, d = 40 * 864e5;
+  let l = X.addOi([], d, 10); l = X.addOi(l, d + 5 * 6e4, 11); l = X.addOi(l, d + H, 12);
+  assert.deepEqual(l, [[d + 5 * 6e4, 11], [d + H, 12]]);
+  assert.deepEqual(X.addOi(l, d + H + 1, null), l); assert.deepEqual(X.addOi(l, d + 5 * H, 0), l);
+  assert.deepEqual(X.addOi([[d - 31 * 864e5, 5], ...l], d + 2 * H, 13).map(x => x[1]), [11, 12, 13]);
+});
 test('carried readings: the newer one wins, each keeps its own time, stale and delisted ones are dropped', () => {
   const H = 36e5, now = 100 * H, r = (h, p) => ({ct: now - h * H, p});
   const m = X.mergeReadings({A: {'1h': r(3, 1), '4h': r(5, 1)}, B: {'1h': r(7, 1), '4h': r(11, 1)}, C: {'1h': r(1, 1)}, D: {'1h': r(1, 9)}},

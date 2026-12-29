@@ -210,6 +210,15 @@ function liqMap(hours, oi, price, now = Date.now()) {
     rows: [...B].sort((a, b) => a[0] - b[0]).map(([k, q]) => [sig6(price + k * step), k < 0 ? 1 : -1, max ? Math.round(q / max * 100) : 0]).filter(r => r[2] > 0)};
 }
 
+/* hourly open-interest history of one coin, [[time, coins], ...] oldest first. One sample per hour: a later sample of
+   the same hour replaces the earlier one, so it covers that hour's change. Samples older than LIQ.days are dropped. */
+function addOi(list, t, coins) {
+  const H = 36e5, h = x => Math.floor(x / H), out = (list || []).filter(x => x[0] >= t - LIQ.days * 864e5 && h(x[0]) < h(t));
+  if (coins > 0) out.push([t, sig6(coins)]);
+  else { const same = (list || []).filter(x => h(x[0]) === h(t)); out.push(...same); }
+  return out;
+}
+
 /* ---------- calculator formulas ---------- */
 /* isolated margin, no added margin: the price where margin + loss equals the maintenance margin */
 function liqPrice(entry, lev, dir, mmr = LIQ.mmr) { return dir > 0 ? entry * (1 - 1 / lev) / (1 - mmr) : entry * (1 + 1 / lev) / (1 + mmr); }
@@ -227,5 +236,5 @@ function riskReward(entry, stop, targets, feePct) {
   return {dir, rs, gross, costR, net, breakEven: net > 0 ? loss / (loss + net) : null};
 }
 
-return {P, LIQ, LIMITS, closed, load, flipLevel, flipDist, breakout, sweep, divergence, cross, tfScan, mergeReadings, lastClose, levels, scenario, liqMap, liqPrice, pnl, riskReward};
+return {P, LIQ, LIMITS, closed, load, flipLevel, flipDist, breakout, sweep, divergence, cross, tfScan, mergeReadings, lastClose, levels, scenario, liqMap, addOi, liqPrice, pnl, riskReward};
 });

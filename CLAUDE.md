@@ -30,8 +30,9 @@ To do, in this order:
    `CAT.coinUrl(sym)` links to the page, `CAT.scanTags(reading)` prints scanner findings.
 4. **`scanners.html`.** DONE. Reads `scanners.json`, so it shows "unavailable" until the V4 scan runs from `main`.
    Rule texts take their numbers from `X.P`; `#bo`, `#sw`, `#dv`, `#vol`, `#x`, `#fl` open a tab.
-5. **Liquidation estimate.** Store hourly OI for 30 days for about 12 major coins (new file on the `data` branch,
-   seeded from `market-hist.json`, which keeps 26 hours), publish `liqMap`, label it "Estimate, not real orders".
+5. **Liquidation estimate.** DONE. `data` branch: `oi-hist.json` (one OI sample per hour in coins, 30 days, seeded from
+   `market-hist.json`) and `liqmap.json` (levels, worked out again after every hourly close). Coins: `liquidationMap` in
+   `scripts/config.json`. Shown on `coin.html`.
 6. **`calculators.html`.** Position size (`sizePosition`), liquidation price, risk/reward, futures PnL.
 7. Add new pages to the navigation, `sitemap.xml`, `sw.js` and the checks in `.github/workflows/quality.yml`.
    `risk.html` still says coins must be listed on several exchanges; V3.5 removed that rule.

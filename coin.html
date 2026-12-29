@@ -39,6 +39,9 @@
    <section class="pnl"><h2 data-i18n="co.lv.h">Support and resistance</h2><p class="mut" data-i18n="co.lv.p"></p><table id="lv"><tbody></tbody></table></section>
   </div>
 
+  <section class="pnl" style="margin-top:18px"><h2 data-i18n="lq.h">Estimated liquidation levels</h2><p><span class="pill wn" data-i18n="lq.badge">Estimate, not real orders</span></p>
+   <p class="mut" id="lqP"></p><div id="lq"><div class="mut">…</div></div></section>
+
   <section class="pnl" style="margin-top:18px"><h2 data-i18n="co.sg.h">Published signals on this coin</h2><div id="sigs"><div class="mut">…</div></div></section>
   </div>
 </div></section></main>
@@ -123,6 +126,22 @@ function paintChart() {
   $('#scen').innerHTML = `<ul class="method">${out.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
 }
 
+/* estimated liquidation levels, worked out by the server for the large coins only */
+let LQ = null;
+async function liquidations() { try { LQ = await CAT.dataJSON('liqmap.json', 10 * 60000); } catch (e) { LQ = LQ || false; } paintLiq(); }
+function paintLiq() {
+  if (LQ === null) return;
+  const el = $('#lq'), L = X.LIQ, m = LQ && LQ.coins[SYM], price = TICK ? +TICK.lastPrice : m && m.price;
+  $('#lqP').textContent = t('lq.p', {tiers: L.tiers.map(([x, w]) => `${x}x ${Math.round(w * 100)}%`).join(', '), mmr: L.mmr * 100, range: L.rangePct});
+  const chips = LQ ? `<p class="mut" style="font-size:13.5px;margin:12px 0 0">${esc(t('lq.coins'))} ${Object.keys(LQ.coins).map(s => s === SYM ? `<b>${esc(base)}</b>` : `<a href="${CAT.coinUrl(s)}">${esc(s.replace(/USDT$/, ''))}</a>`).join(' · ')}</p>` : '';
+  if (!m) { el.innerHTML = `<div class="mut">${esc(t(LQ ? 'lq.only' : 'mk.unavail'))}</div>${chips}`; return; }
+  const live = m.rows.filter(r => (r[0] - price) * r[1] < 0);
+  const top = side => live.filter(r => r[1] === side).sort((a, b) => b[2] - a[2]).slice(0, 3).map(r => `<tr><td class="num">${fp(r[0])}</td><td class="r num">${fpct((r[0] / price - 1) * 100)}</td><td class="r num">${r[2]}</td></tr>`).join('') || `<tr><td class="mut">${esc(t('mk.none'))}</td></tr>`;
+  const tbl = (side, k, c) => `<div><h3 class="ph ${c}">${esc(t(k))}</h3><table><thead><tr><th>${esc(t('co.price'))}</th><th class="r">${esc(t('co.t.dist'))}</th><th class="r">${esc(t('lq.str'))}</th></tr></thead><tbody>${top(side)}</tbody></table></div>`;
+  el.innerHTML = (live.length ? `<div class="chartbox" id="lqC"></div>` : `<div class="mut">${esc(t('mk.none'))}</div>`) + `<div class="earn" style="margin-top:12px">${tbl(-1, 'lq.shorts', 'dn')}${tbl(1, 'lq.longs', 'up')}</div><p class="mut src">${esc(t('lq.src', {d: m.days, n: m.samples, time: dmy(m.at)}))}</p>${chips}`;
+  if (live.length) window.CATChart.drawLiq($('#lqC'), live, price, {fp, esc, label: base + ' ' + t('lq.h')});
+}
+
 /* every published trade on this coin, all tracks, losses included */
 async function signals() {
   const H = await getHistory(), el = $('#sigs');
@@ -139,9 +158,9 @@ async function run() {
   let ok = true; try { ok = await ticker(); } catch (e) {}
   if (!ok) return;
   paintTop(); paintTf();
-  await Promise.all([serverRow().then(paintTop), loadCandles(), signals()]);
+  await Promise.all([serverRow().then(paintTop), loadCandles(), signals(), liquidations()]);
   setInterval(async () => { if (document.hidden) return; try { await ticker(); paintTop(); paintTf(); } catch (e) {} }, 30000);
-  setInterval(async () => { if (document.hidden) return; await Promise.all([serverRow().then(paintTop), loadCandles(), signals()]); }, CFG.rescanMin * 60000);
+  setInterval(async () => { if (document.hidden) return; await Promise.all([serverRow().then(paintTop), loadCandles(), signals(), liquidations()]); }, CFG.rescanMin * 60000);
 }
 run();
 }
