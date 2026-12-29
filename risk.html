@@ -9,90 +9,91 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=24">
+<link rel="stylesheet" href="assets/style.css?v=25">
 </head>
 <body>
 <header class="top" id="top"></header>
 <main>
 <section class="band"><div class="wrap">
   <h1 data-i18n="risk.h1">Position size calculator</h1>
-  <p class="lede">Decide how much you can lose first, then let the stop distance decide the size. Fees and slippage are counted inside your risk. Enter any trade below with its final target in R; live setups show their own target (2R to 5R). Liquidation price, risk / reward and PnL are on the <a href="calculators.html">Calculators</a> page.</p>
+  <p class="lede" data-i18n="rk.lede">Decide how much you can lose first, then let the stop distance decide the size. Fees and slippage are counted inside your risk. Enter any trade below with its final target in R; live setups show their own target (2R to 5R).</p>
+  <p class="mut"><span data-i18n="rk.more">Liquidation price, risk / reward and futures PnL:</span> <a href="calculators.html" data-i18n="cx.h1">Calculators</a></p>
   <div class="calc">
     <form id="cf" autocomplete="off">
-      <div><label for="cAcct">Account size (USDT)</label><input id="cAcct" type="number" min="10" step="10" inputmode="decimal"></div>
-      <div><label for="cPct">Risk per trade (%)</label><input id="cPct" type="number" min="0.1" max="5" step="0.1" inputmode="decimal"></div>
-      <div><label for="cEntry">Entry price</label><input id="cEntry" type="number" step="any" inputmode="decimal" value="100"></div>
-      <div><label for="cSl">Stop loss price</label><input id="cSl" type="number" step="any" inputmode="decimal" value="97"></div>
-      <div><label for="cLev">Max leverage</label><input id="cLev" type="number" min="1" max="20" step="1" inputmode="numeric"></div>
-      <div><label for="cTgt">Final target (R)</label><input id="cTgt" type="number" min="1" max="10" step="0.1" inputmode="decimal" value="3"></div>
-      <div><label for="cFee">Fee + slippage per side (%)</label><input id="cFee" type="number" min="0" max="1" step="0.01" inputmode="decimal" value="0.1"></div>
+      <div><label for="cAcct" data-i18n="rk.l.acct">Account size (USDT)</label><input id="cAcct" type="number" min="10" step="10" inputmode="decimal"></div>
+      <div><label for="cPct" data-i18n="cx.l.pct">Risk per trade (%)</label><input id="cPct" type="number" min="0.1" max="5" step="0.1" inputmode="decimal"></div>
+      <div><label for="cEntry" data-i18n="cx.l.entry">Entry price</label><input id="cEntry" type="number" step="any" inputmode="decimal" value="100"></div>
+      <div><label for="cSl" data-i18n="rk.l.sl">Stop loss price</label><input id="cSl" type="number" step="any" inputmode="decimal" value="97"></div>
+      <div><label for="cLev" data-i18n="rk.l.lev">Max leverage</label><input id="cLev" type="number" min="1" max="20" step="1" inputmode="numeric"></div>
+      <div><label for="cTgt" data-i18n="cx.l.tgt">Final target (R)</label><input id="cTgt" type="number" min="1" max="10" step="0.1" inputmode="decimal" value="3"></div>
+      <div><label for="cFee" data-i18n="cx.l.fee">Fee + slippage per side (%)</label><input id="cFee" type="number" min="0" max="1" step="0.01" inputmode="decimal" value="0.1"></div>
     </form>
     <div class="out" id="cOut" aria-live="polite"></div>
   </div>
-  <h2 style="margin-top:26px">Risk : reward comparison</h2>
-  <p class="lede">The same trade with different final targets, half closed at 1R in every row. A farther target pays more when it is reached, but fewer trades reach it: the break-even column shows how often the full target has to be hit, if every other trade is a full stop.</p>
-  <div class="scroll"><table id="rrTable"><thead><tr><th>Final target</th><th class="r">Target price</th><th class="r">All at target</th><th class="r">Half at 1R, rest at target</th><th class="r">Break-even hit rate</th></tr></thead><tbody></tbody></table></div>
+  <h2 style="margin-top:26px" data-i18n="rk.rr.h">Risk : reward comparison</h2>
+  <p class="lede" data-i18n="rk.rr.p">The same trade with different final targets, half closed at 1R in every row. A farther target pays more when it is reached, but fewer trades reach it: the break-even column shows how often the full target has to be hit, if every other trade is a full stop.</p>
+  <div class="scroll"><table id="rrTable"><thead><tr><th data-i18n="rk.t.tgt">Final target</th><th class="r" data-i18n="cx.tp2">Target price</th><th class="r" data-i18n="cx.allat">All at target</th><th class="r" data-i18n="cx.plan">Half at 1R, rest at target</th><th class="r" data-i18n="rk.t.be">Break-even hit rate</th></tr></thead><tbody></tbody></table></div>
 </div></section>
 
 <section class="band" style="background:var(--panel);border-block:1px solid var(--line)"><div class="wrap">
-  <h1>Risk rules for every trade</h1>
-  <p class="lede">A trade that pays 3× its risk only needs to win 1 time in 4 to break even; one that pays 2×, 1 time in 3. These rules keep you alive long enough for that edge to show.</p>
+  <h1 data-i18n="rk.h.rules">Risk rules for every trade</h1>
+  <p class="lede" data-i18n="rk.p.rules">A trade that pays 3× its risk only needs to win 1 time in 4 to break even; one that pays 2×, 1 time in 3. These rules keep you alive long enough for that edge to show.</p>
   <div class="rules">
-    <div><h3>Risk 1% per trade</h3><p>Never more than 2%. At 1%, ten losses in a row still leave 90% of your account. At 5%, the same streak leaves 60%.</p></div>
-    <div><h3>Stop first, then size</h3><p>Pick the stop from the chart, then compute the size from the calculator. Never pick a size and then squeeze the stop to fit it.</p></div>
-    <div><h3>Only take 2R of room or more</h3><p>If price has already run away from the entry, or the next swing level is less than 2× the risk away, skip the trade or wait for a retest.</p></div>
-    <div><h3>Real stop orders</h3><p>Place the stop as an order on the exchange the moment you enter. Never move it further away. Moving it to entry after 1R is fine.</p></div>
-    <div><h3>Max 3 open trades</h3><p>Crypto coins move together. Three longs on three altcoins is close to one big bet on the market.</p></div>
-    <div><h3>Daily and weekly stop</h3><p>Stop trading for the day after losing 3R, and for the week after 6R. Most blow-ups come from revenge trading after a loss.</p></div>
-    <div><h3>Low leverage, isolated margin</h3><p>Leverage only reduces the margin you lock up. It must never increase your risk. Keep the stop far inside the liquidation price.</p></div>
-    <div><h3>No averaging down</h3><p>Adding to a losing trade turns a planned 1R loss into a large unplanned one.</p></div>
-    <div><h3>Keep a journal</h3><p>Write the setup, entry, stop, result in R and one line on what you felt. After 30 trades you will know which setups suit you.</p></div>
+    <div><h3 data-i18n="rk.r1.h">Risk 1% per trade</h3><p data-i18n="rk.r1.p">Never more than 2%. At 1%, ten losses in a row still leave 90% of your account. At 5%, the same streak leaves 60%.</p></div>
+    <div><h3 data-i18n="rk.r2.h">Stop first, then size</h3><p data-i18n="rk.r2.p">Pick the stop from the chart, then compute the size from the calculator. Never pick a size and then squeeze the stop to fit it.</p></div>
+    <div><h3 data-i18n="rk.r3.h">Only take 2R of room or more</h3><p data-i18n="rk.r3.p">If price has already run away from the entry, or the next swing level is less than 2× the risk away, skip the trade or wait for a retest.</p></div>
+    <div><h3 data-i18n="rk.r4.h">Real stop orders</h3><p data-i18n="rk.r4.p">Place the stop as an order on the exchange the moment you enter. Never move it further away. Moving it to entry after 1R is fine.</p></div>
+    <div><h3 data-i18n="rk.r5.h">Max 3 open trades</h3><p data-i18n="rk.r5.p">Crypto coins move together. Three longs on three altcoins is close to one big bet on the market.</p></div>
+    <div><h3 data-i18n="rk.r6.h">Daily and weekly stop</h3><p data-i18n="rk.r6.p">Stop trading for the day after losing 3R, and for the week after 6R. Most blow-ups come from revenge trading after a loss.</p></div>
+    <div><h3 data-i18n="rk.r7.h">Low leverage, isolated margin</h3><p data-i18n="rk.r7.p">Leverage only reduces the margin you lock up. It must never increase your risk. Keep the stop far inside the liquidation price.</p></div>
+    <div><h3 data-i18n="rk.r8.h">No averaging down</h3><p data-i18n="rk.r8.p">Adding to a losing trade turns a planned 1R loss into a large unplanned one.</p></div>
+    <div><h3 data-i18n="rk.r9.h">Keep a journal</h3><p data-i18n="rk.r9.p">Write the setup, entry, stop, result in R and one line on what you felt. After 30 trades you will know which setups suit you.</p></div>
   </div>
-  <h2 style="margin-top:30px">What a losing streak does</h2>
-  <div class="scroll" style="max-width:720px"><table id="streak"><thead><tr><th>Losses in a row</th><th class="r">Risk 1%</th><th class="r">Risk 2%</th><th class="r">Risk 5%</th><th class="r">Risk 10%</th></tr></thead><tbody></tbody></table></div>
+  <h2 style="margin-top:30px" data-i18n="rk.h.streak">What a losing streak does</h2>
+  <div class="scroll" style="max-width:720px"><table id="streak"><thead><tr><th data-i18n="rk.t.row">Losses in a row</th><th class="r"><span data-i18n="c.risk">Risk</span> 1%</th><th class="r"><span data-i18n="c.risk">Risk</span> 2%</th><th class="r"><span data-i18n="c.risk">Risk</span> 5%</th><th class="r"><span data-i18n="c.risk">Risk</span> 10%</th></tr></thead><tbody></tbody></table></div>
 </div></section>
 
 <section class="band" style="background:var(--panel);border-block:1px solid var(--line)"><div class="wrap">
-  <h1>Crypto tax in India</h1>
-  <p class="lede">Profits are smaller than they look once tax is counted. The rules below are the Virtual Digital Asset (VDA) regime, which the Income-tax Act, 2025 carries forward from 1 April 2026. This is a summary, not tax advice: talk to a chartered accountant about your own trades.</p>
+  <h1 data-i18n="rk.h.tax">Crypto tax in India</h1>
+  <p class="lede" data-i18n="rk.p.tax">Profits are smaller than they look once tax is counted. The rules below are the Virtual Digital Asset (VDA) regime, which the Income-tax Act, 2025 carries forward from 1 April 2026. This is a summary, not tax advice: talk to a chartered accountant about your own trades.</p>
   <div class="rules">
-    <div><h3>30% flat tax on gains</h3><p>Income from transferring crypto is taxed at 30%, plus surcharge and 4% cess, whatever your income slab. Only the cost of buying the coin can be deducted: no fees, no other expenses.</p></div>
-    <div><h3>Losses cannot be set off</h3><p>A loss on one coin cannot reduce the tax on a gain from another coin, or on any other income, and it cannot be carried forward. Each profitable trade is taxed on its own.</p></div>
-    <div><h3>1% TDS on transfers</h3><p>1% TDS is deducted on crypto sales above the yearly thresholds. Indian exchanges deduct it for you and it shows in Form 26AS and AIS. On P2P trades the buyer must deduct it. TDS is a credit, not the final tax.</p></div>
-    <div><h3>Report every trade</h3><p>Every sale, swap and transfer goes in Schedule VDA of your return, including crypto-to-crypto swaps and activity on foreign exchanges. Keep your trade history.</p></div>
+    <div><h3 data-i18n="rk.x1.h">30% flat tax on gains</h3><p data-i18n="rk.x1.p">Income from transferring crypto is taxed at 30%, plus surcharge and 4% cess, whatever your income slab. Only the cost of buying the coin can be deducted: no fees, no other expenses.</p></div>
+    <div><h3 data-i18n="rk.x2.h">Losses cannot be set off</h3><p data-i18n="rk.x2.p">A loss on one coin cannot reduce the tax on a gain from another coin, or on any other income, and it cannot be carried forward. Each profitable trade is taxed on its own.</p></div>
+    <div><h3 data-i18n="rk.x3.h">1% TDS on transfers</h3><p data-i18n="rk.x3.p">1% TDS is deducted on crypto sales above the yearly thresholds. Indian exchanges deduct it for you and it shows in Form 26AS and AIS. On P2P trades the buyer must deduct it. TDS is a credit, not the final tax.</p></div>
+    <div><h3 data-i18n="rk.x4.h">Report every trade</h3><p data-i18n="rk.x4.p">Every sale, swap and transfer goes in Schedule VDA of your return, including crypto-to-crypto swaps and activity on foreign exchanges. Keep your trade history.</p></div>
   </div>
 </div></section>
 
 <section class="band"><div class="wrap">
-  <h1>How the scanner decides</h1>
-  <p class="lede">Every setup comes from a fixed rule, so you can check it on the chart yourself. Data is Bitget USDT-M perpetual futures (last-price candles) only. One rule is traded, on 4H and 1D: a close beyond the 30-candle high (low) on the right side of the 200 EMA. Trend uses the 20, 50 and 200 EMAs (10, 20 and 50 on weekly).</p>
+  <h1 data-i18n="rk.h.how">How the scanner decides</h1>
+  <p class="lede" data-i18n="rk.p.how">Every setup comes from a fixed rule, so you can check it on the chart yourself. Data is Bitget USDT-M perpetual futures (last-price candles) only. One rule is traded, on 4H and 1D: a close beyond the 30-candle high (low) on the right side of the 200 EMA. Trend uses the 20, 50 and 200 EMAs (10, 20 and 50 on weekly).</p>
   <div class="rules">
-    <div><h3>Entry and exit plan</h3><p>The setup is decided on a closed candle and entered at the next candle's open. The entry is valid only until price runs 0.3R past it. Half is closed at TP1 (1R) and the stop moves to entry; the rest closes at TP2. The backtest and the live record follow exactly this plan.</p></div>
-    <div><h3>Final target: the next swing level</h3><p>TP2 sits 0.1R before the nearest older swing high (for longs) or swing low (for shorts) beyond 1.2R, from the last 300 candles. If that leaves less than 2R, there is no trade. The target is at most 5R, and 5R when price is past every recent swing. Each setup card and Telegram post shows its own target.</p></div>
-    <div><h3>Stop and size</h3><p>The stop is 2.5× ATR(14) from the signal close (2× until 13 Dec 2026; 2.5× did better in every walk-forward run). The position is sized so that the loss at the stop, fees and slippage included, equals your planned risk.</p></div>
-    <div><h3>Breakout / breakdown</h3><p>A close beyond the 30-candle high (low) on the right side of the 200 EMA, on 4H or 1D. This is the only rule that is traded live.</p></div>
-    <div><h3>Coins</h3><p>Every Bitget USDT-M crypto perpetual with at least $50,000 of 24h volume, scanned after each 4H close. Stablecoins, dollar-pegged tokens, tokenised stocks and metals are left out. A setup is published only if the live spread, the order-book slippage and the trading cost against the stop pass the gate.</p></div>
-    <div><h3>Always-on filters</h3><p>Next timeframe up (1D for 4H, 1W for 1D) must point the same way. BTC daily close must be above its 200 EMA for longs and below it for shorts. Sentiment: no long breakouts while the Crypto Fear &amp; Greed index is 55 or more, no short breakdowns while it is below 20 (in the backtest this lifted out-of-sample wins from 56% to 64%). 15M and 1H were dropped: after fees they lost money in the backtest. ADX 25+ and high volume raise the score. 4H setups get a warning near high-impact US news.</p></div>
-    <div><h3>Tested filters</h3><p>Market structure (higher highs and lows, BOS, CHoCH), liquidity sweep and two-timeframe alignment. Each one is switched on only if the daily walk-forward backtest shows it improved results in both parts of the data. The Lab page shows every test. The Track record page shows the test.</p></div>
-    <div><h3>Validated rules</h3><p>A rule on a timeframe is marked "Validated" only if it made money after costs in both the older and the newest part of the 24-month backtest. Only validated setups go to Telegram and the live record.</p></div>
-    <div><h3>Score (0–100)</h3><p>A ranking of how many things line up: higher timeframes, BTC, structure, sweep, momentum, volume, room to the target, funding. It is not a win probability.</p></div>
+    <div><h3 data-i18n="rk.s1.h">Entry and exit plan</h3><p data-i18n="rk.s1.p">The setup is decided on a closed candle and entered at the next candle's open. The entry is valid only until price runs 0.3R past it. Half is closed at TP1 (1R) and the stop moves to entry; the rest closes at TP2. The backtest and the live record follow exactly this plan.</p></div>
+    <div><h3 data-i18n="rk.s2.h">Final target: the next swing level</h3><p data-i18n="rk.s2.p">TP2 sits 0.1R before the nearest older swing high (for longs) or swing low (for shorts) beyond 1.2R, from the last 300 candles. If that leaves less than 2R, there is no trade. The target is at most 5R, and 5R when price is past every recent swing. Each setup card and Telegram post shows its own target.</p></div>
+    <div><h3 data-i18n="rk.s3.h">Stop and size</h3><p data-i18n="rk.s3.p">The stop is 2.5× ATR(14) from the signal close (2× until 13 Dec 2026; 2.5× did better in every walk-forward run). The position is sized so that the loss at the stop, fees and slippage included, equals your planned risk.</p></div>
+    <div><h3 data-i18n="rk.s4.h">Breakout / breakdown</h3><p data-i18n="rk.s4.p">A close beyond the 30-candle high (low) on the right side of the 200 EMA, on 4H or 1D. This is the only rule that is traded live.</p></div>
+    <div><h3 data-i18n="rk.s5.h">Coins</h3><p data-i18n="rk.s5.p">Every Bitget USDT-M crypto perpetual with at least $50,000 of 24h volume, scanned after each 4H close. Stablecoins, dollar-pegged tokens, tokenised stocks and metals are left out. A setup is published only if the live spread, the order-book slippage and the trading cost against the stop pass the gate.</p></div>
+    <div><h3 data-i18n="rk.s6.h">Always-on filters</h3><p data-i18n="rk.s6.p">Next timeframe up (1D for 4H, 1W for 1D) must point the same way. BTC daily close must be above its 200 EMA for longs and below it for shorts. Sentiment: no long breakouts while the Crypto Fear &amp; Greed index is 55 or more, no short breakdowns while it is below 20 (in the backtest this lifted out-of-sample wins from 56% to 64%). 15M and 1H were dropped: after fees they lost money in the backtest. ADX 25+ and high volume raise the score. 4H setups get a warning near high-impact US news.</p></div>
+    <div><h3 data-i18n="rk.s7.h">Tested filters</h3><p data-i18n="rk.s7.p">Market structure (higher highs and lows, BOS, CHoCH), liquidity sweep and two-timeframe alignment. Each one is switched on only if the daily walk-forward backtest shows it improved results in both parts of the data. The Lab page shows every test. The Track record page shows the test.</p></div>
+    <div><h3 data-i18n="rk.s8.h">Validated rules</h3><p data-i18n="rk.s8.p">A rule on a timeframe is marked "Validated" only if it made money after costs in both the older and the newest part of the 24-month backtest. Only validated setups go to Telegram and the live record.</p></div>
+    <div><h3 data-i18n="rk.s9.h">Score (0–100)</h3><p data-i18n="rk.s9.p">A ranking of how many things line up: higher timeframes, BTC, structure, sweep, momentum, volume, room to the target, funding. It is not a win probability.</p></div>
   </div>
 </div></section>
 </main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=24"></script>
-<script src="assets/engine.js?v=24"></script>
-<script src="assets/i18n.js?v=24"></script>
-<script src="assets/core.js?v=24"></script>
+<script src="assets/bitget.js?v=25"></script>
+<script src="assets/engine.js?v=25"></script>
+<script src="assets/i18n.js?v=25"></script>
+<script src="assets/core.js?v=25"></script>
 <script>
 {
-const {CFG, RISK, $, esc, fp, money, riskCalc, saveRisk} = CAT;
+const {CFG, RISK, $, esc, fp, money, t, riskCalc, saveRisk} = CAT;
 CAT.boot('risk');
 $('#cAcct').value = RISK.acct; $('#cPct').value = RISK.pct; $('#cLev').value = RISK.lev; $('#cFee').value = CAT.CFG.feePct;
 function calc() {
   const acct = +$('#cAcct').value, pct = Math.min(+$('#cPct').value, CAT.LIMITS.pct), e = +$('#cEntry').value, sl = +$('#cSl').value, lev = Math.min(CAT.LIMITS.lev, Math.max(1, Math.round(+$('#cLev').value || 1))), fee = +$('#cFee').value;
   const out = $('#cOut');
-  if (!(acct > 0 && pct > 0 && e > 0 && sl > 0) || e === sl) { out.innerHTML = '<p class="mut" style="margin:0">Enter an account size, risk, entry and a stop that differs from the entry.</p>'; return; }
+  if (!(acct > 0 && pct > 0 && e > 0 && sl > 0) || e === sl) { out.innerHTML = `<p class="mut" style="margin:0">${esc(t('rk.fill'))}</p>`; return; }
   RISK.acct = acct; RISK.pct = pct; RISK.lev = lev; saveRisk();
   const dir = sl < e ? 1 : -1, R = Math.abs(e - sl), saved = CFG.feePct; CFG.feePct = fee >= 0 ? fee : saved;
   const k = riskCalc(e, sl, {acct, pct, lev}); CFG.feePct = saved;
@@ -100,16 +101,16 @@ function calc() {
   const rr = Math.min(10, Math.max(1, +$('#cTgt').value || CAT.E.CONF.rr));
   const k2 = riskCalc(e, sl, {acct, pct, lev}, fee >= 0 ? fee : saved, rr);
   const tp = e + dir * rr * R, part = e + dir * CAT.E.CONF.partial * R, w = [];
-  if (k.capped) w.push(`Your max leverage limits the position: real risk is ${money(k.risk)}, not ${money(k.want)}.`);
-  if (k.liqWarn) w.push(`At ${k.lev}x the liquidation price is close to your stop. Lower the leverage.`);
-  if (k.feeR > 0.15) w.push(`Fees are ${Math.round(k.feeR * 100)}% of your risk. The stop is very tight for this fee level.`);
-  if (pct > 2) w.push('Risking more than 2% per trade is how most accounts blow up.');
-  out.innerHTML = `<div class="mut">${dir > 0 ? 'Long' : 'Short'} position size</div><div class="big">${money(k.size)}</div>
-   <div class="kv" style="gap:6px 18px"><div><span>Quantity</span><b class="num">${fp(k.qty)}</b></div><div><span>Stop distance</span><b class="num">${(k.stopPct * 100).toFixed(2)}%</b></div>
-   <div><span>Max loss incl. fees</span><b class="num dn">${money(k.risk)}</b></div><div><span>Plan profit (half 1R, rest ${rr}R)</span><b class="num up">${money(k2.plan)}</b></div>
-   <div><span>Leverage</span><b class="num">${k.lev}x</b></div><div><span>Margin</span><b class="num">${money(k.margin)}</b></div>
-   <div><span>Partial (1R)</span><b class="num">${fp(part)}</b></div><div><span>Target (${rr}R)</span><b class="num up">${fp(tp)}</b></div>
-   <div><span>Fees (est.)</span><b class="num">${money(k.fees)}</b></div><div><span>All at ${rr}R</span><b class="num">${money(k2.profit)}</b></div></div>
+  if (k.capped) w.push(t('w.capped', {a: money(k.risk), b: money(k.want)}));
+  if (k.liqWarn) w.push(t('w.liq', {x: k.lev}));
+  if (k.feeR > 0.15) w.push(t('w.fees', {p: Math.round(k.feeR * 100) + '%'}));
+  if (pct > 2) w.push(t('set.riskhigh'));
+  out.innerHTML = `<div class="mut">${esc(t(dir > 0 ? 'cx.longsize' : 'cx.shortsize'))}</div><div class="big">${money(k.size)}</div>
+   <div class="kv" style="gap:6px 18px"><div><span>${esc(t('c.qty'))}</span><b class="num">${fp(k.qty)}</b></div><div><span>${esc(t('cx.stopdist'))}</span><b class="num">${(k.stopPct * 100).toFixed(2)}%</b></div>
+   <div><span>${esc(t('c.maxloss'))}</span><b class="num dn">${money(k.risk)}</b></div><div><span>${esc(t('rk.plan', {rr}))}</span><b class="num up">${money(k2.plan)}</b></div>
+   <div><span>${esc(t('c.lev'))}</span><b class="num">${k.lev}x</b></div><div><span>${esc(t('c.margin'))}</span><b class="num">${money(k.margin)}</b></div>
+   <div><span>${esc(t('c.partial'))}</span><b class="num">${fp(part)}</b></div><div><span>${esc(t('c.target', {rr}))}</span><b class="num up">${fp(tp)}</b></div>
+   <div><span>${esc(t('c.fees'))}</span><b class="num">${money(k.fees)}</b></div><div><span>${esc(t('c.fullprofit', {rr}))}</span><b class="num">${money(k2.profit)}</b></div></div>
    ${w.length ? `<ul class="warns" style="margin-top:12px">${w.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`;
 }
 /* same trade, targets 1R to 5R: profit all at target, profit with half at 1R, and the hit rate at which the
@@ -121,7 +122,7 @@ function rrTable(e, sl, dir, R, r, fee) {
   }).join('');
 }
 $('#cf').addEventListener('input', calc); $('#cf').addEventListener('submit', e => e.preventDefault()); calc();
-$('#streak tbody').innerHTML = [3, 5, 10, 15].map(n => `<tr><td>${n}</td>${[1, 2, 5, 10].map(p => { const left = Math.pow(1 - p / 100, n) * 100; return `<td class="r num ${left < 70 ? 'dn' : left < 90 ? 'wn' : ''}">${left.toFixed(1)}% left</td>`; }).join('')}</tr>`).join('');
+$('#streak tbody').innerHTML = [3, 5, 10, 15].map(n => `<tr><td>${n}</td>${[1, 2, 5, 10].map(p => { const left = Math.pow(1 - p / 100, n) * 100; return `<td class="r num ${left < 70 ? 'dn' : left < 90 ? 'wn' : ''}">${esc(t('rk.left', {p: left.toFixed(1)}))}</td>`; }).join('')}</tr>`).join('');
 }
 </script>
 </body>
