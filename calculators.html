@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calculators · Crypto Academy Telugu Intelligence</title>
+<meta name="description" content="Crypto futures calculators: position size from your risk, liquidation price, risk / reward with break-even win rate, and profit after fees. Educational only.">
+<link rel="canonical" href="https://gopalakrishnagandhalla.github.io/CryptoAcademyTelugu-Intelligence/calculators.html">
+<meta property="og:title" content="Calculators · Crypto Academy Telugu Intelligence"><meta property="og:description" content="Position size, liquidation price, risk / reward and futures PnL."><meta property="og:type" content="website"><meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#070b10">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=24">
+</head>
+<body>
+<header class="top" id="top"></header>
+<main><section class="band"><div class="wrap">
+  <h1 data-i18n="cx.h1">Calculators</h1>
+  <p class="lede" data-i18n="cx.lede"></p>
+  <div class="seg wrapseg" role="group" aria-label="Calculator" id="tabs" style="margin:0 0 14px"></div>
+  <p class="mut" id="intro"></p>
+  <div class="calc">
+   <form id="f" autocomplete="off"></form>
+   <div class="out" id="out" aria-live="polite"></div>
+  </div>
+  <p class="mut src" id="src" style="margin-top:14px"></p>
+</div></section></main>
+<footer id="foot"></footer>
+<script src="assets/bitget.js?v=24"></script>
+<script src="assets/engine.js?v=24"></script>
+<script src="assets/analysis.js?v=24"></script>
+<script src="assets/scanners.js?v=24"></script>
+<script src="assets/i18n.js?v=24"></script>
+<script src="assets/core.js?v=24"></script>
+<script>
+{
+const {CFG, E, RISK, LIMITS, $, esc, fp, fpct, fR, cls, money, dmy, store, t, riskCalc, saveRisk, bget} = CAT, X = window.CATScan;
+CAT.boot('calc');
+/* fields: [key, default, attributes]; 'dir' is a long / short choice, 'coin' a text field. Values stay in this browser. */
+const F = {
+  pos: [['acct', RISK.acct, 'min="1"'], ['pct', RISK.pct, `min="0.1" max="${LIMITS.pct}"`], ['entry', 100], ['stop', 97], ['lev', RISK.lev, `min="1" max="${LIMITS.lev}" step="1"`], ['tgt', 3, 'min="1" max="10"'], ['fee', CFG.feePct, 'min="0" max="1"']],
+  liq: [['dir', 1], ['entry', 100], ['lev', 10, 'min="1" max="200"'], ['mmr', X.LIQ.mmr * 100, 'min="0" max="50"'], ['coin', 'BTC'], ['size', 1000, 'min="1"']],
+  rr: [['entry', 100], ['stop', 97], ['t1', 103], ['s1', 50, 'min="0" max="100"'], ['t2', 109], ['s2', 50, 'min="0" max="100"'], ['fee', CFG.feePct, 'min="0" max="1"']],
+  pnl: [['dir', 1], ['entry', 100], ['exit', 105], ['size', 1000, 'min="1"'], ['lev', 5, 'min="1" max="200"'], ['fee', CFG.feePct, 'min="0" max="1"']]
+};
+let tab = F[location.hash.slice(1)] ? location.hash.slice(1) : 'pos', tierNote = '';
+const saved = store.get('cat-calc', {}), V = {};
+for (const k in F) { V[k] = {}; for (const [n, d] of F[k]) V[k][n] = (saved[k] || {})[n] ?? d; }
+Object.assign(V.pos, {acct: RISK.acct, pct: RISK.pct, lev: RISK.lev});   // the account settings are shared with the whole site
+const kv = rows => `<div class="kv" style="gap:6px 18px">${rows.filter(Boolean).map(([l, v, c]) => `<div><span>${esc(t(l))}</span><b class="num ${c || ''}">${v}</b></div>`).join('')}</div>`;
+const big = (label, v, c) => `<div class="mut">${esc(label)}</div><div class="big ${c || ''}">${v}</div>`;
+const warns = w => w.length ? `<ul class="warns" style="margin-top:12px">${w.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+const bad = k => { throw new Error(t(k)); };
+const CALC = {
+  pos(v) {
+    if (!(v.acct > 0 && v.pct > 0 && v.entry > 0 && v.stop > 0 && v.lev >= 1 && v.fee >= 0 && v.tgt >= 1)) bad('cx.e.fill'); if (v.entry === v.stop) bad('cx.e.same');
+    const r = {acct: v.acct, pct: Math.min(v.pct, LIMITS.pct), lev: Math.min(LIMITS.lev, Math.round(v.lev))}, k = riskCalc(v.entry, v.stop, r, v.fee, v.tgt), dir = v.stop < v.entry ? 1 : -1, R = Math.abs(v.entry - v.stop), w = [];
+    Object.assign(RISK, r); saveRisk();
+    if (v.pct > LIMITS.pct || v.lev > LIMITS.lev) w.push(t('cx.w.limit', {p: LIMITS.pct, l: LIMITS.lev}));
+    if (k.capped) w.push(t('w.capped', {a: money(k.risk), b: money(k.want)})); if (k.liqWarn) w.push(t('w.liq', {x: k.lev})); if (k.feeR > 0.15) w.push(t('w.fees', {p: Math.round(k.feeR * 100) + '%'})); if (r.pct > 2) w.push(t('set.riskhigh'));
+    return big(t(dir > 0 ? 'cx.longsize' : 'cx.shortsize'), money(k.size)) + kv([['c.qty', fp(k.qty)], ['cx.stopdist', (k.stopPct * 100).toFixed(2) + '%'], ['c.maxloss', money(k.risk), 'dn'], ['cx.plan', money(k.plan), k.plan > 0 ? 'up' : 'dn'],
+      ['c.lev', k.lev + 'x'], ['c.margin', money(k.margin)], ['cx.tp1', fp(v.entry + dir * E.CONF.partial * R)], ['cx.tp2', fp(v.entry + dir * v.tgt * R), 'up'], ['c.fees', money(k.fees)], ['cx.allat', money(k.profit), k.profit > 0 ? 'up' : 'dn']]) + warns(w);
+  },
+  liq(v) {
+    if (!(v.entry > 0 && v.lev >= 1 && v.mmr >= 0 && v.mmr < 100)) bad('cx.e.fill'); if (1 / v.lev <= v.mmr / 100) bad('cx.e.lev');
+    const p = X.liqPrice(v.entry, v.lev, v.dir, v.mmr / 100), never = v.dir > 0 && !(p > 0), d = (p / v.entry - 1) * 100;
+    return big(t('cx.liqp'), never ? '–' : fp(p), 'dn') + (never ? `<p>${esc(t('cx.never'))}</p>` : kv([['co.t.dist', fpct(d), 'dn'], ['cx.safe', (Math.abs(d) * 0.8).toFixed(2) + '%']])) + warns([t('cx.w.liq')]) + (tierNote ? `<p class="mut" style="font-size:13px;margin:10px 0 0">${esc(tierNote)}</p>` : '');
+  },
+  rr(v) {
+    if (!(v.entry > 0 && v.stop > 0 && v.fee >= 0)) bad('cx.e.fill'); if (v.entry === v.stop) bad('cx.e.same');
+    const T = [[v.t1, v.s1, 1], [v.t2, v.s2, 2]].filter(x => x[0] > 0 && x[1] > 0), dir = v.stop < v.entry ? 1 : -1; if (!T.length) bad('cx.e.tgt'); if (T.some(x => (x[0] - v.entry) * dir <= 0)) bad('cx.e.side');
+    const r = X.riskReward(v.entry, v.stop, T, v.fee), tot = T.reduce((a, x) => a + x[1], 0);
+    return big(t(dir > 0 ? 'cx.rrlong' : 'cx.rrshort'), '1 : ' + r.gross.toFixed(2)) + kv([...r.rs.map((x, i) => ['cx.t' + T[i][2], `${fR(x.r)} · ${Math.round(x.w * 100)}%`]), ['cx.costr', r.costR.toFixed(2) + 'R'], ['cx.netr', fR(r.net), cls(r.net)], ['cx.lossr', fR(-1 - r.costR), 'dn'], ['cx.be', r.breakEven == null ? '–' : (r.breakEven * 100).toFixed(1) + '%']]) +
+      warns([...(Math.abs(tot - 100) > 0.01 ? [t('cx.w.share', {n: +tot.toFixed(2)})] : []), ...(r.net <= 0 ? [t('cx.w.neg')] : [])]);
+  },
+  pnl(v) {
+    if (!(v.entry > 0 && v.exit > 0 && v.size > 0 && v.lev >= 1 && v.fee >= 0)) bad('cx.e.fill');
+    const r = X.pnl(v.entry, v.exit, v.size, v.lev, v.dir, v.fee);
+    return big(t('cx.net'), money(r.net), cls(r.net)) + kv([['cx.gross', money(r.gross), cls(r.gross)], ['c.fees', money(r.fees)], ['c.margin', money(r.margin)], ['cx.roe', fpct(r.roe), cls(r.roe)], ['cx.move', fpct(r.movePct)], ['c.qty', fp(v.size / v.entry)]]) + warns(r.net <= -r.margin ? [t('cx.w.wipe')] : [t('cx.w.fund')]);
+  }
+};
+function calc() {
+  const v = {}; for (const [n] of F[tab]) { const el = $('#f [name="' + n + '"]'); V[tab][n] = el.value; v[n] = n === 'coin' ? el.value : el.value.trim() === '' ? NaN : +el.value; }
+  store.set('cat-calc', V);
+  try { $('#out').innerHTML = CALC[tab](v); } catch (e) { $('#out').innerHTML = `<p class="mut" style="margin:0">${esc(e.message)}</p>`; }
+}
+function paint() {
+  $('#tabs').innerHTML = Object.keys(F).map(k => `<button type="button" data-v="${k}" aria-pressed="${k === tab}">${esc(t('cx.tab.' + k))}</button>`).join('');
+  $('#intro').textContent = t('cx.i.' + tab);
+  $('#f').innerHTML = F[tab].map(([n, , attr = 'min="0"']) => { const id = 'c-' + n, v = esc(V[tab][n]), lab = `<label for="${id}">${esc(t('cx.l.' + n))}</label>`;
+    if (n === 'dir') return `<div>${lab}<select id="${id}" name="dir"><option value="1">${esc(t('c.long'))}</option><option value="-1"${+V[tab].dir < 0 ? ' selected' : ''}>${esc(t('c.short'))}</option></select></div>`;
+    if (n === 'coin') return `<div>${lab}<input id="${id}" name="coin" maxlength="20" spellcheck="false" autocapitalize="characters" value="${v}"></div>`;
+    return `<div>${lab}<input id="${id}" name="${n}" type="number" inputmode="decimal" ${/step=/.test(attr) ? '' : 'step="any"'} ${attr} value="${v}"></div>`; }).join('') + (tab === 'liq' ? `<div style="grid-column:1/-1"><button type="button" id="tier">${esc(t('cx.tier'))}</button></div>` : '');
+  $('#src').textContent = t('cx.src'); calc();
+}
+/* Bitget's own maintenance margin rate for this coin and position size */
+async function tier() {
+  const b = $('#tier'), c = $('#c-coin').value.trim().toUpperCase().replace(/USDT$/, ''), size = +$('#c-size').value; b.disabled = true;
+  try {
+    if (!/^[A-Z0-9]{1,20}$/.test(c) || !(size > 0)) throw 0;
+    const rows = await bget('/fapi/v1/leverageBracket?symbol=' + c + 'USDT'), x = rows.find(r => size > r.from && size <= r.to); if (!x) throw 0;
+    $('#c-mmr').value = +(x.mmr * 100).toFixed(4);
+    tierNote = t('cx.tierok', {c, m: +(x.mmr * 100).toFixed(4), l: x.maxLever, a: money(x.from), b: money(x.to), time: dmy(Date.now())});
+  } catch (e) { tierNote = t('cx.tierna', {c: c || '–'}); }
+  b.disabled = false; calc();
+}
+$('#f').addEventListener('input', () => { tierNote = ''; calc(); }); $('#f').addEventListener('submit', e => e.preventDefault());
+document.addEventListener('click', e => { const b = e.target.closest('#tabs button'); if (b) { tab = b.dataset.v; tierNote = ''; history.replaceState(null, '', '#' + tab); paint(); } else if (e.target.closest('#tier')) tier(); });
+paint();
+}
+</script>
+</body>
+</html>

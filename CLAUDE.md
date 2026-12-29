@@ -33,7 +33,8 @@ To do, in this order:
 5. **Liquidation estimate.** DONE. `data` branch: `oi-hist.json` (one OI sample per hour in coins, 30 days, seeded from
    `market-hist.json`) and `liqmap.json` (levels, worked out again after every hourly close). Coins: `liquidationMap` in
    `scripts/config.json`. Shown on `coin.html`.
-6. **`calculators.html`.** Position size (`sizePosition`), liquidation price, risk/reward, futures PnL.
+6. **`calculators.html`.** DONE. Tabs `#pos`, `#liq`, `#rr`, `#pnl`; the maintenance margin rate can be read from Bitget
+   (`/fapi/v1/leverageBracket` in `assets/bitget.js`). `risk.html` keeps its own form on the same `E.sizePosition`.
 7. Add new pages to the navigation, `sitemap.xml`, `sw.js` and the checks in `.github/workflows/quality.yml`.
    `risk.html` still says coins must be listed on several exchanges; V3.5 removed that rule.
 8. Check every page on desktop and 375px in both languages, then ask the owner before going live.
