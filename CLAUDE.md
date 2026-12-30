@@ -42,7 +42,7 @@ To do, in this order:
    journal values never change with the language.
 Later, needs the owner's keys and cost approval: Telugu AI explanations and a Telegram question bot.
 
-## V5 (on `dev/v4`, not live)
+## V5 (live since 30 Dec 2026, website and Telegram)
 Active strategy: SMC 15M version 2. Read `docs/strategy/SMC15.md` (rules) and `SMC15-REPORT.md` (results: **loses about 0.04R per trade in the backtest**, paper only).
 `assets/smc.js` is the only place for the rules: `M.live()` for the live scan, the pages and model D of `scripts/smc-backtest.mjs`; `M.CONF` is version 1.
 All backtest groups have been looked at: judge new ideas only on candles after 30 Dec 2026.

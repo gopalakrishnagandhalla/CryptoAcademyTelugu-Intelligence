@@ -6,7 +6,7 @@
     "change": "SMC 15M version 2: equal highs / lows swept, Bitcoin 4H direction agrees, stop 1% to 4%, targets 1R / 2R, leverage and account limits, 57 coins. Website cut to signals, chart analysis, scanners, track record, risk guide, calculators and journal.",
     "reason": "Owner asked for more 15M signals, a higher win rate, leverage and risk rules, and only the pages that are needed.",
     "test": "25 months, 57 coins: 1,340 trades, 53% closed in profit, -0.04R per trade after costs. 27 coins first opened after the rules were fixed: 619 trades, -0.08R.",
-    "status": "paper only, no profit shown"
+    "status": "live as paper signals, no profit shown"
   },
   {
     "v": "V5",
