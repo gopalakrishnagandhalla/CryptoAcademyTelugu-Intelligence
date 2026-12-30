@@ -532,6 +532,12 @@ function follow(rec, rows1m, C = CONF) {
   return out;
 }
 
+/* result of an open paper trade at a price, in R before costs: what the targets already locked in plus the open rest */
+function openR(rec, price) {
+  let left = 1, r = 0; rec.tps.forEach(([p, w], q) => { if (rec.log.some(x => x.status === `TP${q + 1}_HIT`)) { r += (p - rec.entry) * rec.dir / rec.R * w; left -= w; } });
+  return r + (price - rec.entry) * rec.dir / rec.R * left;
+}
+
 /* everything the page shows for one coin. raw = {m15, h1, h4} as loaded (the last candle may still be forming) */
 function snapshot(sym, raw, opt = {}) {
   const now = opt.now || Date.now(), C = opt.C || CONF, tick = opt.tick || 0, rows = {m15: closedRows(raw.m15, M15, now), h1: closedRows(raw.h1, H1, now), h4: closedRows(raw.h4, H4, now)};
@@ -570,5 +576,5 @@ function snapshot(sym, raw, opt = {}) {
     signal: fresh ? signalOf(sym, fresh, P, C, {now}) : null, safety: SAFETY});
 }
 
-return {live, allowed, postText, leverage, optional, inducement, CONF, RISK, SAFETY, MODELS, M15, H1, H4, conf, validate, closedRows, aggregate, indicators, prepare, trendSeries, mapClosed, pattern, displacement, htfBias, ctxDir, marketRegime, liquidity, gapAt, orderBlock, rangeAt, takerCost, makerCost, netRR, ladder, run, evaluate, simulate, settle, trades, tradeRow, baseline, stats, portfolio, signalOf, paperOf, follow, snapshot};
+return {openR, live, allowed, postText, leverage, optional, inducement, CONF, RISK, SAFETY, MODELS, M15, H1, H4, conf, validate, closedRows, aggregate, indicators, prepare, trendSeries, mapClosed, pattern, displacement, htfBias, ctxDir, marketRegime, liquidity, gapAt, orderBlock, rangeAt, takerCost, makerCost, netRR, ladder, run, evaluate, simulate, settle, trades, tradeRow, baseline, stats, portfolio, signalOf, paperOf, follow, snapshot};
 });

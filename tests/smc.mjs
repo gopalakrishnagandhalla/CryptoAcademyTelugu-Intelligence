@@ -164,6 +164,10 @@ test('live rules: only equal levels, BTC agreeing, stop of at least 1%, targets 
   const g = M.signalOf('SOLUSDT', x, P, L), txt = M.postText(g); for (const w of ['paper signal', 'Entry:', 'TP1:', 'TP2:', 'Stop:', 'Leverage at most', 'not proven profitable', 'not financial advice']) assert.ok(txt.includes(w), w);
   assert.ok(M.postText(g, true).length <= 280, 'the short text fits one X post'); assert.ok(!/NaN|undefined|null/.test(txt));
 });
+test('open result: the first target stays locked in', () => {
+  const r = {entry: 100, R: 2, dir: 1, tps: [[102, .5], [104, .5]], log: []}; assert.equal(M.openR(r, 101), .5); assert.equal(M.openR(r, 98), -1);
+  r.log.push({status: 'TP1_HIT'}); assert.equal(M.openR(r, 100), .5); assert.equal(M.openR(r, 103), 1.25); assert.equal(M.openR(Object.assign({}, r, {dir: -1, tps: [[98, .5], [96, .5]], log: []}), 99), .5);
+});
 test('account limits: three open, two in one direction, daily loss', () => {
   const o = d => ({dir: d}); assert.ok(M.allowed([], 0, 1)); assert.ok(!M.allowed([o(1), o(1)], 0, 1)); assert.ok(M.allowed([o(1), o(1)], 0, -1)); assert.ok(!M.allowed([o(1), o(1), o(-1)], 0, -1)); assert.ok(!M.allowed([], -3, 1));
 });

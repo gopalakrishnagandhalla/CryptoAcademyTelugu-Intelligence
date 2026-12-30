@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=27">
+<link rel="stylesheet" href="assets/style.css?v=28">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -48,12 +48,12 @@
 </details></div>
 </main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=27"></script>
-<script src="assets/engine.js?v=27"></script>
-<script src="assets/analysis.js?v=27"></script>
-<script src="assets/smc.js?v=27"></script>
-<script src="assets/i18n.js?v=27"></script>
-<script src="assets/core.js?v=27"></script>
+<script src="assets/bitget.js?v=28"></script>
+<script src="assets/engine.js?v=28"></script>
+<script src="assets/analysis.js?v=28"></script>
+<script src="assets/smc.js?v=28"></script>
+<script src="assets/i18n.js?v=28"></script>
+<script src="assets/core.js?v=28"></script>
 <script>
 {
 const {CFG, TF, TFS, BASE, E, $, $$, esc, fp, fR, cls, dmy, hhmm, getHistory, getBacktest, t} = CAT;
@@ -211,13 +211,14 @@ function backtest() {
 function paper() {
   const l = (H?.records || []).slice().sort((a, b) => b.rec - a.rec), done = l.filter(x => x.closed), s = M.stats(done.map(x => Object.assign({xt: x.closed}, x)));
   $('#papS').innerHTML = `<p style="margin:0 0 8px">${T('sm.pap.s', {n: l.length, c: done.length, e: s.n ? r2(s.exp) : '–', t: s.n ? r2(s.total) : '–'})}</p>`;
-  $('#pap').innerHTML = l.length ? tbl(['co.pick', 'sc.t.when', 'sm.f.entry', 'sm.f.sl', 'sm.st', 'sm.x.total'].map(k => T(k)), l.slice(0, 50).map(x => [`<b>${base(x.sym)}</b> <span class="pill ${x.dir > 0 ? 'l' : 's'}">${x.dir > 0 ? 'LONG' : 'SHORT'}</span>`, dmy(x.rec), fp(x.entry), fp(x.sl), stat(x.status === 'STOP_LOSS_HIT' && x.log.some(q => q.status === 'TP1_HIT') ? 'BE' : x.status), x.closed ? `<span class="${cls(x.net)}">${r2(x.net)}</span>` : '–']), [2, 3, 5]) : '';
+  $('#pap').innerHTML = l.length ? tbl(['co.pick', 'sc.t.when', 'sm.f.entry', 'sm.f.sl', 'sm.st', 'sm.x.total'].map(k => T(k)), l.slice(0, 50).map(x => [`<b>${base(x.sym)}</b> <span class="pill ${x.dir > 0 ? 'l' : 's'}">${x.dir > 0 ? 'LONG' : 'SHORT'}</span>`, dmy(x.rec), fp(x.entry), fp(x.sl), stat(x.status === 'STOP_LOSS_HIT' && x.log.some(q => q.status === 'TP1_HIT') ? 'BE' : x.status), x.closed ? `<span class="${cls(x.net)}">${r2(x.net)}</span>` : `<span data-open="${esc(x.id)}">–</span> <small class="mut">${T('sm.open')}</small>`]), [2, 3, 5]) : '';
 }
 function paint() { backtest(); paper(); }
+CAT.onTick(() => { for (const el of document.querySelectorAll('[data-open]')) { const x = H?.records.find(q => q.id === el.dataset.open), p = x && CAT.S.price[x.sym]; if (p) { const v = M.openR(x, p); el.textContent = r2(v); el.className = cls(v); } } });
 $('#part').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { part = b.dataset.v; paint(); $(`#part [data-v="${part}"]`)?.focus(); } });
 async function run() {
   const [b, c] = await Promise.allSettled([BT ? BT : CAT.dataJSON('smc-backtest.json'), CAT.dataJSON('smc-hist.json', 10 * 60000)]);
-  if (b.status === 'fulfilled') BT = b.value; if (c.status === 'fulfilled') H = c.value; paint();
+  if (b.status === 'fulfilled') BT = b.value; if (c.status === 'fulfilled') { H = c.value; CAT.follow(H.records.filter(x => !x.closed).map(x => x.sym)); } paint();
 }
 run(); setInterval(() => { if (!document.hidden) run(); }, CFG.rescanMin * 60000);
 }

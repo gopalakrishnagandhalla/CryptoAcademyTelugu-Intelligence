@@ -278,10 +278,12 @@ function paperOpen(s) {
 }
 
 /* ---------- live prices: Bitget public WebSocket, REST polling while it is down ---------- */
-let feed = null, feedKey = '', pollT; const tickFns = [];
+let feed = null, feedKey = '', pollT, extra = []; const tickFns = [];
+/* also stream these coins (the page's own table) */
+function follow(syms) { extra = [...new Set(syms)]; startWS(); }
 function setLive(on, k) { const d = $('#liveDot'), x = $('#liveTxt'); if (d) d.className = 'live' + (on ? ' on' : ''); if (x) x.textContent = t(k); }
 function startWS() {
-  const syms = [...new Set(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', ...((S.scan && S.scan.syms) || [])])].sort(), key = syms.join(',');
+  const syms = [...new Set(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', ...((S.scan && S.scan.syms) || []), ...extra])].sort(), key = syms.join(',');
   if (feed && feedKey === key) return;
   if (feed) feed.close();
   feedKey = key;
@@ -295,7 +297,7 @@ function startWS() {
 function poll() {
   if (pollT) return;
   const go = async () => { try {
-    const syms = new Set(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', ...((S.scan && S.scan.syms) || [])]);
+    const syms = new Set(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', ...((S.scan && S.scan.syms) || []), ...extra]);
     const market = feedMarket(), path = marketPath('tickerPrice', market);
     const url = market === 'futures' ? path : path + '?symbols=' + encodeURIComponent(JSON.stringify([...syms]));
     const r = await bget(url);
@@ -303,10 +305,10 @@ function poll() {
     for (const x of rows) if (syms.has(x.symbol) && Number.isFinite(+x.price)) { S.marketPrices[market][x.symbol] = +x.price; S.priceAt[market][x.symbol] = Date.now(); if (feedMarket() === market) S.price[x.symbol] = +x.price; }
     setLive(true, 'strip.live');
   } catch (e) { setLive(false, 'strip.reconnect'); } };
-  go(); pollT = setInterval(go, 20000);
+  go(); pollT = setInterval(go, 10000);   // about 100 KB each time, so only while the stream is down
 }
 function paintStrip() {
-  for (const el of $$('[data-p]')) { const p = S.price[el.dataset.p]; if (p) el.textContent = fp(p); }
+  for (const el of $$('[data-p]')) { const p = S.price[el.dataset.p]; if (p) { const x = fp(p); if (el.textContent !== x) el.textContent = x; } }
   for (const el of $$('[data-c]')) { const c = S.chg[el.dataset.c]; if (c != null) { el.textContent = fpct(c); el.className = 'num ' + cls(c); } }
 }
 async function seedPrices() { try {
@@ -461,7 +463,7 @@ function boot(active) {
   serverLatest().then(sc => { if (sc) { S.market = sc.market || S.market; S.scan = sc; startWS(); seedPrices(); } });
   probeMarket().then(() => { startWS(); seedPrices(); });
   market();
-  setInterval(() => { paintStrip(); for (const f of tickFns) try { f(); } catch (e) {} }, 2000);
+  setInterval(() => { paintStrip(); for (const f of tickFns) try { f(); } catch (e) {} }, 1000);
   // never show old prices as live: if no price has arrived for 90 s, the strip says so
   setInterval(() => { const ts = Object.values(S.priceAt.futures || {}), newest = ts.length ? Math.max(...ts) : 0; if (newest && Date.now() - newest > 90000) setLive(false, 'strip.stale'); else if (newest && $('#liveTxt') && $('#liveTxt').textContent === t('strip.stale')) setLive(true, 'strip.live'); }, 15000);
   setInterval(() => { if (!document.hidden) market(); }, 5 * 60000);
@@ -471,5 +473,5 @@ function boot(active) {
 
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document, {childList: true, subtree: true});
 
-window.CAT = {serverLatest, coinUrl, scanTags, dataJSON, TOOLS, tierOf, tierStats, breakdownHTML, TIERS, moodHTML, focusHTML, oiReading, paperWhy: () => paperWhy, CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, cgGlobal, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
+window.CAT = {follow, serverLatest, coinUrl, scanTags, dataJSON, TOOLS, tierOf, tierStats, breakdownHTML, TIERS, moodHTML, focusHTML, oiReading, paperWhy: () => paperWhy, CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, cgGlobal, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
 })();

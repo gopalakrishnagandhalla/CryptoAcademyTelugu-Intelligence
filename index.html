@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=27">
+<link rel="stylesheet" href="assets/style.css?v=28">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -20,6 +20,7 @@
   <p class="lede" data-i18n="sm.lede"></p>
   <div class="warnbox" id="verdict">…</div>
   <p class="mut src" id="src">…</p>
+  <p class="mut" style="margin:0 0 12px;font-size:14px"><span data-i18n="sm.next"></span> <b class="num" id="next">–</b> <span id="chk"></span></p>
 
   <section class="pnl"><h2 data-i18n="sm.act">Active signals</h2><p class="mut" data-i18n="sm.act.p"></p><div class="grid" id="sigs"></div></section>
 
@@ -39,12 +40,12 @@
    <p class="mut" style="font-size:13px;margin:12px 0 0" data-i18n="sm.note"></p></section>
 </div></section></main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=27"></script>
-<script src="assets/engine.js?v=27"></script>
-<script src="assets/analysis.js?v=27"></script>
-<script src="assets/smc.js?v=27"></script>
-<script src="assets/i18n.js?v=27"></script>
-<script src="assets/core.js?v=27"></script>
+<script src="assets/bitget.js?v=28"></script>
+<script src="assets/engine.js?v=28"></script>
+<script src="assets/analysis.js?v=28"></script>
+<script src="assets/smc.js?v=28"></script>
+<script src="assets/i18n.js?v=28"></script>
+<script src="assets/core.js?v=28"></script>
 <script>
 {
 const {CFG, RISK, $, $$, esc, fp, fR, cls, dmy, hhmm, ago, t, store} = CAT, M = window.CATSmc, C = M.live();
@@ -59,7 +60,7 @@ const fresh = z => z.find(x => x.status === 'FRESH') || z[0];
 
 function overview(L) {
   $('#ov').innerHTML = tbl(['co.pick', 'co.price', 'sm.t4', 'sm.t1', 'sm.s15', 'sm.reg', 'sm.sweep', 'FVG', 'OB', 'RVOL', 'sm.st'].map(k => k.includes('.') ? T(k) : k), L.map(x => x.reason ? [`<b>${base(x.sym)}</b>`, fp(x.price), '–', '–', '–', '–', '–', '–', '–', '–', `<span class="pill wn">${T('sm.dq')}</span>`] : [
-    `<a href="#coinBox" data-pick="${esc(x.sym)}"><b>${base(x.sym)}</b></a>`, fp(x.price ?? x.close), dirPill(x.trend4h), dirPill(x.trend1h), dirPill(x.structure15), T('sm.r.' + x.regime),
+    `<a href="#coinBox" data-pick="${esc(x.sym)}"><b>${base(x.sym)}</b></a>`, `<span data-p="${esc(x.sym)}">${fp(CAT.S.price[x.sym] ?? x.price ?? x.close)}</span>`, dirPill(x.trend4h), dirPill(x.trend1h), dirPill(x.structure15), T('sm.r.' + x.regime),
     x.sweeps[0] && x.ct - x.sweeps[0].t < 6 * M.H1 ? `<span class="${x.sweeps[0].dir > 0 ? 'up' : 'dn'}">${x.sweeps[0].dir > 0 ? 'SSL' : 'BSL'}</span> <small class="num">${fp(x.sweeps[0].level)}</small>` : T('sm.none'),
     x.fvgs.length ? T('sm.z.' + fresh(x.fvgs).status) : T('sm.none'), x.obs.length ? T('sm.z.' + fresh(x.obs).status) : T('sm.none'), x.rvol + 'x', `<span class="pill ${x.signal ? 'open' : ''}">${stat(x.status)}</span>`]), [1, 9]);
 }
@@ -85,7 +86,7 @@ function signals(L) {
   $('#sigs').innerHTML = L.filter(x => x.signal).map(({signal: g}) => {
     const d = g.side === 'LONG' ? 1 : -1, tp = Object.entries(g.take_profits), k = own ? CAT.E.sizePosition({acct: +RISK.acct, pct: Math.min(+RISK.pct, M.RISK.maxRiskPct), lev: Math.min(+RISK.lev, g.leverage.max)}, g.entry.expected_entry_price, g.stop_loss.price, M.takerCost(C) * 100) : null;
     const row = (a, b) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--line)"><span class="mut">${a}</span><b class="num" style="text-align:right">${b}</b></div>`;
-    return `<article class="pnl"><p style="margin:0 0 8px"><b>${base(g.asset)}</b> <span class="pill ${d > 0 ? 'l' : 's'}">${g.side}</span> <span class="pill wn">${T('sm.paper')}</span></p>${row(T('sm.f.conf'), when(g.confirmation_candle_timestamp))}${row(T('sm.f.zone'), fp(g.entry.entry_zone_low) + ' – ' + fp(g.entry.entry_zone_high))}${row(T('sm.f.entry'), fp(g.entry.expected_entry_price))}${row(T('sm.f.max'), fp(g.entry.max_entry_price))}${row(T('sm.f.sl'), `${fp(g.stop_loss.price)} (${g.stop_loss.risk_percent}%)`)}${tp.map(([n, p]) => row(n.toUpperCase(), `${fp(p.price)} · ${p.r_multiple}R · ${p.allocation_percent}%`)).join('')}${row(T('sm.f.rr'), `${g.risk.gross_rr} / ${g.risk.net_rr}`)}${row(T('sm.f.lev'), `${g.leverage.max}x ${T('sm.f.iso')}`)}${row(T('sm.f.liq'), fp(g.leverage.liquidation_price))}${row(T('sm.f.exp'), when(g.expiry_timestamp))}${k ? row(T('sm.f.size'), `${k.size.toFixed(0)} USDT · ${T('sm.f.risk')} ${k.risk.toFixed(2)}`) : ''}<p class="mut" style="font-size:13px;margin:8px 0 0">${esc(g.reasons.map(q => ['PW', 'PD', 'EQ', 'H1', 'EXT'].includes(q) ? t('sm.k.' + q) : q).join(' · '))}. ${g.inducement.detected ? T('sm.ind', {p: fp(g.inducement.level)}) : ''} ${g.warnings.map(w => T('sm.wn.' + w)).join(' ')} ${T('sm.f.inv', {p: fp(g.invalidation_price)})} ${k ? '' : T('sm.f.nosize')}</p><p style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-copy="${esc(g.asset)}">${T('sm.copy')}</button><a class="btn" target="_blank" rel="noopener" href="https://x.com/intent/post?text=${encodeURIComponent(M.postText(g, true))}">${T('sm.postx')}</a></p></article>`;
+    return `<article class="pnl"><p style="margin:0 0 8px"><b>${base(g.asset)}</b> <span class="pill ${d > 0 ? 'l' : 's'}">${g.side}</span> <span class="pill wn">${T('sm.paper')}</span></p>${row(T('sm.f.now'), `<span data-p="${esc(g.asset)}">${fp(CAT.S.price[g.asset])}</span> · <span data-sig="${esc(g.asset)}">–</span>`)}${row(T('sm.f.conf'), when(g.confirmation_candle_timestamp))}${row(T('sm.f.zone'), fp(g.entry.entry_zone_low) + ' – ' + fp(g.entry.entry_zone_high))}${row(T('sm.f.entry'), fp(g.entry.expected_entry_price))}${row(T('sm.f.max'), fp(g.entry.max_entry_price))}${row(T('sm.f.sl'), `${fp(g.stop_loss.price)} (${g.stop_loss.risk_percent}%)`)}${tp.map(([n, p]) => row(n.toUpperCase(), `${fp(p.price)} · ${p.r_multiple}R · ${p.allocation_percent}%`)).join('')}${row(T('sm.f.rr'), `${g.risk.gross_rr} / ${g.risk.net_rr}`)}${row(T('sm.f.lev'), `${g.leverage.max}x ${T('sm.f.iso')}`)}${row(T('sm.f.liq'), fp(g.leverage.liquidation_price))}${row(T('sm.f.exp'), when(g.expiry_timestamp))}${k ? row(T('sm.f.size'), `${k.size.toFixed(0)} USDT · ${T('sm.f.risk')} ${k.risk.toFixed(2)}`) : ''}<p class="mut" style="font-size:13px;margin:8px 0 0">${esc(g.reasons.map(q => ['PW', 'PD', 'EQ', 'H1', 'EXT'].includes(q) ? t('sm.k.' + q) : q).join(' · '))}. ${g.inducement.detected ? T('sm.ind', {p: fp(g.inducement.level)}) : ''} ${g.warnings.map(w => T('sm.wn.' + w)).join(' ')} ${T('sm.f.inv', {p: fp(g.invalidation_price)})} ${k ? '' : T('sm.f.nosize')}</p><p style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-copy="${esc(g.asset)}">${T('sm.copy')}</button><a class="btn" target="_blank" rel="noopener" href="https://x.com/intent/post?text=${encodeURIComponent(M.postText(g, true))}">${T('sm.postx')}</a></p></article>`;
   }).join('') || `<p class="mut" style="margin:0">${T(J ? 'sm.nosig' : 'sc.load')} ${L.length && L.every(x => !x.btcDir) ? T('sm.w.btc_neutral') : ''}</p>`;
 }
 function verdict() {
@@ -96,8 +97,32 @@ function verdict() {
 function paper() {
   const l = (H?.records || []).slice().sort((a, b) => b.rec - a.rec), done = l.filter(x => x.closed), s = M.stats(done.map(x => Object.assign({xt: x.closed}, x)));
   $('#papS').innerHTML = `<p style="margin:0 0 8px">${T('sm.pap.s', {n: l.length, c: done.length, e: s.n ? r2(s.exp) : '–', t: s.n ? r2(s.total) : '–'})}</p>`;
-  $('#pap').innerHTML = l.length ? tbl(['co.pick', 'sc.t.when', 'sm.f.entry', 'sm.f.sl', 'sm.st', 'sm.x.total'].map(k => T(k)), l.slice(0, 8).map(x => [`<b>${base(x.sym)}</b> <span class="pill ${x.dir > 0 ? 'l' : 's'}">${x.dir > 0 ? 'LONG' : 'SHORT'}</span>`, dmy(x.rec), fp(x.entry), fp(x.sl), stat(x.status === 'STOP_LOSS_HIT' && x.log.some(q => q.status === 'TP1_HIT') ? 'BE' : x.status), x.closed ? `<span class="${cls(x.net)}">${r2(x.net)}</span>` : '–']), [2, 3, 5]) : '';
+  $('#pap').innerHTML = l.length ? tbl(['co.pick', 'sc.t.when', 'sm.f.entry', 'sm.f.sl', 'sm.st', 'sm.x.total'].map(k => T(k)), l.slice(0, 8).map(x => [`<b>${base(x.sym)}</b> <span class="pill ${x.dir > 0 ? 'l' : 's'}">${x.dir > 0 ? 'LONG' : 'SHORT'}</span>`, dmy(x.rec), fp(x.entry), fp(x.sl), stat(x.status === 'STOP_LOSS_HIT' && x.log.some(q => q.status === 'TP1_HIT') ? 'BE' : x.status), x.closed ? `<span class="${cls(x.net)}">${r2(x.net)}</span>` : `<span data-open="${esc(x.id)}">–</span> <small class="mut">${T('sm.open')}</small>`]), [2, 3, 5]) : '';
 }
+/* every second: open results at the streamed price, and the time to the next 15M close */
+const live = (el, r) => { const x = r2(r); if (el.textContent !== x) { el.textContent = x; el.className = cls(r); } };
+function tick() {
+  const now = Date.now(), left = Math.ceil((M.M15 - now % M.M15) / 1000), P = CAT.S.price;
+  $('#next').textContent = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
+  for (const el of $$('[data-sig]')) { const g = J?.coins[el.dataset.sig]?.signal, p = P[el.dataset.sig]; if (g && p) { const e = g.entry.expected_entry_price; live(el, (p - e) / (e - g.stop_loss.price)); } }
+  for (const el of $$('[data-open]')) { const r = H?.records.find(q => q.id === el.dataset.open), p = r && P[r.sym]; if (p) live(el, M.openR(r, p)); }
+  check(now);
+}
+/* a signal can only come from a coin with a broken structure and a waiting zone. Those coins are worked out here a few
+   seconds after every 15M close, with the same engine and history length as the server, instead of waiting for its next scan */
+let done = 0;
+async function check(now) {
+  const close = Math.floor(now / M.M15) * M.M15; if (!J || document.hidden || done === close || now - close < 4000) return; done = close;
+  const L = Object.values(J.coins).filter(x => !x.reason && x.ct < close - 1 && (x.sym === sel || x.setup && x.setup.stage !== 'LIQUIDITY_SWEPT')).slice(0, 15); if (!L.length) return;
+  const load = async s => { const [m15, h1, h4] = await Promise.all([['15m', 1500], ['1h', 400], ['4h', 1000]].map(([tf, n]) => CAT.bget(`${CAT.E.PATHS.futures.kl}?symbol=${s}&interval=${tf}&limit=${n}`))); return {m15, h1, h4}; };
+  $('#chk').textContent = t('sm.chk'); let n = 0;
+  try {
+    const b = await load('BTCUSDT'), btc = M.prepare({m15: M.closedRows(b.m15, M.M15, now), h1: M.closedRows(b.h1, M.H1, now), h4: M.closedRows(b.h4, M.H4, now)});
+    await CAT.E.pool(L, 2, async x => { try { const r = M.snapshot(x.sym, x.sym === 'BTCUSDT' ? b : await load(x.sym), {now, tick: x.tick, btc, C, price: CAT.S.price[x.sym] ?? x.price}); if (!r.reason && r.ct > (J.coins[x.sym]?.ct || 0)) { r.rsiDiv = x.rsiDiv; J.coins[x.sym] = r; n++; } } catch (e) {} });
+  } catch (e) {}
+  $('#chk').textContent = n ? t('sm.chk.ok', {n, time: hhmm(Date.now())}) : t('sm.chk.no'); if (n) paint();
+}
+CAT.onTick(tick);
 let fail = false;
 function paint() {
   const L = J ? Object.values(J.coins) : [], old = J && Date.now() - J.t > 30 * 60000;
@@ -116,7 +141,7 @@ document.addEventListener('click', e => {
 $('#rules').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => `<li>${T('sm.rule' + i, {pen: C.sweepAtr, body: C.dispBody, w: C.mssWait / 4, r: C.retestWait / 4, sl: C.stopAtr, min: C.minStopPct, max: C.maxStopPct, chase: C.chaseAtr, k: C.k, risk: M.RISK.riskPct, top: M.RISK.maxRiskPct, lev: M.RISK.maxLev, open: M.RISK.maxOpen, same: M.RISK.maxSameDir, day: M.RISK.dailyLossR, h: C.hold / 96})}</li>`).join('');
 async function run() {
   const [a, b, c] = await Promise.allSettled([CAT.dataJSON('smc.json', 10 * 60000), BT ? BT : CAT.dataJSON('smc-backtest.json'), CAT.dataJSON('smc-hist.json', 10 * 60000)]);
-  if (a.status === 'fulfilled') { J = a.value; fail = false; } else fail = !J; if (b.status === 'fulfilled') BT = b.value; if (c.status === 'fulfilled') H = c.value; paint();
+  if (a.status === 'fulfilled') { const old = J; J = a.value; fail = false; if (old) for (const s in J.coins) if ((old.coins[s]?.ct || 0) > (J.coins[s].ct || 0)) J.coins[s] = old.coins[s]; CAT.follow(Object.keys(J.coins)); } else fail = !J; if (b.status === 'fulfilled') BT = b.value; if (c.status === 'fulfilled') H = c.value; paint();
 }
 paint(); run(); setInterval(() => { if (!document.hidden) run(); }, CFG.rescanMin * 60000);
 }
