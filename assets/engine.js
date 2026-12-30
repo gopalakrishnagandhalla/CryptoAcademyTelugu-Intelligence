@@ -74,13 +74,14 @@ function sma(a, p) { const r = new Array(a.length).fill(NaN); let s = 0; for (le
 function rsi(c, p = 14) { const r = new Array(c.length).fill(NaN); let g = 0, l = 0; for (let i = 1; i < c.length; i++) { const d = c[i] - c[i - 1], u = Math.max(d, 0), w = Math.max(-d, 0); if (i <= p) { g += u; l += w; if (i === p) { g /= p; l /= p; r[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l); } } else { g = (g * (p - 1) + u) / p; l = (l * (p - 1) + w) / p; r[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l); } } return r; }
 function atr(h, l, c, p = 14) { const r = new Array(c.length).fill(NaN); let s = 0; for (let i = 1; i < c.length; i++) { const tr = Math.max(h[i] - l[i], Math.abs(h[i] - c[i - 1]), Math.abs(l[i] - c[i - 1])); if (i <= p) { s += tr; if (i === p) r[i] = s / p; } else r[i] = (r[i - 1] * (p - 1) + tr) / p; } return r; }
 function macdH(c) { const a = ema(c, 12), b = ema(c, 26), m = c.map((_, i) => a[i] - b[i]), st = 25; if (c.length <= st + 9) return c.map(() => NaN); const sg = ema(m.slice(st), 9); return m.map((v, i) => i < st ? NaN : v - sg[i - st]); }
-function adx(h, l, c, p = 14) {
+function adx(h, l, c, p = 14, di = null) {   // di: optional {plus: [], minus: []}, filled with +DI / -DI
   const n = c.length, r = new Array(n).fill(NaN); let tr = 0, pd = 0, md = 0, ax = NaN, cnt = 0, sum = 0;
   for (let i = 1; i < n; i++) {
     const up = h[i] - h[i - 1], dn = l[i - 1] - l[i], pm = up > dn && up > 0 ? up : 0, mm = dn > up && dn > 0 ? dn : 0;
     const t = Math.max(h[i] - l[i], Math.abs(h[i] - c[i - 1]), Math.abs(l[i] - c[i - 1]));
     if (i <= p) { tr += t; pd += pm; md += mm; if (i < p) continue; } else { tr = tr - tr / p + t; pd = pd - pd / p + pm; md = md - md / p + mm; }
     const pdi = tr ? 100 * pd / tr : 0, mdi = tr ? 100 * md / tr : 0, dx = pdi + mdi ? 100 * Math.abs(pdi - mdi) / (pdi + mdi) : 0;
+    if (di) { di.plus[i] = pdi; di.minus[i] = mdi; }
     if (isNaN(ax)) { sum += dx; cnt++; if (cnt === p) { ax = sum / p; r[i] = ax; } } else { ax = (ax * (p - 1) + dx) / p; r[i] = ax; }
   }
   return r;

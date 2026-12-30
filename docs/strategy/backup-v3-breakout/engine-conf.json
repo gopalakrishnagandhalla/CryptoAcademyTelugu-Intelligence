@@ -1,0 +1,56 @@
+{
+  "commit": "fe97058",
+  "CONF": {
+    "market": "futures",
+    "coins": 40,
+    "rr": 3,
+    "minRoomR": 2,
+    "maxTargetR": 5,
+    "swingLook": 300,
+    "partial": 1,
+    "partialPct": 0.5,
+    "stopAtr": 2.5,
+    "brkLen": 30,
+    "fngLongMax": 55,
+    "fngShortMin": 20,
+    "costPct": 0.1,
+    "minQuoteVolumeUsd": 2000000,
+    "maxSpreadBps": 25,
+    "maxSlipBps": 15,
+    "minDepthUsd": 50000,
+    "excludedSymbols": [
+      "NVDABUSDT",
+      "SOXLBUSDT",
+      "SOXSBUSDT",
+      "MSTRUSDT",
+      "GOOGLBUSDT",
+      "CRCLBUSDT"
+    ],
+    "maxCostR": 0.35,
+    "entryTolR": 0.3,
+    "wallMinR": 2,
+    "adxMin": 20,
+    "fundHigh": 0.0005,
+    "oiJump": 15,
+    "newsBeforeMin": 120,
+    "newsAfterMin": 60,
+    "filters": {
+      "structure": false,
+      "sweep": false,
+      "mtf": false
+    }
+  },
+  "TFS": [
+    "4h",
+    "1d"
+  ],
+  "LOAD_TFS": [
+    "1w",
+    "1d",
+    "4h"
+  ],
+  "BASE": {
+    "Breakout": 50,
+    "Breakdown": 50
+  }
+}

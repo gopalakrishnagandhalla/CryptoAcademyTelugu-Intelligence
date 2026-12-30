@@ -50,7 +50,9 @@ function create(fetchJSON) {
   async function contracts() {
     if (con && Date.now() - conAt < 6 * 36e5) return con;
     const rows = await call('/api/v2/mix/market/contracts', {productType: PT});
-    con = new Map(rows.map(c => [c.symbol, {crypto: c.isRwa !== 'YES', live: c.symbolStatus === 'normal', fundH: +c.fundInterval || 8, maxLever: +c.maxLever || null}]));
+    con = new Map(rows.map(c => [c.symbol, {crypto: c.isRwa !== 'YES', live: c.symbolStatus === 'normal', fundH: +c.fundInterval || 8, maxLever: +c.maxLever || null,
+      // price step, size step, smallest order and the exchange's own fee rates (in %)
+      tick: +(+c.priceEndStep * 10 ** -c.pricePlace).toPrecision(6) || null, step: +c.sizeMultiplier || null, minQty: +c.minTradeNum || null, minUsdt: +c.minTradeUSDT || null, takerPct: +(+c.takerFeeRate * 100).toFixed(4), makerPct: +(+c.makerFeeRate * 100).toFixed(4)}]));
     conAt = Date.now(); return con;
   }
   let tk = null, tkAt = 0;
@@ -117,6 +119,7 @@ function create(fetchJSON) {
       case '/fapi/v1/klines': return candles(Q.symbol, Q.interval, +(Q.limit || 500), Q.startTime != null ? +Q.startTime : null, Q.endTime != null ? +Q.endTime : null);
       case '/fapi/v1/premiumIndex': return (await tickers()).map(t => ({symbol: t.symbol, lastFundingRate: t.fundingRate, markPrice: t.markPrice}));
       case '/fapi/v1/fundingInfo': { const c = await contracts(); return [...c.entries()].map(([symbol, x]) => ({symbol, fundingIntervalHours: x.fundH})); }
+      case '/fapi/v1/exchangeInfo': { const c = await contracts(); return [...c.entries()].map(([symbol, x]) => Object.assign({symbol}, x)); }
       case '/fapi/v1/fundingRate': return fundingHistory(Q.symbol, +(Q.startTime || 0));
       case '/futures/data/openInterestHist': return [];   // Bitget has no public open-interest history
       // positioning history (Bitget market data, as Bitget reports it): accounts long vs short, and taker buy vs sell volume

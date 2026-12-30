@@ -53,24 +53,27 @@ function swings(d, k = PARAMS.swingK) {
    Walks the candles in time order; at candle i only swings with confirmedAt <= i exist.
    Break of structure: a candle CLOSES above the latest confirmed swing high (bullish) or below the latest
    confirmed swing low (bearish). It is a BOS when it continues the current trend and a CHoCH (change of
-   character) when it reverses it. Each swing level can be broken only once. */
-function structure(d, k = PARAMS.swingK) {
+   character) when it reverses it. Each swing level can be broken only once.
+   buffer(i): optional extra distance in price the close must clear (used by smc.js). `was` = the trend before the break,
+   `label` = the label of the broken swing (HH / LH / HL / LL). */
+function structure(d, k = PARAMS.swingK, buffer = null) {
   const sw = swings(d, k), labeled = [], events = [];
   let ph = null, pl = null, hiLvl = null, loLvl = null, trend = 0, s = 0;
   const byConfirm = sw.slice().sort((a, b) => a.confirmedAt - b.confirmedAt || a.i - b.i);
   for (let i = 0; i < d.n; i++) {
     while (s < byConfirm.length && byConfirm[s].confirmedAt <= i) {
       const x = Object.assign({}, byConfirm[s++]);
-      if (x.type === 'H') { x.label = ph == null ? 'H' : x.price > ph.price ? 'HH' : 'LH'; ph = x; hiLvl = {price: x.price, i: x.i, used: false}; }
-      else { x.label = pl == null ? 'L' : x.price > pl.price ? 'HL' : 'LL'; pl = x; loLvl = {price: x.price, i: x.i, used: false}; }
+      if (x.type === 'H') { x.label = ph == null ? 'H' : x.price > ph.price ? 'HH' : 'LH'; ph = x; hiLvl = {price: x.price, i: x.i, label: x.label, used: false}; }
+      else { x.label = pl == null ? 'L' : x.price > pl.price ? 'HL' : 'LL'; pl = x; loLvl = {price: x.price, i: x.i, label: x.label, used: false}; }
       labeled.push(x);
     }
-    if (hiLvl && !hiLvl.used && i > hiLvl.i && d.c[i] > hiLvl.price) {
-      events.push({i, t: d.t[i], type: trend < 0 ? 'CHoCH' : 'BOS', dir: 1, level: hiLvl.price, swingIndex: hiLvl.i});
+    const b = buffer ? buffer(i) || 0 : 0;
+    if (hiLvl && !hiLvl.used && i > hiLvl.i && d.c[i] > hiLvl.price + b) {
+      events.push({i, t: d.t[i], type: trend < 0 ? 'CHoCH' : 'BOS', dir: 1, level: hiLvl.price, swingIndex: hiLvl.i, was: trend, label: hiLvl.label});
       hiLvl.used = true; trend = 1;
     }
-    if (loLvl && !loLvl.used && i > loLvl.i && d.c[i] < loLvl.price) {
-      events.push({i, t: d.t[i], type: trend > 0 ? 'CHoCH' : 'BOS', dir: -1, level: loLvl.price, swingIndex: loLvl.i});
+    if (loLvl && !loLvl.used && i > loLvl.i && d.c[i] < loLvl.price - b) {
+      events.push({i, t: d.t[i], type: trend > 0 ? 'CHoCH' : 'BOS', dir: -1, level: loLvl.price, swingIndex: loLvl.i, was: trend, label: loLvl.label});
       loLvl.used = true; trend = -1;
     }
   }

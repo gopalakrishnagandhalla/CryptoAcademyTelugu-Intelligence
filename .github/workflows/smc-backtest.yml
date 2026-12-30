@@ -1,0 +1,69 @@
+name: SMC 15M backtest
+
+# Model A / B / C on the same candles and costs (scripts/smc-backtest.mjs). Settings are fixed in assets/smc.js.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/smc-backtest.yml'
+      - 'scripts/smc-backtest.mjs'
+      - 'assets/smc.js'
+      - 'assets/analysis.js'
+  schedule:
+    - cron: '47 4 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Test the engine
+        run: node tests/smc.mjs
+      - name: Run models A, B and C
+        run: node scripts/smc-backtest.mjs --out out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smc-backtest
+          path: out/smc-backtest.json
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: backtest
+    runs-on: ubuntu-latest
+    concurrency:
+      group: data-branch
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: data
+          path: data-branch
+      - uses: actions/download-artifact@v4
+        with:
+          name: smc-backtest
+          path: out
+      - name: Publish next to the live scan data
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          test -s out/smc-backtest.json
+          cp out/smc-backtest.json data-branch/
+          cd data-branch
+          git config user.name "cat-backtest"
+          git config user.email "actions@users.noreply.github.com"
+          git add smc-backtest.json
+          git diff --cached --quiet && exit 0
+          git commit -m "smc backtest $(date -u +%Y-%m-%d)"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:data

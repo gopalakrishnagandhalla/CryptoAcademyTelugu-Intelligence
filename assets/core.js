@@ -424,7 +424,7 @@ async function openImage(s) {
 }
 
 /* ---------- page shell ---------- */
-const PAGES = [['index.html', 'nav.setups', 'setups'], ['scanners.html', 'nav.scanners', 'scanners'], ['record.html', 'nav.record', 'record'], ['risk.html', 'nav.risk', 'risk'], ['tools.html', 'nav.tools', 'tools']];
+const PAGES = [['index.html', 'nav.setups', 'setups'], ['smc.html', 'nav.smc', 'smc'], ['scanners.html', 'nav.scanners', 'scanners'], ['record.html', 'nav.record', 'record'], ['risk.html', 'nav.risk', 'risk'], ['tools.html', 'nav.tools', 'tools']];
 // research tools, reached from the Tools page and the footer (key, active id, icon)
 const TOOLS = [['coin.html', 'nav.coin', 'coin', '🔎'], ['calculators.html', 'nav.calc', 'calc', '🧮'], ['gate.html', 'nav.gate', 'gate', '🛡'], ['futures.html', 'nav.futures', 'futures', '📊'], ['market.html', 'nav.market', 'market', '🧭'], ['lab.html', 'nav.lab', 'lab', '🧪'], ['journal.html', 'nav.journal', 'journal', '📓']];
 function shell(active) {
@@ -471,5 +471,5 @@ function boot(active) {
 
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document, {childList: true, subtree: true});
 
-window.CAT = {coinUrl, scanTags, dataJSON, TOOLS, tierOf, tierStats, breakdownHTML, TIERS, moodHTML, focusHTML, oiReading, paperWhy: () => paperWhy, CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, cgGlobal, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
+window.CAT = {serverLatest, coinUrl, scanTags, dataJSON, TOOLS, tierOf, tierStats, breakdownHTML, TIERS, moodHTML, focusHTML, oiReading, paperWhy: () => paperWhy, CFG, LIMITS, E, TF, TFS, BASE, S, RISK, $, $$, esc, fp, fpct, fR, cls, fusd, money, ago, hhmm, dmy, store, t, LANG, applyI18n, getJSON, cgGlobal, bget, getScan, getHistory, getBacktest, btOf, riskCalc, saveRisk, activeMarket, marketPath, watch, toggleWatch, paperBook, paperOpen, modal, closeModal, openChart, openImage, boot, onTick: f => tickFns.push(f)};
 })();

@@ -8,6 +8,11 @@ Ee guide follow ayithe, ee 3 free ga 24/7 pani chestayi:
 
 Mottham time: 30–45 minutes. Okkasari setup chesthe chalu.
 
+## V5: SMC 15M (Dec 2026)
+
+Active strategy ippudu SMC 15M hybrid, **paper signals matrame**. Rules: `docs/strategy/SMC15.md`. Results: `docs/strategy/SMC15-REPORT.md`.
+Kinda unna V3 breakout rules backup lo unnayi, kotha signals publish cheyavu.
+
 ## V3: Bitget futures + kotha strategy (Dec 2026)
 
 - **Data:** website, server scan, backtest, journal, live prices anni **Bitget USDT-M perpetual futures** nundi matrame. Spot ledu, Binance ledu. Bitget API India lo, GitHub servers lo rendu chotla open (Binance futures block problem ika ledu).

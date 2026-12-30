@@ -13,7 +13,7 @@ force-pushes JSON to the `data` branch. Read AUDIT.md, IMPROVEMENT-PLAN.md and D
 - When assets change, bump `?v=` in every HTML file and `CACHE` in `sw.js`.
 
 ## Tests
-`node tests/engine-smoke.mjs && node tests/analysis.mjs && node tests/scanners.mjs && node tests/site.mjs`
+`node tests/engine-smoke.mjs && node tests/analysis.mjs && node tests/scanners.mjs && node tests/smc.mjs && node tests/site.mjs`
 
 ## V4 status
 Done: `assets/scanners.js` (breakouts, sweeps, RSI divergence, volume spikes, 50/200 cross, trend-flip level,
@@ -41,3 +41,9 @@ To do, in this order:
    `risk.html` and `journal.html` are fully translated since V4.1 (`rk.*`, `jr.*`); setup names stay in English and stored
    journal values never change with the language.
 Later, needs the owner's keys and cost approval: Telugu AI explanations and a Telegram question bot.
+
+## V5 (on `dev/v4`, not live)
+Active strategy: SMC 15M hybrid. Read `docs/strategy/SMC15.md` (rules) and `docs/strategy/SMC15-REPORT.md` (results: **not validated**, paper only).
+`assets/smc.js` is the only place for these rules; live scan, `smc.html` and `scripts/smc-backtest.mjs` all call `M.run`. `data` branch: `smc.json`,
+`smc-hist.json` (paper record), `smc-backtest.json`. Do not tune on the final test part. `strategy.publishBreakout` in `scripts/config.json`
+switches the old breakout signals (record and Telegram) back on. Never set `signal_approved` or add order code without the owner.

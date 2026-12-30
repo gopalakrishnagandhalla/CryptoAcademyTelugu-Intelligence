@@ -1,5 +1,14 @@
 [
   {
+    "v": "V5",
+    "date": "2026-12-30",
+    "commit": "",
+    "change": "New active strategy: SMC 15M hybrid (4H direction, 1H context, 15M entry) on 12 coins, with its own page, paper record and backtest. The 4H / 1D breakout rules publish no new signals; their open trades are followed until they close.",
+    "reason": "Owner asked to replace the active strategy with rule-based Smart Money Concepts.",
+    "test": "25 months, 12 coins: 54 trades, +0.03R per trade after costs, 95% range -0.29R to +0.34R. Not validated: 19 trades outside training, 300 required.",
+    "status": "paper only, not validated"
+  },
+  {
     "v": "V4",
     "date": "2026-12-30",
     "commit": "",

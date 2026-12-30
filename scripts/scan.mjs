@@ -13,7 +13,7 @@ import {coingecko} from './coingecko.mjs';
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
 const E = require(join(here, '..', 'assets', 'engine.js'));
-const A = require(join(here, '..', 'assets', 'analysis.js'))(E), X = require(join(here, '..', 'assets', 'scanners.js'))(E, A);
+const A = require(join(here, '..', 'assets', 'analysis.js'))(E), X = require(join(here, '..', 'assets', 'scanners.js'))(E, A), M = require(join(here, '..', 'assets', 'smc.js'))(E, A);
 const CFG = JSON.parse(readFileSync(join(here, 'config.json'), 'utf8'));
 const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const PREV = arg('--prev') || 'prev', OUT = arg('--out') || 'out';
@@ -218,6 +218,9 @@ async function main() {
   });
   liq.coins = Object.fromEntries(((CFG.liquidationMap || {}).coins || []).filter(s => liq.coins[s]).map(s => [s, liq.coins[s]]));
   log(`liquidation estimate: ${Object.keys(liq.coins).length} coins`);
+  /* SMC 15M (assets/smc.js): one reading per coin after every 15M close, and a paper record of every confirmed signal.
+     Paper only: nothing here is posted to Telegram or sent to the exchange. */
+  const smc = await smcScan(tickBy, now);
   /* Market Mood (deterministic, every factor shown on the site):
      BTC 1D trend ±2 · BTC 4H trend ±1 · breadth (60%+ of coins up +1, 40% or less −1) ·
      open interest of the 40 largest markets vs BTC's 24h move (OI up 3%+ with BTC up +1, with BTC down −1) ·
@@ -252,8 +255,9 @@ async function main() {
       monitorState:null,lastMonitoredAt:0,fullOpen:true
     }, extra);
   };
-  /* 🟢 core track */
-  for (const s of scan.setups) {
+  /* 🟢 core track (the 4H / 1D breakout rules; off while config strategy.publishBreakout is false) */
+  const publishBreakout = (CFG.strategy || {}).publishBreakout !== false;
+  for (const s of publishBreakout ? scan.setups : []) {
     if (s.track === 'opp') continue;
     if (s.status !== 'active' || s.tradeable !== true || s.age > 1 || s.paused || s.score < CFG.minScoreToRecord || known.has(s.id)) continue;
     if (s.verdict !== 'APPROVED') continue;   // only setups the Intelligence Gate approved are published
@@ -323,7 +327,7 @@ async function main() {
   } else log('telegram: no token / chat id set');
 
   /* ---- write ---- */
-  const latest = {t: now, cg: cg || null, fullScanAt: full ? now : prevLatest?.fullScanAt ?? null, universeSize: full ? scan.coins : prevLatest?.universeSize ?? scan.coins, scanKind: full ? 'full' : 'quick', market: scan.market, note: pm.note, coins: scan.coins, syms: scan.syms, setups: scan.setups, blocked: scan.blocked.slice(0, 40), candidates: scan.candidates || [], rows: scan.rows || [], minScore: scan.minScore, mood: scan.mood || null, stats: scan.stats, btc: scan.btc, marketRegime: scan.marketRegime, liquidity: scan.liquidity, maxCostR: scan.maxCostR, derivs: scan.derivs, filters: scan.filters, sentiment: scan.sentiment, validated: bt ? Object.keys(bt.combos).filter(k => bt.combos[k].on) : null, events,
+  const latest = {t: now, strategy: {active: (CFG.strategy || {}).active || 'breakout', publishBreakout}, cg: cg || null, fullScanAt: full ? now : prevLatest?.fullScanAt ?? null, universeSize: full ? scan.coins : prevLatest?.universeSize ?? scan.coins, scanKind: full ? 'full' : 'quick', market: scan.market, note: pm.note, coins: scan.coins, syms: scan.syms, setups: scan.setups, blocked: scan.blocked.slice(0, 40), candidates: scan.candidates || [], rows: scan.rows || [], minScore: scan.minScore, mood: scan.mood || null, stats: scan.stats, btc: scan.btc, marketRegime: scan.marketRegime, liquidity: scan.liquidity, maxCostR: scan.maxCostR, derivs: scan.derivs, filters: scan.filters, sentiment: scan.sentiment, validated: bt ? Object.keys(bt.combos).filter(k => bt.combos[k].on) : null, events,
     chg: Object.fromEntries(scan.syms.map(s => [s, scan.chg[s]])), prices: Object.fromEntries(scan.syms.map(s => [s, scan.prices[s]]))};
   writeFileSync(join(OUT, 'latest.json'), JSON.stringify(latest));
   hist.t = now; writeFileSync(join(OUT, 'history.json'), JSON.stringify(hist));
@@ -331,8 +335,39 @@ async function main() {
   writeFileSync(join(OUT, 'scanners.json'), JSON.stringify({t: now, hourAt, source: 'Bitget USDT-M futures, closed candles', coins: merged}));
   writeFileSync(join(OUT, 'oi-hist.json'), JSON.stringify(oiHist));
   writeFileSync(join(OUT, 'liqmap.json'), JSON.stringify(liq));
+  writeFileSync(join(OUT, 'smc.json'), JSON.stringify(smc.now)); writeFileSync(join(OUT, 'smc-hist.json'), JSON.stringify(smc.hist));
+  if (existsSync(join(PREV, 'smc-backtest.json'))) copyFileSync(join(PREV, 'smc-backtest.json'), join(OUT, 'smc-backtest.json'));
   if (existsSync(join(PREV, 'backtest.json'))) copyFileSync(join(PREV, 'backtest.json'), join(OUT, 'backtest.json'));
   log('done');
+}
+async function smcScan(tickBy, now) {
+  const cfg = CFG.smc || {coins: []}, prev = readJSON(join(PREV, 'smc.json'), null), hist = readJSON(join(PREV, 'smc-hist.json'), {records: []}), out = {t: now, source: 'Bitget USDT-M futures, closed candles', coins: {}}, close = Math.floor(now / M.M15) * M.M15 - 1;
+  let info = []; try { info = await get('/fapi/v1/exchangeInfo'); } catch (e) { log('smc: contract details unavailable:', e.message); }
+  const known = new Set(hist.records.map(r => r.id)); let fresh = 0, bad = 0;
+  await E.pool(cfg.coins, 4, async sym => {
+    const x = tickBy.get(sym), price = x ? +x.lastPrice : null, old = prev?.coins?.[sym], c = info.find(q => q.symbol === sym);
+    if (old && old.ct === close) { out.coins[sym] = Object.assign(old, {price}); return; }
+    let r;
+    try {
+      const k = (tf, n) => get(`${E.PATHS.futures.kl}?symbol=${sym}&interval=${tf}&limit=${n}`);   // the same history length everywhere: 1500 / 400 / 1000 candles
+      const [m15, h1, h4] = await Promise.all([k('15m', 1500), k('1h', 400), k('4h', 1000)]);
+      r = M.snapshot(sym, {m15, h1, h4}, {now, tick: c?.tick || old?.tick || 0, price, C: M.conf(c ? {takerPct: c.takerPct, makerPct: c.makerPct} : {})});
+      if (!r.reason) { const v = X.tfScan(X.load(m15, M.M15), now); r.rsiDiv = v?.dv || null; }   // the scanners' divergence rule on 15M
+    } catch (e) { r = {sym, t: now, price, status: 'NO_TRADE', reason: 'DATA_QUALITY_FAILURE', reasons: ['data_quality'], quality: [{tf: '15M', code: 'UNAVAILABLE', n: 1}], safety: M.SAFETY}; log('smc: candles unavailable for', sym, e.message); }
+    if (r.reason) { bad++; log('smc data quality:', sym, JSON.stringify(r.quality)); }
+    out.coins[sym] = r;
+    if (r.signal && !known.has(r.signal.signal_id) && !hist.records.some(q => q.sym === sym && !q.closed)) {
+      const rec = M.paperOf(r.signal, price, now); if (rec) { hist.records.push(rec); known.add(rec.id); fresh++; log('smc paper signal:', rec.id); }
+    }
+  });
+  out.coins = Object.fromEntries(cfg.coins.filter(s => out.coins[s]).map(s => [s, out.coins[s]]));
+  await E.pool(hist.records.filter(r => !r.closed && r.rec < now - 6e4), 4, async r => {
+    try { const from = Math.ceil(r.rec / 6e4) * 6e4, rows = (await get(`${E.PATHS.futures.kl}?symbol=${r.sym}&interval=1m&startTime=${from}&limit=5000`)).filter(q => q[0] + 6e4 <= now); Object.assign(r, M.follow(r, rows)); }
+    catch (e) { log('smc: 1m candles unavailable for', r.sym, e.message); }
+  });
+  hist.t = now; hist.records = hist.records.filter(r => !r.closed || r.rec >= now - (CFG.historyDays || 365) * DAYMS);
+  log(`smc: ${Object.keys(out.coins).length} coins, ${bad} with data problems, ${fresh} new paper signals, ${hist.records.filter(r => !r.closed).length} open`);
+  return {now: out, hist};
 }
 const DAYMS = 864e5;
 main().catch(e => { console.error(e); process.exit(1); });

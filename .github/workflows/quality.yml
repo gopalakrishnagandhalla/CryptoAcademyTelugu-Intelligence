@@ -30,6 +30,8 @@ jobs:
           node --check assets/bitget.js
           node --check assets/analysis.js
           node --check assets/scanners.js
+          node --check assets/smc.js
+          node --check scripts/smc-backtest.mjs
           node --check assets/chart.js
           node --check assets/i18n.js
           node --check sw.js
@@ -60,4 +62,5 @@ jobs:
           node tests/engine-smoke.mjs
           node tests/analysis.mjs
           node tests/scanners.mjs
+          node tests/smc.mjs
           node tests/site.mjs

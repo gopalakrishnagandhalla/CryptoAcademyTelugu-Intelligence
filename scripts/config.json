@@ -25,6 +25,12 @@
   },
   "opportunity": {"enabled": false, "minDaily": 3, "maxDaily": 3, "note": "Off since V4 (27 closed trades, about -20R). Open trades are still followed until they close. When on: lower-confidence 1H-strict and fear-short setups fill a day (India time) up to minDaily published setups; labelled and tracked apart"},
   "liquidationMap": {"coins": ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT", "SUIUSDT", "LTCUSDT", "BCHUSDT"]},
+  "strategy": {"active": "smc15", "publishBreakout": false, "note": "smc15 = the 15M SMC hybrid in assets/smc.js (paper signals only). publishBreakout false: the previous 4H / 1D breakout rules publish no new record or Telegram post; their open trades are followed to the end. Previous settings: docs/strategy/backup-v3-breakout"},
+  "smc": {
+    "coins": ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT", "SUIUSDT", "LTCUSDT", "BCHUSDT"],
+    "signal_approved": false, "execution_enabled": false,
+    "backtest": {"months": 27, "warmupDays": 45, "split": [0.6, 0.2, 0.2], "minOosTrades": 300}
+  },
   "telegram": {
     "minScore": 75,
     "postOpportunity": true,
