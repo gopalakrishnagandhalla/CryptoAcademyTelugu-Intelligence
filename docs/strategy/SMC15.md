@@ -1,34 +1,25 @@
-# Active strategy: SMC 15M hybrid
+# Active strategy: SMC 15M, live rules (version 2, 30 Dec 2026)
 
-Status: **not validated, paper signals only**. `signal_approved = false`, `execution_enabled = false`, no order code exists.
-Code: `assets/smc.js` (one walk for live, page and backtest). Settings: `CONF` in that file. Coins: `smc.coins` in `scripts/config.json`.
-Previous strategy (4H / 1D breakout): settings saved in `backup-v3-breakout/`, code still in `assets/engine.js`. To publish it again set
-`strategy.publishBreakout` to `true` in `scripts/config.json`.
+Status: **no profit shown in testing, paper signals only**. `signal_approved = false`, `execution_enabled = false`, no order code exists.
+Code: `assets/smc.js`, settings `LIVE_SET` (read with `M.live()`). Coins: `smc.coins` in `scripts/config.json` (57).
+Version 1 (hybrid, score 75, net R:R 2.0) is `M.CONF`; the 4H / 1D breakout settings are in `backup-v3-breakout/`.
 
 ## Sequence (long; short is the mirror image)
-1. 4H: close > EMA50 > EMA200 and structure bullish. Anything else is neutral: no trade.
-2. 1H: EMA20 > EMA50 and structure not bearish.
-3. Sweep: a 15M wick at least 0.05 ATR below a known sell-side level, same candle closes back above it.
-   Levels: previous week / day low, equal lows (0.10 ATR), 1H swing low, external 15M swing low (10 candles each side).
-4. Within 24 candles a close above the last internal swing high (3 candles each side) by 0.05 ATR, with displacement in the last
-   3 candles: body > 1.2 x median of the 20 before, range >= 1 ATR, close in the top 30%.
-   MSS = the structure before was bearish; otherwise BOS. CHoCH = the broken high was a lower high in a bearish structure.
-5. Zone from that move: fair value gap (at least 0.15 ATR wide) or order block (last down candle, low to open).
-6. First return to the zone within 48 candles, then a bullish candle pattern within 6 candles of the first touch.
-7. RSI(14) rising and >= 45 (short: falling and <= 55). Volume >= 1.0 x average, or >= 1.2 x on the break.
-8. Stop: below the sweep low and the zone, minus 0.15 ATR (at least 2 ticks). Rejected above 4% or 6 ATR, or below 10 ticks.
-9. Targets 1R / 2R / 3R close 20 / 30 / 50%, pulled in front of an equal high, previous day high or previous week high.
-10. Net reward / risk, all targets weighted, after estimated costs: at least 2.0.
-11. Score at least 75 of 100. It ranks completeness and is never a win probability.
-12. Entry at the next 15M open; cancelled if it opens more than 0.3 ATR away. After TP1 the stop goes to break-even with fees.
+1. Bitcoin's 4H direction is up: close > EMA50 > EMA200 and structure bullish. Neutral: no signals at all.
+2. Equal lows on the coin's 15M chart (within 0.10 ATR) are swept by at least 0.05 ATR and the same candle closes back above.
+3. Within 6 hours a 15M close above the last swing high by 0.05 ATR, with displacement (body > 1.2 x median, range >= 1 ATR).
+4. The move leaves a fair value gap or an order block. Price returns to it within 12 hours.
+5. A bullish 15M candle pattern within 6 candles of the first touch.
+6. Stop below the sweep and the zone, minus 0.15 ATR. It must be 1% to 4% away.
+7. Entry at the next 15M open, cancelled if more than 0.3 ATR away. Half closes at 1R and the stop moves to entry with fees; the rest at 2R. Limit 3 days.
 
-Premium / discount, inducement, RSI divergence, MACD, VWAP and Bollinger are shown or measured. Only premium / discount counts in the score.
-A close beyond the sweep extreme, or all zones used or broken, ends a setup.
+## Risk
+0.5% of the account per trade, at most 1%. At most 3 open trades, 2 in one direction, no new ones after -3R in a UTC day (applied to the paper record).
+Leverage: the highest whole number up to 5x, isolated, at which liquidation is at least twice as far away as the stop. It never changes the loss at the stop.
 
 ## Costs (estimates)
-Taker 0.06% + half of a 0.01% spread + 0.03% slippage on entry and stop; targets as limit orders at maker 0.02%.
-Bitget publishes about 90 days of funding: real rates inside that time, 0.01% per 8 hours charged to both sides before it.
+Taker 0.06% + half of a 0.01% spread + 0.03% slippage on entry and stop; targets at maker 0.02%. Real funding for the last 90 days, before that 0.01% per 8 hours.
 
-## Rule for "validated"
-All of: at least 300 trades outside training, validation above 0, the whole 95% range of the final test above 0, and still above 0 with
-1.5x fees and 2x slippage. The final test part (27 Jul to 30 Dec 2026) has now been looked at, so a changed rule needs new data to be tested on.
+## Backtest groups
+"pick": the first 12 coins before 21 Feb 2026, where the rules were chosen. "check": 18 more coins and the later dates of the first 12, where three
+candidates were compared. "test": 27 coins opened once, after the rules were fixed. **All three are used up now.** A changed rule must be judged on candles after 30 Dec 2026.

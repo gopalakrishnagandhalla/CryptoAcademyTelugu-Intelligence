@@ -9,13 +9,27 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=26">
+<link rel="stylesheet" href="assets/style.css?v=27">
 </head>
 <body>
 <header class="top" id="top"></header>
 <main>
 <section class="band"><div class="wrap">
   <h1 data-i18n="rec.h1">Track record</h1>
+  <p class="lede" data-i18n="sm.rec.lede"></p>
+  <div class="warnbox" id="verdict">…</div>
+  <section class="pnl" style="margin-top:18px"><h2 data-i18n="sm.pap">Paper record</h2><p class="mut" data-i18n="sm.pap.p"></p><div id="papS"></div>
+   <table class="stack" id="pap"></table></section>
+  <section class="pnl" style="margin-top:18px"><h2 data-i18n="sm.bt">Backtest</h2><p class="mut" id="btInfo">…</p>
+   <div class="ctrl labf" style="margin:0 0 10px"><div class="seg wrapseg" role="group" aria-label="Group" id="part"></div></div><p class="mut" id="partNote" style="margin:0 0 10px"></p>
+   <div class="scroll" tabindex="0" role="region" aria-label="Backtest"><table id="bt"></table></div>
+   <p class="mut" data-i18n="sm.g.note" style="font-size:13px;margin:10px 0 0"></p>
+   <details class="how"><summary data-i18n="sm.bt.more">Live rules by coin, direction, market and quarter</summary><div class="scroll" tabindex="0" role="region" aria-label="Details"><table id="btC"></table></div></details>
+   <details class="how"><summary data-i18n="sm.abl">What each part adds</summary><p class="mut" data-i18n="sm.abl.p"></p><div class="scroll" tabindex="0" role="region" aria-label="Ablation"><table id="abl"></table></div></details>
+  </section>
+</div></section>
+<div class="wrap"><details class="how" id="oldRec" style="margin-bottom:24px"><summary data-i18n="sm.rec.old">Previous strategy (4H / 1D breakout): record and backtest</summary>
+<section class="band"><div class="wrap">
   <h2 data-i18n="rec.live.h2" style="margin-top:6px">Live record of published setups</h2>
   <p class="lede" data-i18n="rc.lede">Every validated setup with a score of 60 or more is saved by the server the moment it appears, at the price the server saw, and followed automatically with the published plan: half closed at 1R with the stop moved to entry, the rest at TP2 (3R until 13 December 2026, since then just before the next swing level, 2R to 5R). Nothing is edited or removed. Results are in R after fees, slippage and funding.</p>
   <div id="tracks"></div>
@@ -31,22 +45,18 @@
   <div id="deep"><div class="empty">Loading…</div></div>
 </div></section>
 
-<section class="band"><div class="wrap">
-  <h2 data-i18n="rc.qh">Quick backtest of the last scan</h2>
-  <p class="lede" data-i18n="rc.qp">The same rules on the candles the scanner loaded just now (about 3 months on 4H and 16 months on 1D). Fast but small: use the 12-month table above for decisions.</p>
-  <div class="prog"><i id="progBar"></i></div>
-  <p class="status" id="scanStatus"></p>
-  <div class="scroll"><table class="mx" id="mx"><thead><tr><th data-i18n="lab.rule">Setup rule</th><th>4H</th><th>1D</th></tr></thead><tbody><tr><td colspan="3" class="mut">Waiting for the scan…</td></tr></tbody></table></div>
-</div></section>
+</details></div>
 </main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=26"></script>
-<script src="assets/engine.js?v=26"></script>
-<script src="assets/i18n.js?v=26"></script>
-<script src="assets/core.js?v=26"></script>
+<script src="assets/bitget.js?v=27"></script>
+<script src="assets/engine.js?v=27"></script>
+<script src="assets/analysis.js?v=27"></script>
+<script src="assets/smc.js?v=27"></script>
+<script src="assets/i18n.js?v=27"></script>
+<script src="assets/core.js?v=27"></script>
 <script>
 {
-const {CFG, TF, TFS, BASE, E, $, $$, esc, fp, fR, cls, dmy, hhmm, getScan, getHistory, getBacktest, btOf, t} = CAT;
+const {CFG, TF, TFS, BASE, E, $, $$, esc, fp, fR, cls, dmy, hhmm, getHistory, getBacktest, t} = CAT;
 CAT.boot('record');
 let H = null, days = 30, sys = 'v3', BTD = null, trk = 'core';
 // core and opportunity setups are judged apart; older records have no track and belong to core
@@ -164,22 +174,52 @@ function renderDeep(bt) {
    <p>The ranges in brackets are 95% confidence ranges: with few trades they are wide, and a range that crosses zero means the result could be luck. "ON" needs a positive result in both halves and at least ${15} out-of-sample trades: a low bar that removes the clearly bad rules, not a guarantee.</p>
    <p style="margin:0">Same-candle ambiguity counts against the trade, and stops are checked on last-price candles. Past results never guarantee future results.</p></div>`;
 }
-function renderBT(sc) {
-  $('#mx tbody').innerHTML = Object.keys(BASE).map(type => `<tr><td>${esc(type)}</td>${TFS.map(tf => { const b = btOf(sc.stats, tf, type); if (!b) return '<td><span class="mut">–</span></td>'; const avg = b.b.pnet / b.b.n, a = Math.min(0.35, 0.08 + Math.abs(avg) * 0.25); return `<td><span class="cell" style="background:${avg > 0 ? `rgba(34,196,126,${a})` : `rgba(255,93,97,${a})`}">${fR(avg)}<small>${b.b.n} trades</small></span></td>`; }).join('')}</tr>`).join('');
-}
 for (const b of $$('#track button')) b.onclick = () => { trk = b.dataset.k; for (const x of $$('#track button')) x.setAttribute('aria-pressed', String(x === b)); renderLive(); };
 for (const b of $$('#system button')) b.onclick = () => { sys = b.dataset.s; for (const x of $$('#system button')) x.setAttribute('aria-pressed', String(x === b)); renderLive(); };
 for (const b of $$('#period button')) b.onclick = () => { days = +b.dataset.d; for (const x of $$('#period button')) x.setAttribute('aria-pressed', String(x === b)); renderLive(); };
-async function run(force) {
+async function run() {
   [H] = await Promise.all([getHistory(), getBacktest().then(b => { BTD = b; renderDeep(b); })]); await livePrices(); renderTracks(); renderLive();
   setInterval(async () => { if (document.hidden) return; await livePrices(); renderLive(); }, 30000);
-  const st = $('#scanStatus'), bar = $('#progBar');
-  try { const sc = await getScan((d, n) => { bar.style.width = (100 * d / n) + '%'; st.textContent = `Replaying ${d} of ${n} coins…`; }, force); renderBT(sc); st.textContent = `Based on ${sc.coins} coins, scanned at ${hhmm(sc.t)}.`; }
-  catch (e) { st.textContent = t('rc.err'); }
-  finally { bar.style.width = '0'; }
 }
-run(false);
-setInterval(() => { if (!document.hidden) run(true); }, CFG.rescanMin * 60000);
+run();
+}
+</script>
+<script>
+/* the current rules: paper record and backtest */
+{
+const {CFG, $, esc, fp, cls, dmy, t} = CAT, M = window.CATSmc, C = M.live();
+let BT = null, H = null, part = 'test';
+const base = s => esc(String(s).replace(/USDT$/, '')), T = (k, v) => esc(t(k, v)), r2 = x => x == null ? '–' : (x > 0 ? '+' : '') + x.toFixed(2) + 'R', pc = x => x == null ? '–' : (x * 100).toFixed(0) + '%';
+const dirPill = d => `<span class="pill ${d > 0 ? 'l' : d < 0 ? 's' : ''}">${T(d > 0 ? 'dir.bull' : d < 0 ? 'dir.bear' : 'dir.mixed')}</span>`;
+const when = x => x == null ? '–' : dmy(+x === x ? x : Date.parse(x)), kind = k => T('sm.k.' + k), stat = s => T('sm.s.' + s), reason = w => w.startsWith('last:') ? T('sm.lastWhy') + ' ' + T('sm.w.' + w.slice(5)) : T('sm.w.' + w);
+const tbl = (head, rows, right = []) => `<thead><tr>${head.map((x, i) => `<th${right.includes(i) ? ' class="r"' : ''}>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((x, i) => `<td${right.includes(i) ? ' class="r num"' : ''}>${x}</td>`).join('')}</tr>`).join('')}</tbody>`;
+const PARTS = ['train', 'val', 'test', 'all'];
+const MET = [['n', x => x], ['winRate', pc, x => x.winCI ? ` <small class="mut">${pc(x.winCI[0])}–${pc(x.winCI[1])}</small>` : ''], ['exp', r2, x => x.expCI ? ` <small class="mut">${x.expCI.map(q => q.toFixed(2)).join('…')}</small>` : ''], ['stress', r2], ['pf', x => x ?? '–'], ['total', r2], ['gross', r2], ['fees', x => r2(-x)], ['slippage', x => r2(-x)], ['funding', r2], ['maxDD', x => r2(-x)], ['avgWin', r2], ['avgLoss', x => r2(-x)], ['avgRR', x => x ?? '–'], ['returnOnRisk', x => x == null ? '–' : x.toFixed(1) + '%'], ['sharpe', x => x ?? '–'], ['sortino', x => x ?? '–'], ['maxWins', x => x], ['maxLosses', x => x], ['lim', r2]];
+function backtest() {
+  if (!BT || !BT.models.D) { $('#btInfo').textContent = t('sm.bt.na'); $('#verdict').textContent = t('sm.vd.na'); return; }
+  const cells = s => [s.n, pc(s.winRate), r2(s.exp), s.pf ?? '–', r2(s.total)], D = BT.models.D, A = D.parts.all, F = D.parts.test, seg = (id, l, cur) => { $(id).innerHTML = l.map(([v, k]) => `<button type="button" data-v="${v}" aria-pressed="${v === cur}">${T(k)}</button>`).join(''); };
+  $('#verdict').innerHTML = `<b>${T(BT.verdict.validated ? 'sm.vd.ok' : 'sm.vd.no')}</b> ${T('sm.vd', {n: A.n, w: pc(A.winRate), e: r2(A.exp), lo: r2(A.expCI[0]), hi: r2(A.expCI[1]), fn: F.n, fe: F.n ? r2(F.exp) : '–'})}`;
+  $('#btInfo').textContent = t('sm.bt.info', {from: dmy(BT.from), to: dmy(BT.to), y1: new Date(BT.from).getFullYear(), y2: new Date(BT.to).getFullYear(), c: BT.coins.length, taker: C.takerPct, maker: C.makerPct, slip: +(C.slipPct + C.spreadPct / 2).toFixed(3)});
+  seg('#part', PARTS.map(p => [p, 'sm.p.' + p]), part); $('#partNote').textContent = t('sm.pn.' + part, {a: BT.groups.pick, b: BT.groups.check, c: BT.groups.fresh, d: dmy(BT.pickUntil)});
+  const K = ['D', 'C', 'B', 'A'], m = K.map(k => { const q = BT.models[k]; return Object.assign({}, q.parts[part], {stress: q.stress[part].exp, lim: q.limited[part].total}); });
+  $('#bt').innerHTML = tbl(['', ...K.map(k => T('sm.m.' + k))], MET.map(([k, f, ex]) => [T('sm.x.' + k), ...m.map(s => s.n ? f(s[k]) + (ex ? ex(s) : '') : k === 'n' ? 0 : '–')]), [1, 2, 3, 4]);
+  const c = D, hd = ['', 'sm.x.n', 'sm.x.winRate', 'sm.x.exp', 'sm.x.pf', 'sm.x.total'].map(k => k && T(k)), blk = (o, f) => Object.entries(o).map(([k, s]) => [f(k), ...cells(s)]);
+  $('#btC').innerHTML = tbl(hd, [...blk(c.coins, base), ...blk(c.dir, esc), ...blk(c.regimes, k => T('sm.r.' + k)), ...blk(c.quarters, esc)], [1, 2, 3, 4, 5]);
+  const ab = [['C', D.parts], ...Object.entries(BT.ablation)];
+  $('#abl').innerHTML = tbl(['', ...PARTS.map(p => T('sm.p.' + p))], ab.map(([k, s]) => [k === 'C' ? `<b>${T('sm.ab.C')}</b>` : k[0] === '-' ? T('sm.ab.no', {x: t('sm.u.' + k.slice(1))}) : k[0] === '+' ? T('sm.ab.plus', {x: t('sm.u.' + k.slice(1))}) : T('sm.ab.tp', {x: k.slice(3)}), ...PARTS.map(p => s[p].n ? `${r2(s[p].exp)} <small class="mut">n ${s[p].n}</small>` : '–')]), [1, 2, 3, 4]);
+}
+function paper() {
+  const l = (H?.records || []).slice().sort((a, b) => b.rec - a.rec), done = l.filter(x => x.closed), s = M.stats(done.map(x => Object.assign({xt: x.closed}, x)));
+  $('#papS').innerHTML = `<p style="margin:0 0 8px">${T('sm.pap.s', {n: l.length, c: done.length, e: s.n ? r2(s.exp) : '–', t: s.n ? r2(s.total) : '–'})}</p>`;
+  $('#pap').innerHTML = l.length ? tbl(['co.pick', 'sc.t.when', 'sm.f.entry', 'sm.f.sl', 'sm.st', 'sm.x.total'].map(k => T(k)), l.slice(0, 50).map(x => [`<b>${base(x.sym)}</b> <span class="pill ${x.dir > 0 ? 'l' : 's'}">${x.dir > 0 ? 'LONG' : 'SHORT'}</span>`, dmy(x.rec), fp(x.entry), fp(x.sl), stat(x.status === 'STOP_LOSS_HIT' && x.log.some(q => q.status === 'TP1_HIT') ? 'BE' : x.status), x.closed ? `<span class="${cls(x.net)}">${r2(x.net)}</span>` : '–']), [2, 3, 5]) : '';
+}
+function paint() { backtest(); paper(); }
+$('#part').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { part = b.dataset.v; paint(); $(`#part [data-v="${part}"]`)?.focus(); } });
+async function run() {
+  const [b, c] = await Promise.allSettled([BT ? BT : CAT.dataJSON('smc-backtest.json'), CAT.dataJSON('smc-hist.json', 10 * 60000)]);
+  if (b.status === 'fulfilled') BT = b.value; if (c.status === 'fulfilled') H = c.value; paint();
+}
+run(); setInterval(() => { if (!document.hidden) run(); }, CFG.rescanMin * 60000);
 }
 </script>
 </body>

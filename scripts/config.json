@@ -27,9 +27,11 @@
   "liquidationMap": {"coins": ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT", "SUIUSDT", "LTCUSDT", "BCHUSDT"]},
   "strategy": {"active": "smc15", "publishBreakout": false, "note": "smc15 = the 15M SMC hybrid in assets/smc.js (paper signals only). publishBreakout false: the previous 4H / 1D breakout rules publish no new record or Telegram post; their open trades are followed to the end. Previous settings: docs/strategy/backup-v3-breakout"},
   "smc": {
-    "coins": ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT", "SUIUSDT", "LTCUSDT", "BCHUSDT"],
-    "signal_approved": false, "execution_enabled": false,
-    "backtest": {"months": 27, "warmupDays": 45, "split": [0.6, 0.2, 0.2], "minOosTrades": 300}
+    "coins": ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT", "SUIUSDT", "LTCUSDT", "BCHUSDT", "MAGMAUSDT", "ZECUSDT", "HYPEUSDT", "HOMEUSDT", "SKYAIUSDT", "BANANAUSDT", "NEARUSDT", "BANKUSDT", "TAOUSDT", "ICNTUSDT", "FIGHTUSDT", "RIVERUSDT", "PEPEUSDT", "BTWUSDT", "STRKUSDT", "ENAUSDT", "PUMPUSDT", "ALGOUSDT", "FRAXUSDT", "BANUSDT", "UNIUSDT", "WLDUSDT", "VVVUSDT", "TRUSTUSDT", "INITUSDT", "CETUSUSDT", "PIEVERSEUSDT", "ONDOUSDT", "ARBUSDT", "POWERUSDT", "PENGUUSDT", "MMTUSDT", "APTUSDT", "AAVEUSDT", "APRUSDT", "WIFUSDT", "AIOUSDT", "CATIUSDT", "TRUMPUSDT", "GRASSUSDT", "ZROUSDT", "XLMUSDT", "MEMEUSDT", "FARTCOINUSDT", "DIAUSDT"],
+    "telegram": true, "signal_approved": false, "execution_enabled": false,
+    "backtest": {"months": 27, "warmupDays": 45, "minOosTrades": 300,
+      "note": "The live rules were chosen on the pick coins before pickUntil and compared on the check coins and later dates. All other coins were first opened after the rules were fixed: they are the final test.",
+      "pickUntil": "2026-02-21", "pick": ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT", "SUIUSDT", "LTCUSDT", "BCHUSDT"], "check": ["ALGOUSDT", "BANANAUSDT", "BANKUSDT", "BTWUSDT", "ENAUSDT", "FIGHTUSDT", "HOMEUSDT", "HYPEUSDT", "ICNTUSDT", "MAGMAUSDT", "NEARUSDT", "PEPEUSDT", "PUMPUSDT", "RIVERUSDT", "SKYAIUSDT", "STRKUSDT", "TAOUSDT", "ZECUSDT"]}
   },
   "telegram": {
     "minScore": 75,

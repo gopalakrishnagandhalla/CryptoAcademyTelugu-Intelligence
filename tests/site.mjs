@@ -12,7 +12,7 @@ for (const k of keys(en)) assert.equal(slots(te[k]), slots(en[k]), 'the same {va
 const pages = readdirSync(root).filter(f => f.endsWith('.html')), sw = read('sw.js'), map = read('sitemap.xml'), ver = /cat-v(\d+)/.exec(sw)[1];
 for (const p of pages) {
   const h = read(p);
-  assert.ok(sw.includes(`'${p}'`), p + ' is in sw.js'); assert.ok(p === 'index.html' || map.includes('/' + p + '<'), p + ' is in sitemap.xml');
+  assert.ok(sw.includes(`'${p}'`), p + ' is in sw.js'); assert.ok(['index.html', '404.html'].includes(p) || map.includes('/' + p + '<'), p + ' is in sitemap.xml');
   for (const m of h.matchAll(/(?:src|href)="(assets\/[\w.-]+\.(?:js|css))(\?v=(\d+))?"/g)) { assert.equal(m[3], ver, `${p}: ${m[1]} has the version of sw.js`); assert.ok(existsSync(new URL(m[1], root))); }
   for (const m of h.matchAll(/data-i18n="([^"]+)"/g)) assert.ok(m[1] in en, `${p}: text key ${m[1]} exists`);
 }

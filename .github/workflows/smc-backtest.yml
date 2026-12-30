@@ -1,6 +1,6 @@
 name: SMC 15M backtest
 
-# Model A / B / C on the same candles and costs (scripts/smc-backtest.mjs). Settings are fixed in assets/smc.js.
+# The live rules (D) and the earlier models A / B / C on the same candles and costs (scripts/smc-backtest.mjs). Settings are fixed in assets/smc.js.
 on:
   push:
     branches: [main]
@@ -19,7 +19,7 @@ permissions:
 jobs:
   backtest:
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,7 +27,7 @@ jobs:
           node-version: '20'
       - name: Test the engine
         run: node tests/smc.mjs
-      - name: Run models A, B and C
+      - name: Run the models
         run: node scripts/smc-backtest.mjs --out out
       - uses: actions/upload-artifact@v4
         with:

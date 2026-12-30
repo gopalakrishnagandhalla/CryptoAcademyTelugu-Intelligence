@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=26">
+<link rel="stylesheet" href="assets/style.css?v=27">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -61,11 +61,11 @@
 </div></section>
 </main>
 <footer id="foot"></footer>
-<script src="assets/bitget.js?v=26"></script>
-<script src="assets/engine.js?v=26"></script>
-<script src="assets/analysis.js?v=26"></script>
-<script src="assets/i18n.js?v=26"></script>
-<script src="assets/core.js?v=26"></script>
+<script src="assets/bitget.js?v=27"></script>
+<script src="assets/engine.js?v=27"></script>
+<script src="assets/analysis.js?v=27"></script>
+<script src="assets/i18n.js?v=27"></script>
+<script src="assets/core.js?v=27"></script>
 <script>
 {
 const {E, TF, S, RISK, $, esc, fp, fR, cls, money, dmy, store, bget, paperBook, watch, toggleWatch, activeMarket, marketPath, t} = CAT, A = window.CATAnalysis;
@@ -145,11 +145,11 @@ function renderPaper() {
       <td class="num">${dmy(x.opened)}</td>
       <td>${x.market === 'spot' ? esc(t('jr.spotOld')) : 'USDT-M'}</td>
       <td><b>${esc(x.sym.replace(/USDT$/, ''))}</b> <span class="tag ${x.dir > 0 ? 'l' : 's'}">${side}</span></td>
-      <td>${esc(x.type)} · ${TF[x.tf]?.label || x.tf}</td>
+      <td>${esc(x.type)} · ${esc(TF[x.tf]?.label || x.tf)}</td>
       <td class="r num">${fp(x.entry)}</td><td class="r num">${fp(x.sl)}</td>
       <td class="r num">${fp(x.tp1)}</td><td class="r num">${fp(x.tp2)}</td>
       <td class="r num">${money(x.size)}</td>
-      <td><span class="pill ${x.status}">${statusText(x)}${x.status === 'open' && p ? ' · ' + fR(paperNetRAt(x, p)) : ''}</span></td>
+      <td><span class="pill ${esc(x.status)}">${statusText(x)}${x.status === 'open' && p ? ' · ' + fR(paperNetRAt(x, p)) : ''}</span></td>
       <td class="r num ${cls(value ?? 0)}">${value == null ? '–' : money(value)}</td>
       <td>${x.status === 'open' ? `<button type="button" data-pclose="${i}" style="min-height:34px;font-size:13px">${esc(t('jr.closeNow'))}</button>` : ''}</td>
     </tr>`;

@@ -153,6 +153,23 @@ test('limits on open trades, one direction and the daily loss', () => {
   const t = (i, dir, net = 1, len = 9e6) => ({t: T0 + i, xt: T0 + i + len, dir, net, score: 80, sym: 'S' + i}), R = {maxOpen: 3, maxSameDir: 2, dailyLossR: 3};
   assert.equal(M.portfolio([t(1, 1), t(2, 1), t(3, 1), t(4, -1), t(5, -1)], R).length, 3); assert.equal(M.portfolio([t(1, 1, -2, 1), t(5, 1, -2, 1), t(9, 1, 5, 1)], R).length, 2);
 });
+test('leverage comes from the stop: capped, and liquidation at least twice as far away as the stop', () => {
+  for (const dir of [1, -1]) for (const q of [1, 2, 4, 9, 40]) { const x = M.leverage(100, 100 - dir * q); assert.ok(x.lev >= 1 && x.lev <= M.RISK.maxLev); if (x.lev > 1) { assert.ok(x.liqPct >= 2 * q); assert.ok((100 - dir * q - x.liq) * dir > 0, 'the stop comes before liquidation'); } }
+  assert.equal(M.leverage(100, 99).lev, M.RISK.maxLev); assert.equal(M.leverage(100, 80).lev, 2);
+});
+test('live rules: only equal levels, BTC agreeing, stop of at least 1%, targets 1R / 2R; the walk repeats when later candles are cut', () => {
+  const L = M.live(), b = M.prepare({m15: real[0][1]}), P = M.prepare({m15: real[1][1]}, L, 0, b), l = M.run(P, L, {from: 100}).setups;
+  assert.ok(l.length > 0); for (const x of l) { assert.equal(x.levelKind, 'EQ'); assert.ok(x.stopPct >= 1 && x.stopPct <= 4); assert.equal(P.btc(x.i2), x.dir); assert.deepEqual(x.legs, [[1, .5], [2, .5]]); }
+  const x = l[l.length - 1], n = x.i2 + 1, P2 = M.prepare({m15: real[1][1].slice(0, n)}, L, 0, M.prepare({m15: real[0][1].slice(0, n)})), y = M.run(P2, L, {from: 100}).setups.pop(); assert.deepEqual([y.i2, y.sl, y.plan], [x.i2, x.sl, x.plan]);
+  const g = M.signalOf('SOLUSDT', x, P, L), txt = M.postText(g); for (const w of ['paper signal', 'Entry:', 'TP1:', 'TP2:', 'Stop:', 'Leverage at most', 'not proven profitable', 'not financial advice']) assert.ok(txt.includes(w), w);
+  assert.ok(M.postText(g, true).length <= 280, 'the short text fits one X post'); assert.ok(!/NaN|undefined|null/.test(txt));
+});
+test('account limits: three open, two in one direction, daily loss', () => {
+  const o = d => ({dir: d}); assert.ok(M.allowed([], 0, 1)); assert.ok(!M.allowed([o(1), o(1)], 0, 1)); assert.ok(M.allowed([o(1), o(1)], 0, -1)); assert.ok(!M.allowed([o(1), o(1), o(-1)], 0, -1)); assert.ok(!M.allowed([], -3, 1));
+});
+test('BTC direction filter uses only closed BTC 4H candles', () => {
+  const b = M.prepare({m15: real[0][1]}), P = M.prepare({m15: real[1][1]}, C, 0, b); for (let i = 200; i < P.d.n; i += 501) { let j = -1; while (j + 1 < b.F.n && b.F.ct[j + 1] <= P.d.ct[i]) j++; assert.equal(P.btc(i), M.htfBias(b.F, j)); }
+});
 test('statistics by hand', () => { const s = M.stats([2, -1, -1, 3].map((net, i) => ({net, xt: i, gross: net, fee: 0, slip: 0, fund: 0}))); near(s.exp, .75); near(s.pf, 2.5); near(s.maxDD, 2); assert.equal(s.maxLosses, 2); near(s.winRate, .5); assert.ok(s.winCI[0] < .5 && s.winCI[1] > .5); });
 test('safety: signals only, nothing in the project can place an order', () => {
   assert.deepEqual({...M.SAFETY}, {signal_approved: false, execution_enabled: false, automatic_order_execution: 'disabled'}); assert.ok(Object.isFrozen(M.SAFETY));

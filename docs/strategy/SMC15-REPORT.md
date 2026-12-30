@@ -1,3 +1,24 @@
+# SMC 15M: results of version 2 (30 Dec 2026)
+
+**Better than every earlier version, but still not profitable after costs.**
+| Group | Trades | Closed in profit | Net per trade | 95% range |
+|---|---|---|---|---|
+| Used to choose the rules | 208 | 58% | +0.09R | |
+| Used to compare | 513 | 53% | -0.04R | |
+| New coins, final test | 619 | 51% | **-0.08R** | -0.17 to 0.00 |
+| Everything | 1,340 | 53% | **-0.04R** | -0.09 to +0.02 |
+
+Before costs the total is +77R; estimated costs take 127R. Same trades with 1.5x fees and 2x slippage: -0.10R.
+Earlier versions on all 57 coins: hybrid -0.12R (227 trades), SMC only -0.12R, indicators only -0.12R.
+
+What was tried: 1H setups with a 1H entry and with a 15M entry looked good on two groups (up to +0.28R) and failed on later dates (-0.17R and -0.20R), so they were dropped.
+What helped in every group: Bitcoin moving the same way (without it -0.11R), stops of at least 1% (without it -0.10R), equal highs / lows only (without it -0.08R).
+No single change turns the final test positive.
+
+The rest of this file is the report of version 1.
+
+---
+
 # Engineering report: SMC 15M upgrade (30 Dec 2026, branch dev/v4)
 
 **Result: the system is built and tested, but the strategy is not proven.** Hybrid model: 54 trades in 25 months on 12 coins,

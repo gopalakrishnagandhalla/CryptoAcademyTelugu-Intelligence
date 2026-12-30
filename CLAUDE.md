@@ -43,7 +43,9 @@ To do, in this order:
 Later, needs the owner's keys and cost approval: Telugu AI explanations and a Telegram question bot.
 
 ## V5 (on `dev/v4`, not live)
-Active strategy: SMC 15M hybrid. Read `docs/strategy/SMC15.md` (rules) and `docs/strategy/SMC15-REPORT.md` (results: **not validated**, paper only).
-`assets/smc.js` is the only place for these rules; live scan, `smc.html` and `scripts/smc-backtest.mjs` all call `M.run`. `data` branch: `smc.json`,
-`smc-hist.json` (paper record), `smc-backtest.json`. Do not tune on the final test part. `strategy.publishBreakout` in `scripts/config.json`
-switches the old breakout signals (record and Telegram) back on. Never set `signal_approved` or add order code without the owner.
+Active strategy: SMC 15M version 2. Read `docs/strategy/SMC15.md` (rules) and `SMC15-REPORT.md` (results: **loses about 0.04R per trade in the backtest**, paper only).
+`assets/smc.js` is the only place for the rules: `M.live()` for the live scan, the pages and model D of `scripts/smc-backtest.mjs`; `M.CONF` is version 1.
+All backtest groups have been looked at: judge new ideas only on candles after 30 Dec 2026.
+Pages: index (signals), coin, scanners, record, risk, calculators, journal, 404. The old gate, futures, market, lab, tools pages were removed at the owner's request (git history has them).
+`data` branch: `smc.json`, `smc-hist.json` (paper record), `smc-backtest.json`. `smc.telegram` in `scripts/config.json` posts SMC signals; `strategy.publishBreakout`
+switches the old breakout signals back on. Never set `signal_approved` or add order code without the owner.

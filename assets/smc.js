@@ -39,7 +39,8 @@ const CONF = {
   // candle shapes
   wickBody: 2, wickShare: 0.5, bodyShare: 0.6,
   // entry, stop, targets
-  chaseAtr: 0.3, stopAtr: 0.15, minStopTicks: 10, maxStopPct: 4, maxStopAtr: 6,
+  chaseAtr: 0.3, stopAtr: 0.15, minStopTicks: 10, minStopPct: 0, maxStopPct: 4, maxStopAtr: 6,
+  pullTargets: true,          // targets stop in front of a strong opposing level
   targets: [1, 2, 3], alloc: [0.2, 0.3, 0.5], strongKinds: ['PW', 'PD', 'EQ'], frontR: 0.05, beAfterTp1: true, hold: 288,
   // net reward : risk. 'weighted' = all targets with their allocation; 'final' = the last target only
   minNetRR: 2, rrBasis: 'weighted', maxCostR: E.CONF.maxCostR,
@@ -50,11 +51,18 @@ const CONF = {
   weights: {htf: 15, sweep: 20, mss: 20, displacement: 10, zone: 15, pd: 10, rvol: 5, rsi: 5},
   // parts that can be switched off for the model comparison and the ablation test
   use: {htf: true, ctx: true, sweep: true, mss: true, displacement: true, fvg: true, ob: true, pd: true, rvol: true, rsi: true, candle: true, rr: true,
+    btc: false,                                  // BTC's own 4H direction must agree
     macd: false, vwap: false, bb: false}   // optional modules, off: each is measured on its own in the ablation test
 };
-const RISK = {riskPct: 0.5, maxRiskPct: 1, maxOpen: 3, maxSameDir: 2, dailyLossR: 3};
+const RISK = {riskPct: 0.5, maxRiskPct: 1, maxOpen: 3, maxSameDir: 2, dailyLossR: 3, maxLev: 5, mmr: 0.01};
 /* deep-merged settings: conf({use: {htf: false}}) */
 function conf(o = {}) { return Object.assign({}, CONF, o, {use: Object.assign({}, CONF.use, o.use), weights: Object.assign({}, CONF.weights, o.weights)}); }
+
+/* the rules used for live signals (docs/strategy/SMC15.md): equal highs / lows swept, BTC's 4H direction agrees,
+   structure break with displacement, zone retest, 15M candle; stop of at least 1%; half closed at 1R, half at 2R */
+const LIVE_SET = {sweepKinds: ['EQ'], minStopPct: 1, targets: [1, 2], alloc: [0.5, 0.5], pullTargets: false, minScore: 0,
+  use: {btc: true, htf: false, ctx: false, pd: false, rsi: false, rvol: false, rr: false}};
+const live = (o = {}) => conf(Object.assign({}, LIVE_SET, o, {use: Object.assign({}, LIVE_SET.use, o.use)}));
 
 /* ---------- data checks: any problem means NO_TRADE, nothing is repaired or filled in ---------- */
 function validate(rows, ms, opt = {}) {
@@ -114,6 +122,16 @@ function trendSeries(n, events) { const r = new Int8Array(n); let e = 0, t = 0; 
 /* index of the last candle of H that had closed when candle i of d closed */
 function mapClosed(d, H) { const r = new Int32Array(d.n).fill(-1); for (let i = 0, j = -1; i < d.n; i++) { while (j + 1 < H.n && H.ct[j + 1] <= d.ct[i]) j++; r[i] = j; } return r; }
 
+/* ---------- futures leverage from the stop, never from the wanted profit ----------
+   Highest whole leverage (up to cap) at which an isolated position is liquidated at least `room` times as far away as the
+   stop. mmr: maintenance margin rate as a fraction. Leverage changes the margin, not the loss at the stop. */
+function leverage(entry, sl, o = {}) {
+  const {mmr = RISK.mmr, cap = RISK.maxLev, room = 2} = o, dir = sl < entry ? 1 : -1, stop = Math.abs(entry - sl) / entry;
+  const liq = L => dir > 0 ? entry * (1 - 1 / L) / (1 - mmr) : entry * (1 + 1 / L) / (1 + mmr);
+  let L = Math.max(1, Math.floor(cap)); while (L > 1 && Math.abs(liq(L) - entry) / entry < room * stop) L--;
+  return {lev: L, liq: liq(L), stopPct: stop * 100, liqPct: Math.abs(liq(L) - entry) / entry * 100, marginLossPct: stop * L * 100};
+}
+
 /* ---------- candle shapes on closed candles (dir 1 bullish, -1 bearish) ---------- */
 function pattern(d, i, dir, C = CONF) {
   if (i < 2) return null;
@@ -153,8 +171,9 @@ function marketRegime(F, j, C = CONF) {
 }
 
 /* ---------- everything that is known per candle, computed once per coin ----------
+   btc: the prepare() result of BTC, for its 4H direction (use.btc); left out for BTC itself
    rows: closed candles {m15, h1, h4}; h1 / h4 may be left out and are then built from the 15M candles */
-function prepare(rows, C = CONF, tick = 0) {
+function prepare(rows, C = CONF, tick = 0, btc = null) {
   const d = indicators(rows.m15, M15), H = indicators(rows.h1 || aggregate(rows.m15, H1), H1), F = indicators(rows.h4 || aggregate(rows.m15, H4), H4);
   for (const x of [H, F]) { x.st = A.structure(x, C.k, i => C.breakAtr * x.a[i]); x.tr = trendSeries(x.n, x.st.events); }
   const ap = F.a.map((a, i) => a / F.c[i]);   // ATR% against its median of the last 90 4H candles
@@ -162,7 +181,8 @@ function prepare(rows, C = CONF, tick = 0) {
   d.st = A.structure(d, C.k, i => C.breakAtr * d.a[i]); d.tr = trendSeries(d.n, d.st.events); d.ev = new Map(); for (const e of d.st.events) d.ev.set(e.i + (e.dir > 0 ? 0.5 : 0), e);
   d.ext = A.swings(d, C.kExt); d.ih = mapClosed(d, H); d.if = mapClosed(d, F); d.disp = d.c.map((_, i) => displacement(d, i, C));
   d.levels = liquidity(d, H, C, tick);
-  return {d, H, F, tick};
+  const P = {d, H, F, tick}, B = btc || P; P.btc = i => { const x = B.F, t = d.ct[i]; let lo = 0, hi = x.n - 1, j = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (x.ct[m] <= t) { j = m; lo = m + 1; } else hi = m - 1; } return htfBias(x, j); };
+  return P;
 }
 
 /* ---------- liquidity levels with the candle from which each one is known ---------- */
@@ -331,6 +351,7 @@ function evaluate(P, s, i, live, pat, bias, lv, C) {
   const {d, H, F, tick} = P, U = C.use, dir = s.dir, atr = d.a[i], jf = d.if[i], jh = d.ih[i];
   if (U.htf && bias !== dir) return {fail: 'htf_conflict'};
   if (U.ctx && (ctxDir(H, jh) !== dir || H.tr[jh] === -dir)) return {fail: 'h1_conflict'};
+  if (U.btc && P.btc(i) !== dir) return {fail: 'btc_conflict'};
   const rsiOk = dir > 0 ? d.r[i] > d.r[i - 1] && d.r[i] >= C.rsiLong : d.r[i] < d.r[i - 1] && d.r[i] <= C.rsiShort;
   if (U.rsi && !rsiOk) return {fail: 'rsi'};
   const rv = d.rv[i], rvD = Math.max(d.rv[s.di] || 0, d.rv[s.i1] || 0), rvolOk = rv >= C.rvolMin || rvD >= C.rvolStrong;
@@ -340,10 +361,11 @@ function evaluate(P, s, i, live, pat, bias, lv, C) {
   const base = [s.ext, ...live.map(z => dir > 0 ? z.bottom : z.top)].reduce((a, b) => dir > 0 ? Math.min(a, b) : Math.max(a, b));
   const buf = Math.max(C.stopAtr * atr, 2 * tick), sl = base - dir * buf, planR = (plan - sl) * dir;
   const stopPct = planR / plan * 100;
-  if (!(planR > 0) || (tick && planR < C.minStopTicks * tick)) return {fail: 'stop_too_small'};
+  if (!(planR > 0) || (tick && planR < C.minStopTicks * tick) || stopPct < C.minStopPct) return {fail: 'stop_too_small'};
   if (stopPct > C.maxStopPct || planR > C.maxStopAtr * atr) return {fail: 'stop_too_wide'};
   const walls = lv[dir].filter(x => C.strongKinds.includes(x.kind)), T = ladder(plan, planR, dir, walls, C);
   if (T.legs[0][0] < 0.9) return {fail: 'target_blocked'};
+  if (!C.pullTargets) { T.legs = C.targets.map((r, q) => [r, C.alloc[q]]); T.wall = null; }
   const rr = netRR(plan, sl, T.legs, C);
   if (U.rr && rr.costLossR > C.maxCostR) return {fail: 'cost_too_high'};
   if (U.rr && rr.net < C.minNetRR) return {fail: 'net_rr'};
@@ -425,7 +447,8 @@ function baseline(P, C = CONF, opt = {}) {
 const MODELS = {
   A: {label: 'Indicators only'},
   B: {label: 'SMC only', use: {htf: false, ctx: false, rvol: false, rsi: false}},
-  C: {label: 'Hybrid', use: {}}
+  C: {label: 'Hybrid', use: {}},
+  D: Object.assign({label: 'Live rules'}, LIVE_SET)
 };
 
 /* ---------- results ---------- */
@@ -440,6 +463,8 @@ function stats(tr, key = 'net') {
     pf: g > 0 ? r(sum(W) / g) : null, maxDD: r(dd), sharpe: sd ? r(mean / sd) : null, sortino: dn ? r(mean / dn) : null, maxWins: mw, maxLosses: ml, total: r(cum), returnOnRisk: r(mean * 100),
     gross: r(sum(s.map(x => x.gross))), fees: r(sum(s.map(x => x.fee))), slippage: r(sum(s.map(x => x.slip))), funding: r(sum(s.map(x => x.fund)))};
 }
+/* account limits for one more trade. open: open trades, lost: today's closed result in R */
+const allowed = (open, lost, dir, R = RISK) => open.length < R.maxOpen && open.filter(o => o.dir === dir).length < R.maxSameDir && lost > -R.dailyLossR;
 /* the same trades under account limits: open trades, open trades in one direction (coins move together), daily loss */
 function portfolio(tr, R = RISK) {
   const out = []; let open = [], day = null, lost = 0; const closed = [];
@@ -447,7 +472,7 @@ function portfolio(tr, R = RISK) {
     const dd = Math.floor(x.t / DAY); if (dd !== day) { day = dd; }
     open = open.filter(o => o.xt > x.t);
     lost = out.filter(o => o.xt <= x.t && Math.floor(o.xt / DAY) === day).reduce((a, o) => a + o.net, 0);
-    if (open.length >= R.maxOpen || open.filter(o => o.dir === x.dir).length >= R.maxSameDir || lost <= -R.dailyLossR) continue;
+    if (!allowed(open, lost, x.dir, R)) continue;
     out.push(x); open.push(x);
   }
   return out;
@@ -471,9 +496,22 @@ function signalOf(sym, s, P, C = CONF, meta = {}) {
     stop_loss: {price: sig(s.sl, tick), structural_reference: dir > 0 ? 'SWEEP_LOW' : 'SWEEP_HIGH', atr_buffer: sig(s.buf), risk_distance: sig(s.planR), risk_percent: +s.stopPct.toFixed(2)}, take_profits: tp,
     risk: {gross_rr: +s.rr.gross.toFixed(2), net_rr: +s.rr.net.toFixed(2), net_rr_basis: C.rrBasis, risk_amount: null, position_size: null, estimated_fees_r: +((C.takerPct * 2 / 100) * s.plan / s.planR).toFixed(3), estimated_slippage_r: +(2 * (C.spreadPct / 2 + C.slipPct) / 100 * s.plan / s.planR).toFixed(3), funding_cost: null, costs_are_estimates: true},
     validation: {data_quality_passed: true, htf_alignment_passed: !!V.htf, liquidity_sweep_passed: !!V.sweep, structure_confirmation_passed: !!V.mss, displacement_passed: !!V.displacement, fvg_or_ob_passed: true, retest_passed: true, candle_confirmation_passed: !!s.pattern, volume_confirmation_passed: !!V.rvol, rsi_confirmation_passed: !!V.rsi, risk_validation_passed: true, net_rr_passed: !!V.rr},
+    leverage: (l => ({max: l.lev, liquidation_price: sig(l.liq, tick), margin_loss_at_stop_percent: Math.round(l.marginLossPct), mode: 'isolated'}))(leverage(s.entry ?? s.plan, s.sl)),
+    btc_direction: P.btc ? P.btc(i) : null,
     invalidation_price: sig(s.sl, tick), expiry_timestamp: iso(s.tc + 1 + M15), history: s.log.map(x => ({status: x.status, time: iso(x.t), reason: x.reason})),
     optional_indicators: {macd_histogram: sig(optional(d).mh[i]), vwap_utc_day: sig(optional(d).vw[i]), bollinger: (b => b && {upper: sig(b.upper), middle: sig(b.mid), lower: sig(b.lower)})(optional(d).band(i)), used_in_decision: ['macd', 'vwap', 'bb'].filter(k => V[k])},
-    reasons: [s.levelKind, s.brk && (s.brk.mss ? 'MSS' : 'BOS'), s.fvg && 'FVG', s.ob && 'OB', s.pattern].filter(Boolean), warnings: [s.pdOk ? null : 'not_in_favourable_half', s.wall ? 'targets_limited_by_liquidity' : null].filter(Boolean), safety: SAFETY};
+    reasons: [s.levelKind, s.brk && (s.brk.mss ? 'MSS' : 'BOS'), s.fvg && 'FVG', s.ob && 'OB', s.pattern].filter(Boolean), warnings: [!C.use.pd || s.pdOk ? null : 'not_in_favourable_half', s.wall ? 'targets_limited_by_liquidity' : null].filter(Boolean), safety: SAFETY};
+}
+
+/* the text posted for a signal (Telegram, and the copy button for X). bt: stats of the live rules, or null */
+const px = x => x == null ? '-' : String(+(+x).toPrecision(6));
+const WHY = {EQ: 'equal highs / lows swept', PD: 'previous day level swept', PW: 'previous week level swept', H1: '1H swing swept', EXT: '15M swing swept', MSS: 'structure shift (MSS)', BOS: 'break of structure (BOS)', FVG: 'fair value gap retest', OB: 'order block retest'};
+function postText(g, short = false, bt = null) {
+  const up = g.side === 'LONG', c = g.asset.replace(/USDT$/, ''), tp = Object.values(g.take_profits), why = g.reasons.map(r => WHY[r]).filter(Boolean);
+  const head = `${up ? '🟢' : '🔴'} #${c} 15m · ${g.side} (paper signal)`, plan = `🎯 Entry: ${px(g.entry.expected_entry_price)}\n${tp.map((p, i) => `✅ TP${i + 1}: ${px(p.price)} (${p.r_multiple}R, close ${p.allocation_percent}%)`).join('\n')}\n🛑 Stop: ${px(g.stop_loss.price)} (${g.stop_loss.risk_percent}%)`;
+  if (short) return `${head}\n\n${plan}\n⚖️ Max ${g.leverage.max}x isolated\n\nUnproven rules. Educational, not financial advice.`;
+  return `${head}\n\n🔍 What happened\n${why.map(w => '• ' + w).join('\n')}\n• BTC 4H direction agrees\n\n${plan}\nDo not enter ${up ? 'above' : 'below'} ${px(g.entry.max_entry_price)}. After TP1 move the stop to entry.\n\n⚖️ Risk\n• Risk ${RISK.riskPct}% of the account, never more than ${RISK.maxRiskPct}%\n• Leverage at most ${g.leverage.max}x isolated (liquidation near ${px(g.leverage.liquidation_price)})\n\n` +
+    (bt && bt.n ? `📊 Backtest: ${bt.n} trades, ${Math.round(bt.winRate * 100)}% closed in profit, ${bt.exp > 0 ? '+' : ''}${bt.exp.toFixed(2)}R per trade after costs. Not proven profitable.\n` : '📊 These rules are not proven profitable.\n') + `Educational only, not financial advice.`;
 }
 
 /* ---------- paper record: a signal as published, followed on 1M candles with the same exits as the backtest ----------
@@ -500,24 +538,27 @@ function snapshot(sym, raw, opt = {}) {
   const q = [['15M', validate(rows.m15, M15, {min: 300, now})], ['1H', validate(rows.h1, H1, {min: 100, now})], ['4H', validate(rows.h4, H4, {min: 260, now})]].flatMap(([tf, b]) => b.map(x => Object.assign({tf}, x)));
   const head = {sym, t: now, tick, price: opt.price ?? null};
   if (q.length) return Object.assign(head, {status: 'NO_TRADE', reason: 'DATA_QUALITY_FAILURE', quality: q, reasons: ['data_quality']});
-  const P = prepare(rows, C, tick), {d, H, F} = P, n = d.n - 1, res = run(P, C, {sweeps: true, keepAll: true}), jf = d.if[n], jh = d.ih[n], bias = htfBias(F, jf), px = d.c[n], S = x => sig(x, tick);
+  const P = prepare(rows, C, tick, opt.btc || null), {d, H, F} = P, n = d.n - 1, res = run(P, C, {sweeps: true, keepAll: true}), jf = d.if[n], jh = d.ih[n], bias = htfBias(F, jf), px = d.c[n], S = x => sig(x, tick);
   const conf = res.setups.filter(s => s.tc != null), cur = conf[conf.length - 1], fresh = cur && n - cur.i2 <= 1 && !cur.log.some(x => x.status === 'CANCELLED') ? cur : null;
   const act = [res.live[1], res.live[-1]].filter(Boolean).sort((a, b) => b.stage - a.stage || b.i0 - a.i0)[0] || null;
   const why = [];
   if (!fresh) {
-    if (!bias) why.push('htf_neutral');
+    const bd = C.use.btc ? P.btc(n) : null;
+    if (C.use.btc) { if (!bd) why.push('btc_neutral'); else if (act && act.dir !== bd) why.push('btc_conflict'); }
+    if (!C.use.htf) ; else if (!bias) why.push('htf_neutral');
     else if (ctxDir(H, jh) !== bias || H.tr[jh] === -bias) why.push('h1_conflict');
     if (!act) why.push('no_sweep'); else if (act.stage === 1) why.push('no_mss'); else why.push(act.last || 'no_retest');
     const last = res.setups[res.setups.length - 1]; if (last && last.done && !act && d.ct[n] - last.log[last.log.length - 1].t < DAY) why.push('last:' + last.log[last.log.length - 1].reason);
   }
-  const status = fresh ? fresh.status : act ? act.status : bias ? 'SCANNING' : 'NO_TRADE';
+  const status = fresh ? fresh.status : act ? act.status : (C.use.btc ? P.btc(n) : bias) ? 'SCANNING' : 'NO_TRADE';
+  const flip = x => { const k = x.tr[x.n - 1], s = x.st.swings.filter(q => q.type === (k > 0 ? 'L' : 'H')).pop(); return k && s ? {dir: -k, price: S(s.price)} : null; };
   const zone = z => ({kind: z.kind, dir: z.dir, top: S(z.top), bottom: S(z.bottom), t: z.t, status: z.status || (z.invalid ? 'INVALIDATED' : z.mitigated ? 'PARTIAL' : 'FRESH'), fill: z.fill == null ? null : Math.round(z.fill * 100)});
   const gaps = []; for (let i = Math.max(2, d.n - 300); i < d.n; i++) for (const dir of [1, -1]) { const g = gapAt(d, i, dir, C); if (!g) continue; for (let k = i + 1; k < d.n; k++) { g.fill = Math.max(g.fill, Math.min(1, Math.max(0, dir > 0 ? (g.top - d.l[k]) / (g.top - g.bottom) : (d.h[k] - g.bottom) / (g.top - g.bottom)))); if (dir > 0 ? d.c[k] < g.bottom : d.c[k] > g.top) { g.status = 'INVALIDATED'; break; } } if (g.status !== 'INVALIDATED' && g.fill < 1) { g.status = g.fill > 0 ? 'PARTIAL' : 'FRESH'; gaps.push(g); } }
   const evs = d.st.events.slice(-60), obs = evs.map(e => { let di = -1; for (let q = e.i; q >= e.i - C.dispLeg; q--) if (d.disp[q] && d.disp[q].dir === e.dir) { di = q; break; } if (di < 0) return null; const z = orderBlock(d, di, e.dir, e.i, C); if (!z) return null;
     for (let k = e.i + 1; k < d.n; k++) { if (z.dir > 0 ? d.l[k] <= z.top : d.h[k] >= z.bottom) { z.status = 'PARTIAL'; } if (z.dir > 0 ? d.c[k] < z.bottom : d.c[k] > z.top) { z.status = 'INVALIDATED'; break; } } return z.status === 'INVALIDATED' ? null : z; }).filter(Boolean);
   const LV = side => res.levels[side].filter(x => C.sweepKinds.includes(x.kind)).sort((a, b) => (a.price - b.price) * side).filter((x, i, a) => !i || x.price !== a[i - 1].price).slice(0, 5).map(x => ({kind: x.kind, price: S(x.price), t: x.t, touches: x.touches}));
   const rg = rangeAt(H, jh), le = d.st.events[d.st.events.length - 1], ld = d.disp.slice(-96).filter(Boolean).pop(), hh = H.n - 1;
-  return Object.assign(head, {ct: d.ct[n], close: S(px), status, reasons: why, trend4h: bias, structure4h: F.tr[jf], ema4h: F.e50[jf] > F.e200[jf] ? 1 : -1, trend1h: ctxDir(H, jh), structure1h: H.tr[jh], structure15: d.tr[n], regime: marketRegime(F, jf, C),
+  return Object.assign(head, {btcDir: P.btc(n), flip15: flip(d), flip1h: flip(H), flip4h: flip(F), ct: d.ct[n], close: S(px), status, reasons: why, trend4h: bias, structure4h: F.tr[jf], ema4h: F.e50[jf] > F.e200[jf] ? 1 : -1, trend1h: ctxDir(H, jh), structure1h: H.tr[jh], structure15: d.tr[n], regime: marketRegime(F, jf, C),
     rsiDir: Math.sign(d.r[n] - d.r[n - 1]), rsiZone: d.r[n] >= 70 ? 'over' : d.r[n] <= 30 ? 'under' : 'mid', di: [+d.di.plus[n].toFixed(1), +d.di.minus[n].toFixed(1)],
     sr4h: {res: F.st.resistance.filter(p => p > px).sort((a, b) => a - b).slice(0, 3).map(S), sup: F.st.support.filter(p => p < px).sort((a, b) => b - a).slice(0, 3).map(S)},
     h1zones: [...A.fvgs(H).filter(g => !g.mitigated && !(g.dir > 0 ? H.l.slice(g.i + 1).some((_, q) => H.c[g.i + 1 + q] < g.bottom) : H.h.slice(g.i + 1).some((_, q) => H.c[g.i + 1 + q] > g.top))).slice(-3).map(g => zone(Object.assign({kind: 'FVG', status: g.fill > 0 ? 'PARTIAL' : 'FRESH'}, g))), ...A.orderBlocks(H, H.st.events).filter(z => !z.invalid).slice(-3).map(z => zone(Object.assign({kind: 'OB'}, z)))].reverse(),
@@ -529,5 +570,5 @@ function snapshot(sym, raw, opt = {}) {
     signal: fresh ? signalOf(sym, fresh, P, C, {now}) : null, safety: SAFETY});
 }
 
-return {optional, inducement, CONF, RISK, SAFETY, MODELS, M15, H1, H4, conf, validate, closedRows, aggregate, indicators, prepare, trendSeries, mapClosed, pattern, displacement, htfBias, ctxDir, marketRegime, liquidity, gapAt, orderBlock, rangeAt, takerCost, makerCost, netRR, ladder, run, evaluate, simulate, settle, trades, tradeRow, baseline, stats, portfolio, signalOf, paperOf, follow, snapshot};
+return {live, allowed, postText, leverage, optional, inducement, CONF, RISK, SAFETY, MODELS, M15, H1, H4, conf, validate, closedRows, aggregate, indicators, prepare, trendSeries, mapClosed, pattern, displacement, htfBias, ctxDir, marketRegime, liquidity, gapAt, orderBlock, rangeAt, takerCost, makerCost, netRR, ladder, run, evaluate, simulate, settle, trades, tradeRow, baseline, stats, portfolio, signalOf, paperOf, follow, snapshot};
 });

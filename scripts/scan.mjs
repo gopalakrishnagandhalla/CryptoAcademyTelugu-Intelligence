@@ -219,7 +219,7 @@ async function main() {
   liq.coins = Object.fromEntries(((CFG.liquidationMap || {}).coins || []).filter(s => liq.coins[s]).map(s => [s, liq.coins[s]]));
   log(`liquidation estimate: ${Object.keys(liq.coins).length} coins`);
   /* SMC 15M (assets/smc.js): one reading per coin after every 15M close, and a paper record of every confirmed signal.
-     Paper only: nothing here is posted to Telegram or sent to the exchange. */
+     Paper only: signals can be posted to Telegram (smc.telegram in config.json), nothing is ever sent to the exchange. */
   const smc = await smcScan(tickBy, now);
   /* Market Mood (deterministic, every factor shown on the site):
      BTC 1D trend ±2 · BTC 4H trend ±1 · breadth (60%+ of coins up +1, 40% or less −1) ·
@@ -323,6 +323,7 @@ async function main() {
         if (await tg('sendMessage', {text: txt, reply_to_message_id: r.msg})) r.told = true;
       }
     }
+    if (CFG.smc.telegram) posted += await smcPosts(smc, readJSON(join(PREV, 'smc-backtest.json'), null));
     log(`telegram: ${posted} posted`);
   } else log('telegram: no token / chat id set');
 
@@ -340,31 +341,56 @@ async function main() {
   if (existsSync(join(PREV, 'backtest.json'))) copyFileSync(join(PREV, 'backtest.json'), join(OUT, 'backtest.json'));
   log('done');
 }
+/* each new signal once, then a reply when TP1 is hit and when it closes. Text: M.postText, also used by the website */
+async function smcPosts(smc, bt) {
+  let n = 0; const st = bt?.models?.D?.parts?.all || null, R = x => `${x > 0 ? '+' : ''}${x.toFixed(2)}R`;
+  for (const r of smc.hist.records) {
+    const g = smc.now.coins[r.sym]?.signal;
+    if (!r.msg && !r.closed && g && g.signal_id === r.id && Date.now() - r.rec < 20 * 6e4) {
+      const m = await tg('sendMessage', {text: M.postText(g, false, st) + (CFG.siteUrl ? `\n${CFG.siteUrl}` : ''), disable_web_page_preview: true}); if (m) { r.msg = m.message_id; n++; }
+    }
+    if (!r.msg) continue;
+    const tp1 = r.log.some(x => x.status === 'TP1_HIT');
+    if (tp1 && !r.closed && !r.toldTp1 && await tg('sendMessage', {text: '🟡 TP1 hit: half closed, stop moved to entry (fees included).', reply_to_message_id: r.msg})) r.toldTp1 = true;
+    if (r.closed && !r.told) {
+      const how = r.status === 'TP2_HIT' ? '✅ TP2 hit' : r.status === 'EXPIRED' ? '⏱ Time limit reached' : tp1 ? '⚪ TP1 hit, rest stopped at entry' : '❌ Stopped out';
+      if (await tg('sendMessage', {text: `${how}. Result ${R(r.net)} after costs.`, reply_to_message_id: r.msg})) r.told = true;
+    }
+  }
+  return n;
+}
 async function smcScan(tickBy, now) {
   const cfg = CFG.smc || {coins: []}, prev = readJSON(join(PREV, 'smc.json'), null), hist = readJSON(join(PREV, 'smc-hist.json'), {records: []}), out = {t: now, source: 'Bitget USDT-M futures, closed candles', coins: {}}, close = Math.floor(now / M.M15) * M.M15 - 1;
   let info = []; try { info = await get('/fapi/v1/exchangeInfo'); } catch (e) { log('smc: contract details unavailable:', e.message); }
   const known = new Set(hist.records.map(r => r.id)); let fresh = 0, bad = 0;
+  const kl = (sym, tf, n) => get(`${E.PATHS.futures.kl}?symbol=${sym}&interval=${tf}&limit=${n}`), found = [];   // the same history length everywhere: 1500 / 400 / 1000 candles
+  /* BTC's 4H direction is part of the rules: without it there are no signals this run */
+  let btc = null; try { const [m15, h1, h4] = await Promise.all([kl('BTCUSDT', '15m', 1500), kl('BTCUSDT', '1h', 400), kl('BTCUSDT', '4h', 1000)]); btc = M.prepare({m15: M.closedRows(m15, M.M15, now), h1: M.closedRows(h1, M.H1, now), h4: M.closedRows(h4, M.H4, now)}); } catch (e) { log('smc: BTC candles unavailable:', e.message); return {now: prev || out, hist}; }
   await E.pool(cfg.coins, 4, async sym => {
     const x = tickBy.get(sym), price = x ? +x.lastPrice : null, old = prev?.coins?.[sym], c = info.find(q => q.symbol === sym);
     if (old && old.ct === close) { out.coins[sym] = Object.assign(old, {price}); return; }
     let r;
     try {
-      const k = (tf, n) => get(`${E.PATHS.futures.kl}?symbol=${sym}&interval=${tf}&limit=${n}`);   // the same history length everywhere: 1500 / 400 / 1000 candles
-      const [m15, h1, h4] = await Promise.all([k('15m', 1500), k('1h', 400), k('4h', 1000)]);
-      r = M.snapshot(sym, {m15, h1, h4}, {now, tick: c?.tick || old?.tick || 0, price, C: M.conf(c ? {takerPct: c.takerPct, makerPct: c.makerPct} : {})});
+      const [m15, h1, h4] = await Promise.all([kl(sym, '15m', 1500), kl(sym, '1h', 400), kl(sym, '4h', 1000)]);
+      r = M.snapshot(sym, {m15, h1, h4}, {now, tick: c?.tick || old?.tick || 0, price, btc, C: M.live(c ? {takerPct: c.takerPct, makerPct: c.makerPct} : {})});
       if (!r.reason) { const v = X.tfScan(X.load(m15, M.M15), now); r.rsiDiv = v?.dv || null; }   // the scanners' divergence rule on 15M
     } catch (e) { r = {sym, t: now, price, status: 'NO_TRADE', reason: 'DATA_QUALITY_FAILURE', reasons: ['data_quality'], quality: [{tf: '15M', code: 'UNAVAILABLE', n: 1}], safety: M.SAFETY}; log('smc: candles unavailable for', sym, e.message); }
     if (r.reason) { bad++; log('smc data quality:', sym, JSON.stringify(r.quality)); }
     out.coins[sym] = r;
-    if (r.signal && !known.has(r.signal.signal_id) && !hist.records.some(q => q.sym === sym && !q.closed)) {
-      const rec = M.paperOf(r.signal, price, now); if (rec) { hist.records.push(rec); known.add(rec.id); fresh++; log('smc paper signal:', rec.id); }
-    }
+    if (r.signal) found.push(r);
   });
   out.coins = Object.fromEntries(cfg.coins.filter(s => out.coins[s]).map(s => [s, out.coins[s]]));
   await E.pool(hist.records.filter(r => !r.closed && r.rec < now - 6e4), 4, async r => {
     try { const from = Math.ceil(r.rec / 6e4) * 6e4, rows = (await get(`${E.PATHS.futures.kl}?symbol=${r.sym}&interval=1m&startTime=${from}&limit=5000`)).filter(q => q[0] + 6e4 <= now); Object.assign(r, M.follow(r, rows)); }
     catch (e) { log('smc: 1m candles unavailable for', r.sym, e.message); }
   });
+  /* new signals after the open ones were updated, inside the account limits (M.RISK); a signal over a limit is shown but not followed or posted */
+  const day0 = Math.floor(now / DAYMS) * DAYMS, lost = hist.records.filter(r => r.closed >= day0).reduce((a, r) => a + r.net, 0);
+  for (const r of found.sort((a, b) => a.sym < b.sym ? -1 : 1)) {
+    const g = r.signal, open = hist.records.filter(q => !q.closed); if (known.has(g.signal_id) || open.some(q => q.sym === r.sym)) continue;
+    if (!M.allowed(open, lost, g.side === 'LONG' ? 1 : -1)) { r.limit = true; log('smc: over the account limits, not followed:', g.signal_id); continue; }
+    const rec = M.paperOf(g, r.price, now); if (rec) { rec.lev = g.leverage.max; rec.why = g.reasons; hist.records.push(rec); known.add(rec.id); fresh++; log('smc paper signal:', rec.id); }
+  }
   hist.t = now; hist.records = hist.records.filter(r => !r.closed || r.rec >= now - (CFG.historyDays || 365) * DAYMS);
   log(`smc: ${Object.keys(out.coins).length} coins, ${bad} with data problems, ${fresh} new paper signals, ${hist.records.filter(r => !r.closed).length} open`);
   return {now: out, hist};
